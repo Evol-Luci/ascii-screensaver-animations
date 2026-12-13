@@ -1,15 +1,16 @@
 {
   "id": "cyber_deck",
   "name": "Cyber Deck",
-  "description": "A nostalgic and fictional 1998 hacker terminal that never quite finishes booting. It endlessly loops through a chaotic sequence of boot screens, hex dumps, hardware diagrams, digital glitches, and the occasional dramatic kernel panic.",
+  "description": "A 1998 multi-pane CRT hacker workstation that never stays stable for long: a rotating 3D wireframe ICE topology, live memory hex-dump matrix with sweeping read cursor, pulsing bus telemetry and waveform monitors, and a scrolling packet sniffer, punctuated by phosphor scanlines, signal glitches, kernel panics and cold BIOS POST reboots.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
       "key": "speed",
       "type": "range",
       "label": "Speed",
+      "description": "Overall workstation animation speed multiplier.",
       "defaultValue": 1,
       "min": 0.2,
       "max": 4,
@@ -20,6 +21,7 @@
       "key": "terminalStyle",
       "type": "select",
       "label": "Terminal Style",
+      "description": "CRT phosphor tint.",
       "defaultValue": "amber",
       "options": [
         "amber",
@@ -31,6 +33,7 @@
       "key": "corruption",
       "type": "range",
       "label": "Corruption",
+      "description": "Intensity of signal glitches, garbled characters and panic frequency.",
       "defaultValue": 0.2,
       "min": 0,
       "max": 1,
@@ -41,6 +44,7 @@
       "key": "bootCycle",
       "type": "range",
       "label": "Boot Cycle",
+      "description": "Automatically reboot through BIOS POST after a kernel panic (1 = on, 0 = stay panicked).",
       "defaultValue": 1,
       "min": 0,
       "max": 1,
@@ -51,11 +55,23 @@
       "key": "scrollSpeed",
       "type": "range",
       "label": "Scroll Speed",
+      "description": "Cadence of packet trace and hex stream updates.",
       "defaultValue": 8,
       "min": 1,
       "max": 20,
       "step": 1,
       "integer": true
+    },
+    {
+      "key": "scanlines",
+      "type": "select",
+      "label": "CRT Scanlines",
+      "description": "Overlay subtle horizontal cathode-ray scanlines and phosphor vignette.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
     }
   ]
 }

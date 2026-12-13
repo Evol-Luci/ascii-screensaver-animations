@@ -1,0 +1,79 @@
+{
+  "id": "koi_pond",
+  "name": "Koi Pond",
+  "description": "A tranquil top-down Japanese garden pond in ASCII: articulated calico, gold and ink koi weave smoothly over mossy river stones and shimmering caustics, casting depth-offset shadows below. Floating lily pads and lotus blossoms bob gently as fish brush past, cherry petals drift onto the surface in expanding ripples, and a dragonfly occasionally darts across the water.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall swimming and drift speed multiplier.",
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 3,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Pond mood and seasonal color scheme.",
+      "defaultValue": "kyoto",
+      "options": [
+        "kyoto",
+        "moonlit",
+        "autumn",
+        "jade",
+        "sumie"
+      ]
+    },
+    {
+      "key": "koiCount",
+      "type": "range",
+      "label": "Koi Count",
+      "description": "Number of articulated koi swimming in the pond.",
+      "defaultValue": 5,
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "integer": true
+    },
+    {
+      "key": "petalRate",
+      "type": "range",
+      "label": "Blossom Drift",
+      "description": "Density of drifting petals and surface ripple frequency.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "lilyPads",
+      "type": "select",
+      "label": "Lily Pads",
+      "description": "Show floating lily pads and blooming lotus flowers.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "caustics",
+      "type": "range",
+      "label": "Water Caustics",
+      "description": "Intensity of shimmering underwater light ribbons.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    }
+  ]
+}

@@ -1,338 +1,460 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Jellyfish Drift</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Jellyfish Drift</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #030710;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #jellyfish-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(10, 10, 18, 0.92);
-            border: 1px solid rgba(60, 100, 130, 0.4);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #80b0c0;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #50c0d0;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #507080;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(60, 100, 130, 0.3);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #4090a0; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.2s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="jellyfish-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// An abyssal midnight-zone sanctuary in pure ASCII.
+//
+// Translucent bioluminescent medusas pulse silently across three depth strata.
+// Each bell contracts briskly and relaxes lazily, illuminating internal radial
+// canals and sending shimmering bioluminescent waves around the scalloped
+// margin while ruffled oral arms and fine outer tentacles trail behind in the
+// sweeping deep-sea currents. Marine snow drifts downward, faint bubbles rise,
+// and iridescent comb jellies (ctenophores) glide through the upper darkness.
 
-const P_SPEED            = parseFloat(_params.get('speed')          || '1');
-const P_PALETTE          = _params.get('palette') || 'blue';
-const P_JELLYFISH_COUNT  = parseInt(_params.get('jellyfishCount')   || '6', 10);
-const P_GLOW_INTENSITY   = parseFloat(_params.get('glowIntensity')  || '1');
-const P_DRIFT_CURRENTS   = parseFloat(_params.get('driftCurrents')  || '1');
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('jellyfish-canvas');
-const ctx    = canvas.getContext('2d');
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED    = clamp(parseFloat(_params.get('speed')          || '1'), 0.2, 4);
+const P_PALETTE  = _params.get('palette') || 'blue';
+const P_COUNT    = Math.round(clamp(parseFloat(_params.get('jellyfishCount') || '6'), 3, 10));
+const P_GLOW     = clamp(parseFloat(_params.get('glowIntensity')  || '1'), 0, 2);
+const P_CURRENTS = clamp(parseFloat(_params.get('driftCurrents')  || '1'), 0, 2);
+const P_COMBS    = (_params.get('combJellies') ?? '1') !== '0';
 
-const FONT_SIZE = 16;
-let CHAR_W = 9.6;
-let CHAR_H = 20;
-let cols = 0, rows = 0;
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
 
-function measureFont() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360 / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue2 = (t) => {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  return [hue2(h + 1 / 3) * 255, hue2(h) * 255, hue2(h - 1 / 3) * 255];
+}
+
+// ─── Bioluminescent Palettes ─────────────────────────────────────────────────
+const PALETTES = {
+  blue: {
+    bgTop: [6, 16, 30], bgMid: [4, 10, 20], bgBot: [2, 4, 10],
+    core: [198, 240, 255], mid: [78, 172, 248], rim: [122, 248, 255],
+    deep: [24, 78, 162], tent: [112, 198, 252], snow: [132, 212, 236],
+  },
+  purple: {
+    bgTop: [14, 8, 28], bgMid: [9, 5, 19], bgBot: [4, 2, 10],
+    core: [238, 208, 255], mid: [168, 102, 244], rim: [255, 148, 238],
+    deep: [82, 34, 158], tent: [196, 144, 248], snow: [192, 168, 242],
+  },
+  teal: {
+    bgTop: [4, 18, 22], bgMid: [3, 12, 16], bgBot: [2, 6, 9],
+    core: [198, 255, 244], mid: [52, 216, 192], rim: [164, 255, 222],
+    deep: [16, 108, 104], tent: [108, 236, 216], snow: [148, 240, 226],
+  },
+  pink: {
+    bgTop: [20, 7, 16], bgMid: [12, 4, 11], bgBot: [6, 2, 6],
+    core: [255, 216, 236], mid: [242, 96, 168], rim: [255, 194, 134],
+    deep: [138, 30, 92], tent: [248, 146, 200], snow: [246, 186, 216],
+  },
+  mono: {
+    bgTop: [14, 15, 18], bgMid: [9, 10, 12], bgBot: [4, 4, 6],
+    core: [246, 248, 252], mid: [176, 180, 188], rim: [228, 232, 240],
+    deep: [88, 92, 100], tent: [194, 198, 206], snow: [182, 186, 194],
+  },
+};
+const PAL = PALETTES[P_PALETTE] || PALETTES.blue;
+document.body.style.background = css(PAL.bgBot, 1);
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+
+const glyphCache = new Map();
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); paintBackdrop(); });
+}
+
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * ch.length + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.28) + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, colIdx, rowIdx, col, alpha, size) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col, size);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2);
+}
+
+// ─── Abyssal Entities ────────────────────────────────────────────────────────
+let jellies = [], combs = [], snow = [], bubbles = [];
+
+function initAbyss() {
+  jellies = [];
+  for (let i = 0; i < P_COUNT; i++) {
+    // 3 parallax depth strata: far (0.48), mid (0.76), foreground hero (1.0)
+    const layer = i % 3;
+    const depth = layer === 0 ? 0.52 : layer === 1 ? 0.78 : 1.0;
+    const sizeScale = (0.65 + depth * 0.45) * clamp(COLS / 105, 0.72, 1.28);
+    const rx = (5.2 + hash(i * 7.3) * 2.4) * sizeScale;
+    const ry = rx * (0.56 + hash(i * 11.1) * 0.08);
+    jellies.push({
+      x: ((i + 0.5 + (hash(i * 4.7) - 0.5) * 0.5) / P_COUNT) * COLS,
+      y: ROWS * (0.20 + hash(i * 9.1) * 0.55),
+      rx, ry, depth,
+      phase: hash(i * 13.7) * Math.PI * 2,
+      pulseSpd: rand(1.15, 1.85),
+      vx: rand(-0.65, 0.65) * depth,
+      vy: -rand(0.45, 1.05) * depth,
+      tents: Math.max(4, Math.round((4 + depth * 4))),
+      currentSeed: hash(i * 17.3) * 200,
+    });
+  }
+  jellies.sort((a, b) => a.depth - b.depth);
+
+  combs = [];
+  if (P_COMBS) {
+    for (let i = 0; i < 2; i++) {
+      combs.push({
+        x: COLS * (0.25 + i * 0.52),
+        y: ROWS * (0.14 + i * 0.60),
+        vx: (i === 0 ? -1 : 1) * rand(1.5, 2.5),
+        phase: hash(i * 5.9) * 6.28,
+        len: 5 + i * 2,
+      });
+    }
+  }
+
+  snow = [];
+  const sCount = Math.min(130, Math.floor(COLS * ROWS * 0.024));
+  for (let i = 0; i < sCount; i++) {
+    snow.push({
+      x: Math.random() * COLS,
+      y: Math.random() * ROWS,
+      vy: rand(0.45, 1.35),
+      p: Math.random() * 6.28,
+      tw: rand(1.2, 2.8),
+      bright: hash(i * 19.1) > 0.72,
+    });
+  }
+
+  bubbles = [];
+  for (let i = 0; i < 16; i++) {
+    bubbles.push({ x: Math.random() * COLS, y: Math.random() * ROWS, vy: -rand(1.4, 3.2), p: Math.random() * 6.28 });
+  }
+}
+
+function paintBackdrop() {
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, css(PAL.bgTop, 1));
+  g.addColorStop(0.52, css(PAL.bgMid, 1));
+  g.addColorStop(1, css(PAL.bgBot, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
 }
 
 function resize() {
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
-    measureFont();
-    cols = Math.floor(canvas.width  / CHAR_W);
-    rows = Math.floor(canvas.height / CHAR_H);
-    initPlankton();
-    initJellies();
-}
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  glowLayer.width = Math.max(1, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(1, Math.ceil(H / GLOW_SCALE));
 
+  FS = clamp(Math.round(Math.min(W, H) / 48), 9, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  glyphCache.clear();
+  initAbyss();
+  paintBackdrop();
+}
 window.addEventListener('resize', resize);
 
-// ─── Palettes ──────────────────────────────────────────────────────────────────
-const JELLYFISH_PALETTES = {
-    blue: {
-        bellCore: 'rgba(140, 210, 255, 1)',
-        bellMid:  'rgba(70, 150, 230, 0.6)',
-        bellEdge: 'rgba(30, 90, 180, 0)',
-        tentacle: 'rgba(110, 180, 240, 0.5)',
-    },
-    purple: {
-        bellCore: 'rgba(210, 160, 255, 1)',
-        bellMid:  'rgba(150, 90, 220, 0.6)',
-        bellEdge: 'rgba(90, 40, 170, 0)',
-        tentacle: 'rgba(180, 130, 235, 0.5)',
-    },
-    teal: {
-        bellCore: 'rgba(140, 255, 230, 1)',
-        bellMid:  'rgba(60, 200, 175, 0.6)',
-        bellEdge: 'rgba(20, 120, 110, 0)',
-        tentacle: 'rgba(100, 220, 195, 0.5)',
-    },
-    pink: {
-        bellCore: 'rgba(255, 170, 210, 1)',
-        bellMid:  'rgba(230, 90, 160, 0.6)',
-        bellEdge: 'rgba(170, 40, 110, 0)',
-        tentacle: 'rgba(240, 140, 190, 0.5)',
-    },
-    mono: {
-        bellCore: 'rgba(235, 235, 235, 1)',
-        bellMid:  'rgba(160, 160, 160, 0.6)',
-        bellEdge: 'rgba(90, 90, 90, 0)',
-        tentacle: 'rgba(190, 190, 190, 0.5)',
-    },
-};
-const JP = JELLYFISH_PALETTES[P_PALETTE] || JELLYFISH_PALETTES.blue;
+// ─── Update Simulation ───────────────────────────────────────────────────────
+let tSec = 0;
 
-// ─── Deep-sea background ───────────────────────────────────────────────────────
-function drawBackground() {
-    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    grad.addColorStop(0,   '#0a141c');
-    grad.addColorStop(0.5, '#070d14');
-    grad.addColorStop(1,   '#04070b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+function currentAt(y, t) {
+  return (Math.sin(y * 0.08 + t * 0.35) * 0.7 + Math.cos(y * 0.14 - t * 0.22) * 0.45) * P_CURRENTS;
 }
 
-// ─── Plankton sparkle ───────────────────────────────────────────────────────────
-const PLANKTON_DENSITY = 0.00012;
-let plankton = [];
+function update(dt) {
+  tSec += dt;
 
-function initPlankton() {
-    const count = Math.round(canvas.width * canvas.height * PLANKTON_DENSITY);
-    plankton = [];
-    for (let i = 0; i < count; i++) {
-        plankton.push({
-            x: Math.random() * canvas.width,
-            y: Math.random() * canvas.height,
-            baseAlpha: 0.08 + Math.random() * 0.22,
-            twinklePhase: Math.random() * Math.PI * 2,
-            twinkleSpeed: 0.4 + Math.random() * 0.8,
-        });
-    }
+  for (const j of jellies) {
+    const cycle = tSec * j.pulseSpd + j.phase;
+    // Asymmetric jet pulse: brisk contraction propels upward, lazy recovery sinks slightly
+    const thrust = Math.pow(Math.max(0, Math.sin(cycle)), 2.2);
+    const curX = currentAt(j.y, tSec) * 1.6 * j.depth;
+    j.x += (j.vx + curX) * dt;
+    j.y += (j.vy * (0.45 + thrust * 1.65) + 0.35 * j.depth) * dt;
+
+    const padX = j.rx + 4;
+    const padY = j.ry * 4.5 + 4;
+    if (j.x < -padX) j.x = COLS + padX;
+    if (j.x > COLS + padX) j.x = -padX;
+    if (j.y < -padY) j.y = ROWS + j.ry + 4;
+    if (j.y > ROWS + padY) j.y = -j.ry - 2;
+  }
+
+  for (const cb of combs) {
+    cb.x += (cb.vx + currentAt(cb.y, tSec) * 0.6) * dt;
+    if (cb.vx < 0 && cb.x < -10) cb.x = COLS + 8;
+    if (cb.vx > 0 && cb.x > COLS + 10) cb.x = -8;
+  }
+
+  for (const sn of snow) {
+    sn.y += sn.vy * dt;
+    sn.x += (Math.sin(tSec * 0.6 + sn.p) * 0.55 + currentAt(sn.y, tSec) * 0.45) * dt;
+    if (sn.y >= ROWS) { sn.y = 0; sn.x = Math.random() * COLS; }
+    if (sn.x < 0) sn.x += COLS;
+    if (sn.x >= COLS) sn.x -= COLS;
+  }
+
+  for (const b of bubbles) {
+    b.y += b.vy * dt;
+    b.x += Math.sin(tSec * 1.8 + b.p) * 0.6 * dt;
+    if (b.y < -1) { b.y = ROWS + 1; b.x = Math.random() * COLS; }
+  }
 }
 
-function drawPlankton(t) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#8fd8e0';
-    for (const p of plankton) {
-        const alpha = p.baseAlpha * (0.5 + 0.5 * Math.sin(t * 0.001 * p.twinkleSpeed + p.twinklePhase));
-        if (alpha < 0.02) continue;
-        ctx.globalAlpha = alpha;
-        ctx.fillText('.', p.x, p.y);
-    }
-    ctx.globalAlpha = 1;
+// ─── Soft Bioluminescent Glow Pass ───────────────────────────────────────────
+function paintGlowLayer() {
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  if (P_GLOW <= 0.02) return;
+
+  for (const j of jellies) {
+    const cycle = tSec * j.pulseSpd + j.phase;
+    const pulse = Math.pow((Math.sin(cycle) + 1) * 0.5, 1.5);
+    const gx = (j.x * CW) / GLOW_SCALE;
+    const gy = (j.y * CH) / GLOW_SCALE;
+    const rad = (j.rx * CW * (1.55 + 0.35 * pulse)) / GLOW_SCALE;
+    const a0 = clamp((0.18 + 0.20 * pulse) * j.depth * P_GLOW, 0, 0.58);
+    const rg = gctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
+    rg.addColorStop(0, css(PAL.core, a0));
+    rg.addColorStop(0.45, css(PAL.mid, a0 * 0.48));
+    rg.addColorStop(1, css(PAL.deep, 0));
+    gctx.fillStyle = rg;
+    gctx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+  }
 }
 
-// ─── Jellyfish ─────────────────────────────────────────────────────────────────
-function rndF(min, max) { return min + Math.random() * (max - min); }
+// ─── Render Frame ────────────────────────────────────────────────────────────
+function render() {
+  if (!COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
 
-// Cheap smooth 1D noise via interpolated hashed lattice points.
-function hash1D(n) {
-    const s = Math.sin(n * 127.1) * 43758.5453;
-    return (s - Math.floor(s)) * 2 - 1;
-}
-function noise1D(x) {
-    const i = Math.floor(x);
-    const f = x - i;
-    const a = hash1D(i);
-    const b = hash1D(i + 1);
-    const u = f * f * (3 - 2 * f);
-    return a + (b - a) * u;
-}
+  paintGlowLayer();
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(glowLayer, 0, 0, W, H);
 
-class Jellyfish {
-    constructor() {
-        this.x = Math.random() * canvas.width;
-        this.y = Math.random() * canvas.height;
-        this.bellRadius   = rndF(28, 48);
-        this.pulsePhase   = Math.random() * Math.PI * 2;
-        this.pulseSpeed   = rndF(0.55, 0.85);
-        this.driftPhase   = Math.random() * Math.PI * 2;
-        this.vx = rndF(-0.15, 0.15);
-        this.vy = rndF(-0.05, 0.05);
+  // 1. Marine Snow & Rising Micro-Bubbles
+  for (const sn of snow) {
+    const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(tSec * sn.tw + sn.p));
+    stamp(sn.bright ? '·' : '.', sn.x, sn.y, PAL.snow, tw * (sn.bright ? 0.62 : 0.36));
+  }
+  for (const b of bubbles) {
+    stamp('°', b.x, b.y, PAL.snow, 0.28);
+  }
 
-        this.tentacleCount  = 3 + Math.floor(Math.random() * 3);
-        this.tentacleLength = this.bellRadius * rndF(2.2, 3.4);
-        this.tentacleSeeds  = [];
-        for (let i = 0; i < this.tentacleCount; i++) {
-            this.tentacleSeeds.push({
-                offsetX:    rndF(-0.7, 0.7),
-                waveFreq:   rndF(1.4, 2.2),
-                wavePhase:  Math.random() * Math.PI * 2,
-                waveAmp:    rndF(3, 7),
-            });
+  // 2. Iridescent Rainbow Comb Jellies (Ctenophores)
+  for (const cb of combs) {
+    const cy = cb.y + Math.sin(tSec * 1.2 + cb.phase) * 1.4;
+    for (let i = 0; i < cb.len; i++) {
+      const f = i / Math.max(1, cb.len - 1);
+      const bodyG = (i === 0 || i === cb.len - 1) ? '≈' : (i === Math.floor(cb.len / 2) ? '═' : '≡');
+      const col = P_PALETTE === 'mono'
+        ? mix(PAL.mid, PAL.core, 0.5 + 0.5 * Math.sin(tSec * 4 + i))
+        : hslToRgb(tSec * 135 + i * 48, 0.92, 0.72);
+      stamp(bodyG, cb.x + i, cy, col, 0.86);
+      // Cilia shimmer rows above and below
+      if (i > 0 && i < cb.len - 1) {
+        const col2 = P_PALETTE === 'mono' ? PAL.rim : hslToRgb(tSec * 135 + i * 48 + 45, 0.92, 0.66);
+        stamp('·', cb.x + i, cy - 0.9, col2, 0.58);
+        stamp('·', cb.x + i, cy + 0.9, col2, 0.52);
+      }
+      // Two delicate trailing comb filaments
+      if (i === (cb.vx < 0 ? cb.len - 1 : 0)) {
+        const dir = cb.vx < 0 ? 1 : -1;
+        for (let k = 1; k <= 4; k++) {
+          stamp('·', cb.x + i + dir * k, cy + Math.sin(tSec * 2 + k) * 0.6, PAL.snow, 0.45 - k * 0.08);
         }
-        this.currentSeed = Math.random() * 1000;
+      }
+    }
+  }
+
+  // 3. True ASCII Bioluminescent Medusas (back-to-front parallax)
+  for (const j of jellies) {
+    const cycle = tSec * j.pulseSpd + j.phase;
+    const pulse = Math.pow((Math.sin(cycle) + 1) * 0.5, 1.5);
+    const curRx = j.rx * (0.82 + 0.26 * (1 - pulse));
+    const curRy = j.ry * (0.88 + 0.22 * pulse);
+    const glowMul = clamp(0.55 + 0.55 * P_GLOW, 0.35, 1.35);
+
+    // Trailing ruffled central oral arms (§ ∫) & fine outer tentacles (~ ⋮ ·)
+    const bellBottom = j.y + curRy * 0.34;
+    for (let ti = 0; ti < j.tents; ti++) {
+      const u = j.tents > 1 ? (ti / (j.tents - 1)) * 2 - 1 : 0; // -1..+1
+      const isOralArm = Math.abs(u) < 0.42;
+      const tLen = Math.max(4, Math.floor(curRy * (isOralArm ? 2.9 : 3.9)));
+      const startX = j.x + u * curRx * 0.80;
+
+      for (let s = 0; s < tLen; s++) {
+        const f = s / tLen;
+        const lagWave = Math.sin(cycle - f * 4.5 + u * 2.2) * (1.1 + f * 2.6) * j.depth;
+        const driftDrag = currentAt(bellBottom + s, tSec) * (2.2 * f * f);
+        const tx = startX + lagWave + driftDrag;
+        const ty = bellBottom + s * 0.94;
+        const bioWave = Math.exp(-Math.pow((f - ((tSec * 0.72 + j.phase) % 1.4)) * 4.8, 2));
+        const glyph = isOralArm
+          ? (s % 2 === 0 ? '§' : '∫')
+          : (f > 0.78 ? '·' : f > 0.42 ? '⋮' : '~');
+        const col = mix(PAL.tent, PAL.rim, bioWave * 0.88);
+        const alpha = (1 - f * 0.74) * (0.50 + 0.45 * bioWave) * j.depth * glowMul;
+        stamp(glyph, tx, ty, col, alpha);
+      }
     }
 
-    pulseValue(t) {
-        return (1 - Math.cos(this.pulsePhase + t * 0.001 * this.pulseSpeed * P_SPEED)) / 2;
-    }
+    // Sculpted Translucent ASCII Medusa Bell (radial canals + scalloped luminous margin)
+    const rSpan = Math.ceil(curRy);
+    const cSpan = Math.ceil(curRx);
+    for (let dr = -rSpan; dr <= Math.ceil(curRy * 0.38); dr++) {
+      for (let dc = -cSpan; dc <= cSpan; dc++) {
+        const nx = dc / curRx;
+        const ny = dr / curRy;
+        const d = Math.hypot(nx, ny < 0 ? ny : ny * 1.42);
+        if (d > 1.04) continue;
+        if (ny > 0.28 + Math.sin(nx * 9.5 + tSec * 2.2 + j.phase) * 0.08) continue;
 
-    update(t) {
-        const current = noise1D(this.currentSeed + t * 0.00008 * P_SPEED) * P_DRIFT_CURRENTS;
+        const isRim = ny > 0.08;
+        const isEdge = d > 0.80;
+        const isCanal = Math.abs(Math.sin(nx * Math.PI * 2.5)) < 0.21 && ny < 0.1;
+        const coreGlow = Math.exp(-Math.hypot(nx, ny + 0.24) * 2.1);
 
-        this.y += this.vy * P_SPEED;
-        this.x += (this.vx + current * 0.4) * P_SPEED;
-
-        const margin = this.bellRadius * 2;
-        if (this.x < -margin) this.x = canvas.width + margin;
-        if (this.x > canvas.width + margin) this.x = -margin;
-        if (this.y < -margin) this.y = canvas.height + margin;
-        if (this.y > canvas.height + margin) this.y = -margin;
-    }
-
-    drawBell(t) {
-        const pulse  = this.pulseValue(t);
-        const radius = this.bellRadius * (0.82 + 0.18 * (1 - pulse));
-        const alpha  = (0.55 + 0.45 * pulse) * P_GLOW_INTENSITY;
-
-        const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, radius);
-        grad.addColorStop(0,   JP.bellCore);
-        grad.addColorStop(0.45, JP.bellMid);
-        grad.addColorStop(1,   JP.bellEdge);
-
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.ellipse(this.x, this.y, radius, radius * 0.72, 0, Math.PI, 0, false);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-    }
-
-    drawTentacles(t) {
-        const pulse = this.pulseValue(t);
-        const baseY    = this.y + this.bellRadius * 0.6;
-        const flick    = pulse * 4;
-        const segments = 14;
-
-        ctx.save();
-        ctx.globalAlpha = (0.35 + 0.25 * pulse) * Math.min(1, P_GLOW_INTENSITY);
-        ctx.strokeStyle = JP.tentacle;
-        ctx.lineWidth = 1;
-
-        for (const seed of this.tentacleSeeds) {
-            const startX = this.x + seed.offsetX * this.bellRadius * 0.8;
-            ctx.beginPath();
-            ctx.moveTo(startX, baseY);
-            for (let s = 1; s <= segments; s++) {
-                const frac = s / segments;
-                const py = baseY + frac * this.tentacleLength;
-                const wave = Math.sin(frac * Math.PI * seed.waveFreq + seed.wavePhase + t * 0.0012 * P_SPEED)
-                             * seed.waveAmp * (0.4 + 0.6 * frac) + flick * frac;
-                const px = startX + wave;
-                ctx.lineTo(px, py);
-            }
-            ctx.stroke();
+        let glyph = '░', col = PAL.mid, alpha = 0.62;
+        if (isRim) {
+          const rimWave = 0.5 + 0.5 * Math.sin(nx * 5.2 - tSec * 4.6 + j.phase);
+          glyph = rimWave > 0.70 ? '✦' : rimWave > 0.35 ? '≈' : '~';
+          col = mix(PAL.mid, PAL.rim, 0.45 + rimWave * 0.55);
+          alpha = (0.68 + 0.30 * rimWave) * glowMul;
+        } else if (coreGlow > 0.44) {
+          glyph = coreGlow > 0.72 ? '▓' : '▒';
+          col = mix(PAL.mid, PAL.core, 0.48 + 0.52 * pulse);
+          alpha = (0.82 + 0.16 * pulse) * glowMul;
+        } else if (isCanal) {
+          glyph = nx < -0.15 ? '(' : nx > 0.15 ? ')' : '│';
+          col = mix(PAL.mid, PAL.core, 0.68);
+          alpha = 0.80 * glowMul;
+        } else if (isEdge) {
+          glyph = ny < -0.56 ? '─' : (nx < 0 ? '/' : '\\');
+          col = mix(PAL.mid, PAL.rim, 0.35 + 0.45 * pulse);
+          alpha = 0.86;
+        } else {
+          glyph = d < 0.55 ? '▒' : '░';
+          col = PAL.mid;
+          alpha = 0.44 + 0.26 * pulse;
         }
-        ctx.restore();
+        stamp(glyph, j.x + dc, j.y + dr, col, alpha * j.depth);
+      }
     }
+  }
+
+  ctx.globalAlpha = 1;
 }
 
-let jellies = [];
-function initJellies() {
-    jellies = [];
-    for (let i = 0; i < P_JELLYFISH_COUNT; i++) jellies.push(new Jellyfish());
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
 }
 
-function drawJellies(t) {
-    for (const j of jellies) j.drawTentacles(t);
-    for (const j of jellies) j.drawBell(t);
-}
-
-// ─── Render / loop ─────────────────────────────────────────────────────────────
-function render(t) {
-    drawBackground();
-    drawPlankton(t);
-    drawJellies(t);
-}
-
-let raf;
-function loop(t) {
-    for (const j of jellies) j.update(t);
-    render(t);
-    raf = requestAnimationFrame(loop);
-}
-
-// ─── Entry point ───────────────────────────────────────────────────────────────
 function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        raf = requestAnimationFrame(loop);
-    });
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
 }
 
-if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
-} else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
-} else {
-    setTimeout(startAnimation, 500);
-}
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
 </script>
 </body>
 </html>
