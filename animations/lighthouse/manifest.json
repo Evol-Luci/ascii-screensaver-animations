@@ -1,0 +1,81 @@
+{
+  "id": "lighthouse",
+  "name": "Lighthouse",
+  "description": "A coastal lighthouse on a rocky headland at night: a 3D rotating Fresnel beacon sweeps through drifting sea fog and passing squalls, lighting wave crests, wheeling seabirds and slanted rain, with crashing surf, a warm keeper's cottage, a blinking channel buoy and distant ships along the horizon.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall animation speed multiplier.",
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 3,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Coastal mood and color scheme.",
+      "defaultValue": "north_sea",
+      "options": [
+        "north_sea",
+        "emerald_fog",
+        "blood_moon",
+        "arctic",
+        "mono"
+      ]
+    },
+    {
+      "key": "beamSpeed",
+      "type": "range",
+      "label": "Beam Rotation",
+      "description": "Rotation speed of the Fresnel lantern optic.",
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 3,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "weather",
+      "type": "select",
+      "label": "Weather",
+      "description": "Cycle naturally through sea fog, squalls and clear nights, or pin one state.",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "fog",
+        "squall",
+        "clear"
+      ]
+    },
+    {
+      "key": "seaState",
+      "type": "range",
+      "label": "Sea State",
+      "description": "Wave height and crashing surf intensity.",
+      "defaultValue": 1,
+      "min": 0.3,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "wildlife",
+      "type": "range",
+      "label": "Maritime Life",
+      "description": "Density of seabirds and passing ships.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    }
+  ]
+}
