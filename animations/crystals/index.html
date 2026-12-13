@@ -3,270 +3,736 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ASCII Crystals</title>
+  <title>ASCII Crystal Cathedral</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #08080c; overflow: hidden; width: 100vw; height: 100vh; }
-    body.screensaver-mode { cursor: none; }
-    #scene { display: block; opacity: 0; transition: opacity 2s ease-in; }
-    .credits-popup {
-      position: fixed; bottom: 32px; right: 32px;
-      background: rgba(8, 8, 12, 0.92); border: 1px solid rgba(150, 100, 200, 0.4);
-      border-radius: 8px; padding: 20px 24px;
-      font-family: 'JetBrains Mono', 'Courier New', monospace;
-      font-size: 12px; color: #b8a8d0; max-width: 280px;
-      opacity: 0; transition: opacity 2s ease-in-out; z-index: 100; line-height: 1.6;
+
+    body {
+      background: #06050d;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 {
-      font-size: 14px; font-weight: 700; color: #d8c8f0;
-      letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px;
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.2s ease-in;
     }
-    .credits-popup .credits-label {
-      font-size: 10px; color: #8878a0;
-      text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 4px;
-    }
-    .credits-popup hr { border: none; border-top: 1px solid rgba(150, 100, 200, 0.3); margin: 12px 0; }
-    .credits-popup a { color: #d0b0f0; text-decoration: none; }
   </style>
 </head>
 <body>
+<canvas id="backdrop"></canvas>
 <canvas id="scene"></canvas>
-
-<div id="credits" class="credits-popup">
-  <h2>Crystals</h2>
-  <div>Geological cave growth simulation</div>
-  <div class="credits-label">Algorithm</div>
-  <div>Procedural stalactite and stalagmite rendering with bioluminescent pooling</div>
-  <hr>
-  <div>Part of the Omarchy ASCII Collection</div>
-</div>
-
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
+// A subterranean crystal cathedral, alive in slow geological time.
+//
+// Faceted hexagonal crystal prisms nucleate and grow from vaulted limestone
+// arches and shoreline mineral shelves over a mirror-still underground lake.
+// Piezoelectric shimmer waves pulse along the facets; Waitomo-style glowworm
+// threads sway in subterranean drafts; droplets swell on stalactite tips and
+// fall into the pool, throwing splashes and expanding perspective ripples that
+// bounce dancing caustic light ribbons back onto the dark cavern ceiling.
+// Beneath the crystal reflections, a faint blind cave fish glides silently.
 
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-const P_SPEED    = parseFloat(_params.get('speed')    || '1.0');
-const P_PALETTE  = _params.get('palette')             || 'amethyst';
-const P_POOLGLOW = parseFloat(_params.get('poolGlow') || '1.0');
-const P_DRIPRATE = parseFloat(_params.get('dripRate') || '1.0');
-const P_DENSITY  = parseFloat(_params.get('density')  || '1.0');
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED     = clamp(parseFloat(_params.get('speed')    || '1.0'), 0.1, 3.0);
+const P_PALETTE   = _params.get('palette') || 'amethyst';
+const P_POOLGLOW  = clamp(parseFloat(_params.get('poolGlow') || '1.0'), 0.0, 2.0);
+const P_DRIPRATE  = clamp(parseFloat(_params.get('dripRate') || '1.0'), 0.0, 5.0);
+const P_DENSITY   = clamp(parseFloat(_params.get('density')  || '1.0'), 0.2, 2.0);
+const P_GLOWWORMS = (_params.get('glowworms') ?? '1') !== '0';
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Mineral Biomes / Palettes ───────────────────────────────────────────────
 const PALETTES = {
-  amethyst: { core: '#8b5cf6', mid: '#a78bfa', edge: '#c4b5fd', tip: '#ddd6fe', pool: '#6d28d9', bg: '#08080c' },
-  quartz:   { core: '#f43f5e', mid: '#fb7185', edge: '#fda4af', tip: '#fecdd3', pool: '#be123c', bg: '#0c0808' },
-  emerald:  { core: '#10b981', mid: '#34d399', edge: '#6ee7b7', tip: '#a7f3d0', pool: '#047857', bg: '#080c0a' },
-  obsidian: { core: '#3f3f46', mid: '#71717a', edge: '#a1a1aa', tip: '#e4e4e7', pool: '#18181b', bg: '#050505' },
-  ice:      { core: '#0ea5e9', mid: '#38bdf8', edge: '#7dd3fc', tip: '#bae6fd', pool: '#0369a1', bg: '#080a0c' }
+  amethyst: {
+    bg: '#06050d',
+    vaultTop: [10, 8, 22], vaultLow: [22, 14, 44],
+    rockFar: [24, 20, 42], rockNear: [44, 34, 68],
+    dark: [86, 46, 178], core: [139, 92, 246], mid: [184, 142, 255],
+    edge: [222, 202, 255], tip: [248, 244, 255],
+    poolDeep: [16, 10, 38], poolGlow: [106, 54, 218],
+    worm: [115, 242, 255], caustic: [195, 165, 255], fish: [175, 232, 255],
+  },
+  quartz: {
+    bg: '#0c0508',
+    vaultTop: [22, 9, 14], vaultLow: [44, 16, 26],
+    rockFar: [38, 22, 28], rockNear: [64, 36, 46],
+    dark: [164, 36, 72], core: [244, 63, 94], mid: [252, 132, 156],
+    edge: [255, 196, 212], tip: [255, 244, 248],
+    poolDeep: [34, 10, 20], poolGlow: [196, 42, 86],
+    worm: [255, 220, 152], caustic: [255, 178, 198], fish: [255, 228, 210],
+  },
+  emerald: {
+    bg: '#040b08',
+    vaultTop: [6, 18, 14], vaultLow: [12, 38, 28],
+    rockFar: [18, 34, 28], rockNear: [32, 56, 46],
+    dark: [10, 114, 80], core: [16, 185, 129], mid: [78, 230, 174],
+    edge: [164, 248, 212], tip: [238, 255, 246],
+    poolDeep: [6, 28, 22], poolGlow: [18, 148, 104],
+    worm: [192, 255, 142], caustic: [130, 248, 198], fish: [196, 255, 224],
+  },
+  obsidian: {
+    bg: '#060506',
+    vaultTop: [10, 8, 10], vaultLow: [26, 14, 12],
+    rockFar: [24, 22, 26], rockNear: [46, 44, 52],
+    dark: [56, 56, 66], core: [110, 112, 126], mid: [176, 180, 196],
+    edge: [255, 148, 72], tip: [255, 226, 172],
+    poolDeep: [24, 10, 8], poolGlow: [215, 84, 34],
+    worm: [255, 178, 92], caustic: [255, 142, 74], fish: [255, 200, 130],
+  },
+  ice: {
+    bg: '#040911',
+    vaultTop: [6, 15, 28], vaultLow: [14, 34, 56],
+    rockFar: [22, 38, 56], rockNear: [42, 68, 96],
+    dark: [14, 104, 168], core: [28, 172, 238], mid: [102, 212, 252],
+    edge: [186, 238, 255], tip: [244, 253, 255],
+    poolDeep: [8, 24, 44], poolGlow: [24, 138, 206],
+    worm: [162, 255, 242], caustic: [168, 232, 255], fish: [210, 248, 255],
+  },
 };
+const PAL = PALETTES[P_PALETTE] || PALETTES.amethyst;
+document.body.style.background = PAL.bg;
 
-const colors = PALETTES[P_PALETTE] || PALETTES.amethyst;
-document.body.style.background = colors.bg;
-
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
 const canvas = document.getElementById('scene');
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
 
-const CHAR_W = 8.4;
-const CHAR_H = 14;
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let poolR = 0;
 
-let cols, rows;
-let targetTop = [], targetBottom = [];
-let currentTop = [], currentBottom = [];
-let poolY = 0;
-let drips = [], ripples = [];
-
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-  cols = Math.floor(canvas.width / CHAR_W);
-  rows = Math.floor(canvas.height / CHAR_H);
-  ctx.font = '14px "JetBrains Mono", monospace';
-  ctx.textBaseline = 'top';
-  initCave();
+const glyphCache = new Map();
+if (document.fonts) {
+  document.fonts.ready.then(() => {
+    glyphCache.clear();
+    paintBackdrop();
+  });
 }
-window.addEventListener('resize', resize);
 
-function smoothNoise(arr, passes, strength) {
-  for (let p = 0; p < passes; p++) {
-    let prev = arr[0];
-    for (let i = 1; i < arr.length - 1; i++) {
-      let curr = arr[i];
-      arr[i] = (prev + arr[i] + arr[i+1]) / 3;
-      arr[i] += (Math.random() - 0.5) * strength;
-      prev = curr;
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * ch.length + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.28) + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, colIdx, rowIdx, col, alpha, size) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col, size);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2);
+}
+
+// ─── Cavern Geometry & Simulation State ──────────────────────────────────────
+let seedOffset = Math.random() * 1000;
+let archDepth = [];
+let bgPillars = [];
+let clusters = [];
+let glowworms = [];
+let spores = [];
+let drips = [];
+let splashes = [];
+let ripples = [];
+let fish = null;
+let harmonicWave = { active: false, x: 0, cooldown: rand(8, 16) };
+
+// Growth lifecycle: starts at 0.78 so frame 1 is immediately rich and dramatic!
+let lifePhase = 'grow'; // 'grow' -> 'hold' -> 'dissolve'
+let lifeTimer = 0;
+let growthProgress = 0.78;
+
+function buildCave() {
+  poolR = Math.floor(ROWS * 0.71);
+  seedOffset += 37.3;
+
+  // Vaulted ceiling contour (deeper on sides, vaulted higher in the middle)
+  archDepth = new Int32Array(COLS);
+  for (let c = 0; c < COLS; c++) {
+    const u = c / Math.max(1, COLS - 1);
+    const sideArch = Math.pow(Math.abs(u - 0.5) * 2, 2.2) * (ROWS * 0.14);
+    const rockNoise = Math.sin(c * 0.13 + seedOffset) * 1.4 + Math.cos(c * 0.31 - seedOffset * 0.5) * 0.9;
+    archDepth[c] = Math.max(2, Math.floor(2.4 + sideArch + rockNoise));
+  }
+
+  // Deep background cave pillars for spatial depth
+  bgPillars = [];
+  const pCols = [0.16, 0.44, 0.74, 0.91];
+  for (let i = 0; i < pCols.length; i++) {
+    bgPillars.push({
+      x: Math.floor((pCols[i] + (hash(i * 7 + seedOffset) - 0.5) * 0.08) * COLS),
+      w: Math.max(2, Math.floor(COLS * (0.025 + hash(i * 11 + seedOffset) * 0.02))),
+    });
+  }
+
+  // Procedural 2.5D faceted hexagonal crystal clusters (cathedral framing: grander on sides, open nave in center!)
+  clusters = [];
+  const topAnchors = [0.08, 0.21, 0.35, 0.52, 0.68, 0.82, 0.93];
+  const topGroups = Math.max(4, Math.min(topAnchors.length, Math.round(6 * Math.sqrt(P_DENSITY))));
+  for (let g = 0; g < topGroups; g++) {
+    const u = clamp(topAnchors[g] + (hash(g * 9.1 + seedOffset) - 0.5) * 0.06, 0.05, 0.95);
+    const baseC = clamp(Math.floor(u * COLS), 3, COLS - 4);
+    const baseR = Math.max(1, archDepth[baseC] - 1);
+    const cathedralWeight = 0.68 + Math.pow(Math.abs(u - 0.5) * 2, 1.5) * 0.52;
+    const prismCount = Math.max(2, Math.round((2.4 + hash(g * 13.7 + seedOffset) * 1.8) * Math.sqrt(P_DENSITY)));
+    for (let k = 0; k < prismCount; k++) {
+      const spread = (k - (prismCount - 1) / 2) * rand(0.22, 0.36);
+      const scaleF = 1 - Math.abs(spread) * 0.6;
+      const maxLen = ROWS * (0.14 + hash(g * 19 + k * 7 + seedOffset) * 0.22) * scaleF * cathedralWeight * clamp(0.72 + 0.3 * P_DENSITY, 0.65, 1.32);
+      const rad = (1.1 + hash(g * 23 + k * 5 + seedOffset) * 1.75) * scaleF;
+      clusters.push({
+        x: baseC + spread * 4.8,
+        y: baseR,
+        ang: Math.PI / 2 + spread,
+        maxLen,
+        rad,
+        top: true,
+        delay: hash(g * 5 + k * 11 + seedOffset) * 0.45,
+        phase: hash(g * 17 + k * 3 + seedOffset) * 6.28,
+        bead: Math.random(),
+      });
     }
   }
-}
 
-function initCave() {
-  poolY = Math.floor(rows * 0.85);
-
-  targetTop = Array(cols).fill(0);
-  targetBottom = Array(cols).fill(0);
-  currentTop = Array(cols).fill(0);
-  currentBottom = Array(cols).fill(0);
-
-  for (let i = 0; i < cols; i++) {
-    targetTop[i] = Math.max(1, Math.random() * (rows * 0.45) * P_DENSITY);
-    targetBottom[i] = Math.max(1, Math.random() * (rows * 0.4) * P_DENSITY);
+  const botAnchors = [0.06, 0.17, 0.30, 0.47, 0.65, 0.80, 0.93];
+  const botGroups = Math.max(4, Math.min(botAnchors.length, Math.round(7 * Math.sqrt(P_DENSITY))));
+  for (let g = 0; g < botGroups; g++) {
+    const u = clamp(botAnchors[g] + (hash(g * 11.3 + seedOffset) - 0.5) * 0.05, 0.04, 0.96);
+    const baseC = clamp(Math.floor(u * COLS), 2, COLS - 3);
+    const cathedralWeight = 0.58 + Math.pow(Math.abs(u - 0.5) * 2, 1.45) * 0.72;
+    const prismCount = Math.max(2, Math.round((2.5 + hash(g * 7.7 + seedOffset) * 2.2) * Math.sqrt(P_DENSITY)));
+    for (let k = 0; k < prismCount; k++) {
+      const spread = (k - (prismCount - 1) / 2) * rand(0.24, 0.42);
+      const scaleF = 1 - Math.abs(spread) * 0.52;
+      const maxLen = ROWS * (0.13 + hash(g * 29 + k * 13 + seedOffset) * 0.24) * scaleF * cathedralWeight * clamp(0.72 + 0.3 * P_DENSITY, 0.65, 1.32);
+      const rad = (1.15 + hash(g * 31 + k * 7 + seedOffset) * 1.85) * scaleF;
+      clusters.push({
+        x: baseC + spread * 5.2,
+        y: poolR - 0.4,
+        ang: -Math.PI / 2 + spread,
+        maxLen,
+        rad,
+        top: false,
+        delay: hash(g * 13 + k * 5 + seedOffset) * 0.45,
+        phase: hash(g * 21 + k * 9 + seedOffset) * 6.28,
+        bead: 0,
+      });
+    }
   }
-  
-  smoothNoise(targetTop, 6, 2.5);
-  smoothNoise(targetBottom, 6, 2.5);
-  
-  for(let i=0; i<cols; i++) {
-    targetTop[i] = Math.max(1, Math.floor(Math.min(targetTop[i], poolY - 4)));
-    targetBottom[i] = Math.max(1, Math.floor(Math.min(targetBottom[i], poolY - 2)));
+
+  // Waitomo-style hanging glowworm silk threads
+  glowworms = [];
+  if (P_GLOWWORMS) {
+    const wormCount = Math.min(34, Math.max(12, Math.floor(COLS * 0.22)));
+    for (let i = 0; i < wormCount; i++) {
+      const x = Math.floor((0.04 + hash(i * 7.3 + seedOffset) * 0.92) * COLS);
+      const startR = Math.max(1, archDepth[clamp(x, 0, COLS - 1)] - 1);
+      const len = 3 + Math.floor(hash(i * 13.1 + seedOffset) * Math.min(9, ROWS * 0.22));
+      glowworms.push({ x, startR, len, phase: hash(i * 4.9 + seedOffset) * 6.28, spd: 1.4 + hash(i * 8.3) * 1.4 });
+    }
   }
+
+  // Drifting bioluminescent mineral spores
+  spores = [];
+  const sporeCount = Math.min(60, Math.max(24, Math.floor(COLS * 0.35)));
+  for (let i = 0; i < sporeCount; i++) {
+    spores.push({
+      x: Math.random() * COLS,
+      y: rand(3, poolR - 1),
+      vy: -rand(0.65, 1.55),
+      phase: Math.random() * 6.28,
+    });
+  }
+
+  // Blind subterranean cave fish swimming below lake surface
+  fish = {
+    active: true,
+    x: COLS * 0.25,
+    y: poolR + Math.max(2, Math.floor((ROWS - poolR) * 0.42)),
+    dir: 1,
+    spd: rand(3.2, 5.2),
+    cooldown: 0,
+  };
+
   drips = [];
+  splashes = [];
   ripples = [];
 }
 
-function getCrystalChar(depth, maxDepth, isTop) {
-  let ratio = depth / maxDepth;
-  if (ratio < 0.25) return '█';
-  if (ratio < 0.45) return '▓';
-  if (ratio < 0.65) return '▒';
-  if (ratio < 0.85) return '░';
-  if (ratio < 0.95) return isTop ? '\\' : '/';
-  return '·';
+function paintBackdrop() {
+  const poolY = poolR * CH;
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, css(PAL.vaultTop, 1));
+  g.addColorStop(clamp((poolY / H) * 0.85, 0.1, 0.85), css(PAL.vaultLow, 1));
+  g.addColorStop(clamp(poolY / H, 0.2, 0.9), css(PAL.poolDeep, 1));
+  g.addColorStop(1, PAL.bg);
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
 }
 
-function getCrystalColor(depth, maxDepth) {
-  let ratio = depth / maxDepth;
-  if (ratio < 0.3) return colors.core;
-  if (ratio < 0.6) return colors.mid;
-  if (ratio < 0.9) return colors.edge;
-  return colors.tip;
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  glowLayer.width = Math.max(1, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(1, Math.ceil(H / GLOW_SCALE));
+
+  FS = clamp(Math.round(Math.min(W, H) / 50), 9, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.12;
+  COLS = Math.max(40, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  glyphCache.clear();
+  buildCave();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Offscreen ASCII Buffers (for crisp reflections!) ────────────────────────
+let chBuf = [], colBuf = [], alphaBuf = new Float32Array(0);
+function ensureBuffers() {
+  const n = COLS * ROWS;
+  if (chBuf.length !== n) {
+    chBuf = new Array(n).fill('');
+    colBuf = new Array(n).fill(null);
+    alphaBuf = new Float32Array(n);
+  } else {
+    chBuf.fill('');
+    colBuf.fill(null);
+    alphaBuf.fill(0);
+  }
+}
+function setCell(c, r, glyph, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.015) return;
+  const idx = r * COLS + c;
+  chBuf[idx] = glyph;
+  colBuf[idx] = col;
+  alphaBuf[idx] = a;
 }
 
-let lastTime = 0;
-let phase = 'grow';
-let phaseTimer = 0;
+// ─── Update Simulation ───────────────────────────────────────────────────────
+let tSec = 0;
 
-function loop(time) {
-  requestAnimationFrame(loop);
-  let dt = (time - lastTime) * 0.001 * P_SPEED;
-  lastTime = time;
-  if (dt > 0.1) dt = 0.1;
+function update(dt) {
+  tSec += dt;
+  lifeTimer += dt;
 
-  phaseTimer += dt;
-  if (phase === 'grow' && phaseTimer > 60) {
-    phase = 'hold'; phaseTimer = 0;
-  } else if (phase === 'hold' && phaseTimer > 25) {
-    phase = 'fade'; phaseTimer = 0;
-  } else if (phase === 'fade' && phaseTimer > 15) {
-    phase = 'grow'; phaseTimer = 0;
-    initCave();
+  // Geological growth lifecycle: grow -> serene hold -> dissolve -> new cave
+  if (lifePhase === 'grow') {
+    growthProgress = Math.min(1, growthProgress + dt * 0.012);
+    if (growthProgress >= 1) { lifePhase = 'hold'; lifeTimer = 0; }
+  } else if (lifePhase === 'hold') {
+    if (lifeTimer > 75) { lifePhase = 'dissolve'; lifeTimer = 0; }
+  } else if (lifePhase === 'dissolve') {
+    growthProgress = Math.max(0.02, 1 - lifeTimer / 14);
+    if (lifeTimer >= 14) {
+      buildCave();
+      growthProgress = 0.16;
+      lifePhase = 'grow';
+      lifeTimer = 0;
+    }
   }
 
-  if (phase === 'grow') {
-    for (let i = 0; i < cols; i++) {
-      if (Math.random() < 1.5 * dt) {
-        if (currentTop[i] < targetTop[i]) currentTop[i] += 0.3;
-      }
-      if (Math.random() < 1.5 * dt) {
-        if (currentBottom[i] < targetBottom[i]) currentBottom[i] += 0.3;
-      }
-      if (Math.random() < 0.1 * dt * P_DRIPRATE && currentTop[i] > 3) {
-        drips.push({ x: i, y: currentTop[i], speed: 12 + Math.random()*8 });
+  // Periodic harmonic resonance pulse sweeping across the cavern crystals
+  if (!harmonicWave.active) {
+    harmonicWave.cooldown -= dt;
+    if (harmonicWave.cooldown <= 0) {
+      harmonicWave.active = true;
+      harmonicWave.x = -8;
+      harmonicWave.cooldown = rand(14, 28);
+    }
+  } else {
+    harmonicWave.x += dt * (COLS * 0.28);
+    if (harmonicWave.x > COLS + 12) harmonicWave.active = false;
+  }
+
+  // Swelling water beads on stalactite crystal tips -> falling droplets
+  if (P_DRIPRATE > 0.02 && lifePhase !== 'dissolve') {
+    for (const cl of clusters) {
+      if (!cl.top) continue;
+      const clGrow = clamp((growthProgress - cl.delay * 0.4) / 0.6, 0, 1);
+      if (clGrow < 0.35) continue;
+      cl.bead += dt * 0.09 * P_DRIPRATE * (0.6 + hash(cl.phase) * 0.8);
+      if (cl.bead >= 1) {
+        cl.bead = 0;
+        const len = cl.maxLen * clGrow;
+        const tipX = cl.x + Math.cos(cl.ang) * len;
+        const tipY = cl.y + Math.sin(cl.ang) * len;
+        if (tipY < poolR - 3) {
+          drips.push({ x: tipX, y: tipY, vy: 4.5 });
+        }
       }
     }
   }
 
+  // Falling droplets -> pool splash + concentric ripple
   for (let i = drips.length - 1; i >= 0; i--) {
-    let d = drips[i];
-    d.y += d.speed * dt;
-    if (d.y >= poolY) {
-      ripples.push({ x: d.x, age: 0, maxAge: 1.5 + Math.random() });
+    const d = drips[i];
+    d.vy += 28 * dt;
+    d.y += d.vy * dt;
+    if (d.y >= poolR) {
+      const impactY = poolR + rand(0.6, Math.max(1.5, (ROWS - poolR) * 0.32));
+      ripples.push({ x: d.x, y: impactY, age: 0, maxAge: rand(2.2, 3.4) });
+      for (let s = 0; s < 4; s++) {
+        splashes.push({
+          x: d.x + rand(-0.6, 0.6),
+          y: poolR - 0.2,
+          vx: rand(-3.5, 3.5),
+          vy: -rand(3.0, 5.5),
+          life: 0, maxLife: rand(0.28, 0.48),
+        });
+      }
       drips.splice(i, 1);
     }
   }
-
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    const sp = splashes[i];
+    sp.life += dt;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vy += 18 * dt;
+    if (sp.life >= sp.maxLife || sp.y > poolR) splashes.splice(i, 1);
+  }
   for (let i = ripples.length - 1; i >= 0; i--) {
-    let r = ripples[i];
-    r.age += dt;
-    if (r.age >= r.maxAge) ripples.splice(i, 1);
+    ripples[i].age += dt;
+    if (ripples[i].age >= ripples[i].maxAge) ripples.splice(i, 1);
   }
 
-  draw();
+  // Rising mineral spores
+  for (const sp of spores) {
+    sp.y += sp.vy * dt;
+    sp.x += Math.sin(tSec * 1.4 + sp.phase) * dt * 0.85;
+    if (sp.y < 3) { sp.y = poolR - 1; sp.x = Math.random() * COLS; }
+    if (sp.x < 0) sp.x += COLS;
+    if (sp.x >= COLS) sp.x -= COLS;
+  }
+
+  // Blind subterranean cave fish gliding below the water surface
+  if (fish) {
+    if (!fish.active) {
+      fish.cooldown -= dt;
+      if (fish.cooldown <= 0) {
+        fish.active = true;
+        fish.dir = Math.random() < 0.5 ? 1 : -1;
+        fish.x = fish.dir > 0 ? -4 : COLS + 4;
+        fish.y = poolR + rand(2, Math.max(3, (ROWS - poolR) * 0.65));
+        fish.spd = rand(2.8, 4.8);
+      }
+    } else {
+      fish.x += fish.dir * fish.spd * dt;
+      if ((fish.dir > 0 && fish.x > COLS + 6) || (fish.dir < 0 && fish.x < -6)) {
+        fish.active = false;
+        fish.cooldown = rand(10, 24);
+      }
+    }
+  }
 }
 
-function draw() {
-  ctx.fillStyle = colors.bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+// ─── Soft Glow Pass ──────────────────────────────────────────────────────────
+function paintGlowLayer() {
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  if (P_POOLGLOW <= 0.02) return;
 
-  let globalAlpha = 1.0;
-  if (phase === 'fade') globalAlpha = Math.max(0, 1.0 - (phaseTimer / 15));
-  else if (phase === 'grow' && phaseTimer < 5) globalAlpha = phaseTimer / 5;
-  ctx.globalAlpha = globalAlpha;
+  const py = (poolR * CH) / GLOW_SCALE;
+  const g = gctx.createLinearGradient(0, py, 0, 0);
+  const a0 = clamp(0.28 * P_POOLGLOW, 0, 0.55);
+  g.addColorStop(0, css(PAL.poolGlow, a0));
+  g.addColorStop(0.45, css(PAL.dark, a0 * 0.32));
+  g.addColorStop(1, css(PAL.dark, 0));
+  gctx.fillStyle = g;
+  gctx.fillRect(0, 0, gw, py);
 
-  // Pool
-  for (let y = poolY; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      let char = Math.random() > 0.8 ? '~' : '≈';
-      let rippleForce = 0;
-      for (let r of ripples) {
-        let dist = Math.abs(x - r.x);
-        let waveRadius = r.age * 12;
-        if (Math.abs(dist - waveRadius) < 2) rippleForce += (1.0 - (r.age / r.maxAge));
+  // Subtle glow halos around active ripple impacts
+  for (const rp of ripples) {
+    const a = (1 - rp.age / rp.maxAge) * 0.22 * P_POOLGLOW;
+    const rx = (rp.x * CW) / GLOW_SCALE;
+    const ry = (rp.y * CH) / GLOW_SCALE;
+    const rad = (24 + rp.age * 16) / GLOW_SCALE;
+    const rg = gctx.createRadialGradient(rx, ry, 0, rx, ry, rad);
+    rg.addColorStop(0, css(PAL.caustic, a));
+    rg.addColorStop(1, css(PAL.caustic, 0));
+    gctx.fillStyle = rg;
+    gctx.fillRect(rx - rad, ry - rad, rad * 2, rad * 2);
+  }
+}
+
+// ─── Render Frame ────────────────────────────────────────────────────────────
+function render() {
+  if (!COLS || !ROWS) return;
+  ensureBuffers();
+
+  ctx.clearRect(0, 0, W, H);
+  paintGlowLayer();
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(glowLayer, 0, 0, W, H);
+
+  const sceneFade = lifePhase === 'dissolve' ? clamp(growthProgress * 1.15, 0.08, 1) : 1;
+
+  // 1. Deep Background Cavern Pillars (atmospheric perspective)
+  for (const p of bgPillars) {
+    for (let r = 2; r < poolR; r++) {
+      const pinch = Math.sin((r / poolR) * Math.PI) * 0.35;
+      const half = Math.max(1, Math.round(p.w * (1 - pinch)));
+      for (let dc = -half; dc <= half; dc++) {
+        const edge = Math.abs(dc) === half;
+        setCell(p.x + dc, r, edge ? '░' : '▒', PAL.rockFar, 0.34);
       }
-      if (rippleForce > 0) {
-        ctx.fillStyle = colors.tip;
-        char = '-';
+    }
+  }
+
+  // 2. Vaulted Cavern Ceiling Rock + Overhead Caustic Light Ribbons from Ripples!
+  for (let c = 0; c < COLS; c++) {
+    const depth = archDepth[c];
+    let caustic = 0;
+    if (P_POOLGLOW > 0.02) {
+      for (const rp of ripples) {
+        const dist = Math.abs(c - rp.x);
+        const wave = Math.sin(dist * 0.72 - rp.age * 8.2) * 0.5 + 0.5;
+        caustic += wave * Math.exp(-dist * 0.075) * (1 - rp.age / rp.maxAge);
+      }
+      caustic = Math.min(0.92, caustic * 0.92 * P_POOLGLOW);
+    }
+    for (let r = 0; r < depth; r++) {
+      const isRim = r >= depth - 1;
+      const col = mix(PAL.rockNear, PAL.caustic, isRim ? caustic : caustic * 0.45);
+      setCell(c, r, isRim ? '▒' : '▓', col, 0.90);
+    }
+  }
+
+  // 3. Flanking Shoreline Rock Shelves on Left & Right
+  for (let c = 0; c < COLS; c++) {
+    const u = c / Math.max(1, COLS - 1);
+    const edge = Math.pow(Math.abs(u - 0.5) * 2, 3.0);
+    if (edge > 0.42) {
+      const h = Math.floor((edge - 0.42) * 6 + Math.sin(c * 0.4 + seedOffset) * 1.2);
+      for (let i = 0; i < h; i++) {
+        const r = poolR - 1 - i;
+        if (r > 2) setCell(c, r, i === h - 1 ? '▒' : '▓', PAL.rockNear, 0.88);
+      }
+    }
+  }
+
+  // 4. Waitomo-Style Hanging Glowworm Silk Threads
+  for (const gw of glowworms) {
+    const pulse = 0.45 + 0.55 * Math.sin(tSec * gw.spd + gw.phase);
+    for (let k = 1; k <= gw.len; k++) {
+      const r = gw.startR + k;
+      if (r >= poolR - 1) break;
+      const sway = Math.round(Math.sin(tSec * 1.15 + gw.phase + k * 0.38) * 0.65);
+      const isTip = k === gw.len;
+      setCell(gw.x + sway, r, isTip ? (pulse > 0.82 ? '✦' : '•') : '⋮', isTip ? PAL.worm : PAL.edge, isTip ? (0.45 + 0.55 * pulse) : 0.24);
+    }
+  }
+
+  // 5. Procedural 2.5D Faceted Hexagonal Crystal Prisms
+  for (const cl of clusters) {
+    const localGrow = clamp((growthProgress - cl.delay * 0.42) / 0.58, 0, 1);
+    if (localGrow <= 0.04) continue;
+    const len = cl.maxLen * (0.18 + 0.82 * localGrow);
+    const dx = Math.cos(cl.ang), dy = Math.sin(cl.ang);
+    const nx = -dy, ny = dx; // perpendicular normal for shaft width
+    const pulse = 0.5 + 0.5 * Math.sin(tSec * 1.7 + cl.phase);
+
+    // Optional harmonic resonance wave boost
+    const harmDist = harmonicWave.active ? Math.abs(cl.x - harmonicWave.x) : 999;
+    const harmBoost = Math.exp(-harmDist * harmDist * 0.015);
+
+    const steps = Math.max(5, Math.ceil(len * 2.4));
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps; // 0 base -> 1 crystal apex
+      // True hexagonal prism geometry: flat shaft -> sharp chiseled single-point pyramidal tip!
+      const w = f < 0.70 ? cl.rad * (1 - f * 0.12) : cl.rad * 0.916 * Math.pow(Math.max(0, (1 - f) / 0.30), 1.15);
+      const px0 = cl.x + dx * len * f;
+      const py0 = cl.y + dy * len * f;
+      const span = Math.max(0, Math.floor(w + 0.15));
+
+      // Travelling internal piezoelectric luminescence along shaft
+      const veinPos = (tSec * 0.32 + cl.phase * 0.4) % 1.6;
+      const shimmer = Math.max(Math.exp(-Math.pow((f - veinPos) * 5.2, 2)), harmBoost * 0.85);
+
+      for (let off = -span; off <= span; off++) {
+        const px = Math.round(px0 + nx * off);
+        const py = Math.round(py0 + ny * off);
+        if (py >= poolR || py < 0) continue;
+        const side = span > 0 ? off / span : 0; // -1 lit left facet, 0 center ridge, +1 shaded right facet
+        let glyph = '▒', col = PAL.mid;
+        if (f > 0.92 && span === 0) {
+          glyph = cl.top ? '▼' : '▲';
+          col = mix(PAL.edge, PAL.tip, clamp(0.55 + 0.45 * pulse + harmBoost * 0.5, 0, 1));
+        } else if (f > 0.70 && span > 0 && Math.abs(off) === span) {
+          // Chiseled pyramidal bevel edges converging cleanly to the tip
+          glyph = (off < 0) ? (cl.top ? '\\' : '/') : (cl.top ? '/' : '\\');
+          col = off < 0 ? mix(PAL.edge, PAL.tip, 0.55 + shimmer * 0.45) : mix(PAL.core, PAL.mid, 0.55 + shimmer * 0.45);
+        } else if (side <= -0.52) {
+          glyph = cl.top ? '\\' : '/';
+          col = mix(PAL.edge, PAL.tip, clamp(0.32 + shimmer * 0.68, 0, 1));
+        } else if (Math.abs(side) < 0.34) {
+          glyph = shimmer > 0.52 ? '✦' : (f > 0.72 ? '◆' : '│');
+          col = mix(PAL.mid, PAL.tip, clamp(0.24 + shimmer * 0.76, 0, 1));
+        } else {
+          glyph = side > 0.64 ? (cl.top ? '/' : '\\') : '▓';
+          col = mix(PAL.dark, PAL.core, clamp(0.55 + shimmer * 0.45, 0, 1));
+        }
+        setCell(px, py, glyph, col, 0.96 * sceneFade);
+      }
+    }
+
+    // Specular tip glint or swelling water bead on stalactite tips
+    const tx = Math.round(cl.x + dx * len);
+    const ty = Math.round(cl.y + dy * len);
+    if (ty > 0 && ty < poolR) {
+      if (cl.top && P_DRIPRATE > 0.05 && cl.bead > 0.72) {
+        setCell(tx, Math.min(poolR - 1, ty + 1), cl.bead > 0.88 ? 'o' : '·', PAL.tip, 0.92);
+      } else if (pulse > 0.64 || harmBoost > 0.4 || (lifePhase === 'grow' && localGrow < 0.95 && pulse > 0.45)) {
+        setCell(tx, ty, '✦', PAL.tip, 0.98 * sceneFade);
+      }
+    }
+  }
+
+  // 6. Mirror-Still Subterranean Lake: Real Crystal Reflections + Ripples + Cave Fish!
+  for (let r = poolR; r < ROWS; r++) {
+    const depth = (r - poolR) / Math.max(1, ROWS - poolR);
+    const srcR = clamp(poolR - 1 - Math.floor((r - poolR) * 1.48), 0, poolR - 1);
+
+    for (let c = 0; c < COLS; c++) {
+      // Concentric perspective ripple rings
+      let rip = 0;
+      for (const rp of ripples) {
+        const d = Math.hypot((c - rp.x) * 0.48, (r - rp.y) * 1.55);
+        const rad = rp.age * 8.4;
+        const ring = Math.exp(-Math.pow(d - rad, 2) * 1.6) * (1 - rp.age / rp.maxAge);
+        rip += ring;
+      }
+
+      // Subtle wake disturbance from passing blind cave fish
+      let fishDisturb = 0;
+      if (fish && fish.active) {
+        const fd = Math.hypot((c - fish.x) * 0.6, (r - fish.y) * 1.5);
+        if (fd < 3.5) fishDisturb = (1 - fd / 3.5) * 0.55;
+      }
+
+      const waveOff = Math.round(Math.sin(tSec * 2.1 + r * 1.35 + c * 0.18) * 0.85 + (rip + fishDisturb) * 2.5);
+      const refC = clamp(c + waveOff, 0, COLS - 1);
+      const refIdx = srcR * COLS + refC;
+
+      if (rip > 0.18) {
+        const g = rip > 0.54 ? '=' : rip > 0.34 ? '~' : '-';
+        setCell(c, r, g, mix(PAL.edge, PAL.tip, Math.min(1, rip)), clamp((0.38 + rip * 0.68) * Math.max(0.5, P_POOLGLOW), 0.15, 0.96));
+      } else if (chBuf[refIdx] && colBuf[refIdx]) {
+        const refG = depth < 0.32 ? chBuf[refIdx] : depth < 0.68 ? '░' : '·';
+        const refCol = mix(colBuf[refIdx], PAL.poolGlow, 0.30 + depth * 0.48);
+        setCell(c, r, refG, refCol, clamp((0.64 - depth * 0.42) * (0.45 + 0.55 * P_POOLGLOW), 0.08, 0.82));
       } else {
-        ctx.fillStyle = colors.pool;
-        ctx.globalAlpha = (0.2 + Math.random()*0.15) * P_POOLGLOW * globalAlpha;
-      }
-      ctx.fillText(char, x * CHAR_W, y * CHAR_H);
-    }
-  }
-  ctx.globalAlpha = globalAlpha;
-
-  // Stalactites
-  for (let x = 0; x < cols; x++) {
-    let len = Math.floor(currentTop[x]);
-    for (let y = 0; y < len; y++) {
-      ctx.fillStyle = getCrystalColor(y, targetTop[x]);
-      ctx.fillText(getCrystalChar(y, targetTop[x], true), x * CHAR_W, y * CHAR_H);
-    }
-    if (len > 0) {
-      ctx.fillStyle = colors.tip;
-      ctx.fillText('v', x * CHAR_W, len * CHAR_H);
-    }
-  }
-
-  // Stalagmites
-  for (let x = 0; x < cols; x++) {
-    let len = Math.floor(currentBottom[x]);
-    for (let i = 0; i < len; i++) {
-      let y = rows - 1 - i;
-      if (y >= poolY) continue; 
-      ctx.fillStyle = getCrystalColor(i, targetBottom[x]);
-      ctx.fillText(getCrystalChar(i, targetBottom[x], false), x * CHAR_W, y * CHAR_H);
-    }
-    if (len > 0) {
-      let tipY = rows - 1 - len;
-      if (tipY < poolY) {
-        ctx.fillStyle = colors.tip;
-        ctx.fillText('^', x * CHAR_W, tipY * CHAR_H);
+        const shimmer = 0.14 + 0.11 * Math.sin(c * 0.22 + tSec * 1.4 + r * 0.9);
+        const g = r === poolR ? '─' : ((c + r) % 3 === 0 ? '~' : '·');
+        setCell(c, r, g, PAL.poolGlow, (r === poolR ? 0.52 : shimmer) * Math.max(0.35, P_POOLGLOW));
       }
     }
   }
 
-  ctx.fillStyle = colors.tip;
-  for (let d of drips) ctx.fillText('|', d.x * CHAR_W, Math.floor(d.y) * CHAR_H);
-  
-  ctx.globalAlpha = 1.0;
+  // 7. Translucent Blind Cave Fish Silhouette beneath the Pool
+  if (fish && fish.active) {
+    const fc = Math.round(fish.x), fr = Math.round(fish.y);
+    const tailWag = Math.sin(tSec * 7.5) > 0 ? '>' : '<';
+    const body = fish.dir > 0 ? `${tailWag}=*` : `*=${tailWag}`;
+    for (let i = 0; i < body.length; i++) {
+      setCell(fc + i - 1, fr, body[i], PAL.fish, 0.46);
+    }
+  }
+
+  // 8. Rising Mineral Spores, Falling Droplets & Surface Splashes
+  for (const sp of spores) {
+    const sc = Math.round(sp.x), sr = Math.round(sp.y);
+    if (sr >= 1 && sr < poolR && !chBuf[sr * COLS + sc]) {
+      const a = 0.25 + 0.42 * (0.5 + 0.5 * Math.sin(tSec * 2.8 + sp.phase));
+      setCell(sc, sr, '·', PAL.worm, a);
+    }
+  }
+  for (const d of drips) {
+    setCell(Math.round(d.x), Math.round(d.y), '│', PAL.tip, 0.96);
+  }
+  for (const sp of splashes) {
+    const a = 1 - sp.life / sp.maxLife;
+    setCell(Math.round(sp.x), Math.round(sp.y), a > 0.5 ? '*' : '·', PAL.tip, a * 0.92);
+  }
+
+  // Paint final crisp ASCII frame via sprite cache
+  for (let r = 0; r < ROWS; r++) {
+    const off = r * COLS;
+    for (let c = 0; c < COLS; c++) {
+      const glyph = chBuf[off + c];
+      if (!glyph) continue;
+      stamp(glyph, c, r, colBuf[off + c], alphaBuf[off + c]);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
-resize();
-canvas.style.opacity = '1';
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
 
-if (DELAYED_START) setTimeout(() => requestAnimationFrame(loop), 2000);
-else requestAnimationFrame(loop);
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
 </script>
 </body>
 </html>

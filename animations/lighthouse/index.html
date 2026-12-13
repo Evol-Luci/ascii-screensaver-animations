@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Lighthouse</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #04070e;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.2s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// A coastal lighthouse on a rocky headland at night.
+//
+// A dual-beam Fresnel lantern turns steadily above a striped stone tower and
+// warm keeper's cottage. Its volumetric beam sweeps through drifting banks of
+// sea fog, flashes brightly as the lens crosses the viewer, illuminates
+// wheeling seabirds and slanted squall rain in mid-air, and sends glinting
+// tracks across rolling swells. Surf breaks into spray against the sea stack,
+// a channel buoy blinks offshore, and distant vessels cross the horizon as
+// coastal weather slowly shifts from starry calm to thick fog and storm.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED    = clamp(parseFloat(_params.get('speed')     || '1'), 0.2, 3);
+const P_PALETTE  = _params.get('palette') || 'north_sea';
+const P_BEAM_SPD = clamp(parseFloat(_params.get('beamSpeed') || '1'), 0.2, 3);
+const P_WEATHER  = _params.get('weather') || 'cycle';
+const P_SEA      = clamp(parseFloat(_params.get('seaState')  || '1'), 0.3, 2);
+const P_LIFE     = clamp(parseFloat(_params.get('wildlife')  || '1'), 0, 2);
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function scale(c, k) { return [c[0] * k, c[1] * k, c[2] * k]; }
+function smoothstep(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+function noise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const n00 = hash(ix + iy * 57.0);
+  const n10 = hash(ix + 1 + iy * 57.0);
+  const n01 = hash(ix + (iy + 1) * 57.0);
+  const n11 = hash(ix + 1 + (iy + 1) * 57.0);
+  return lerp(lerp(n00, n10, ux), lerp(n01, n11, ux), uy);
+}
+
+function fbm2(x, y) {
+  return noise2(x, y) * 0.65 + noise2(x * 2.1 + 13.7, y * 2.1 - 7.3) * 0.35;
+}
+
+// ─── Palettes ────────────────────────────────────────────────────────────────
+const PALETTES = {
+  north_sea: {
+    bg: '#04070e',
+    skyTop: [4, 9, 22], skyMid: [11, 20, 42], skyLow: [22, 36, 62],
+    dawnTint: [64, 48, 72],
+    beam: [255, 222, 134], beamCore: [255, 250, 224],
+    seaDeep: [10, 24, 52], seaMid: [26, 58, 98], seaLit: [118, 174, 214], foam: [218, 238, 250],
+    rockDark: [26, 30, 40], rockLit: [62, 68, 84], grass: [38, 62, 54],
+    towerA: [222, 224, 230], towerB: [178, 52, 54],
+    window: [255, 194, 86], fog: [96, 128, 168], star: [210, 228, 250],
+    snow: false,
+  },
+  emerald_fog: {
+    bg: '#030a0b',
+    skyTop: [3, 12, 14], skyMid: [9, 26, 30], skyLow: [18, 44, 46],
+    dawnTint: [42, 74, 68],
+    beam: [222, 255, 174], beamCore: [248, 255, 232],
+    seaDeep: [8, 34, 38], seaMid: [20, 74, 72], seaLit: [88, 202, 178], foam: [206, 248, 238],
+    rockDark: [20, 34, 34], rockLit: [46, 72, 68], grass: [32, 84, 62],
+    towerA: [202, 226, 220], towerB: [42, 118, 108],
+    window: [255, 210, 112], fog: [74, 158, 142], star: [195, 245, 232],
+    snow: false,
+  },
+  blood_moon: {
+    bg: '#0b0409',
+    skyTop: [12, 5, 16], skyMid: [34, 12, 26], skyLow: [64, 22, 34],
+    dawnTint: [118, 44, 48],
+    beam: [255, 208, 156], beamCore: [255, 245, 228],
+    seaDeep: [28, 10, 22], seaMid: [66, 22, 38], seaLit: [214, 104, 108], foam: [252, 214, 204],
+    rockDark: [32, 18, 24], rockLit: [74, 42, 52], grass: [68, 34, 44],
+    towerA: [230, 210, 202], towerB: [148, 38, 56],
+    window: [255, 178, 86], fog: [152, 74, 94], star: [248, 210, 208],
+    snow: false,
+  },
+  arctic: {
+    bg: '#040912',
+    skyTop: [5, 12, 26], skyMid: [12, 28, 52], skyLow: [24, 52, 82],
+    dawnTint: [48, 86, 116],
+    beam: [182, 240, 255], beamCore: [242, 252, 255],
+    seaDeep: [10, 28, 54], seaMid: [24, 64, 102], seaLit: [112, 206, 248], foam: [232, 248, 255],
+    rockDark: [36, 48, 66], rockLit: [92, 118, 144], grass: [130, 165, 190],
+    towerA: [228, 240, 250], towerB: [58, 118, 178],
+    window: [255, 206, 116], fog: [124, 182, 222], star: [215, 242, 255],
+    snow: true,
+  },
+  mono: {
+    bg: '#050507',
+    skyTop: [6, 6, 8], skyMid: [16, 16, 20], skyLow: [30, 30, 36],
+    dawnTint: [52, 52, 58],
+    beam: [222, 224, 230], beamCore: [252, 252, 255],
+    seaDeep: [16, 16, 20], seaMid: [44, 44, 52], seaLit: [154, 156, 166], foam: [235, 236, 240],
+    rockDark: [26, 26, 30], rockLit: [74, 74, 82], grass: [58, 58, 64],
+    towerA: [225, 225, 230], towerB: [96, 96, 104],
+    window: [245, 245, 248], fog: [130, 130, 140], star: [220, 220, 228],
+    snow: false,
+  },
+};
+const PAL = PALETTES[P_PALETTE] || PALETTES.north_sea;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let L = {}; // layout metrics
+
+const glyphCache = new Map();
+if (document.fonts) {
+  document.fonts.ready.then(() => {
+    glyphCache.clear();
+    backdropDirty = true;
+  });
+}
+
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * ch.length + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.28) + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, colIdx, rowIdx, col, alpha, size) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col, size);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2);
+}
+
+// ─── Scene Entities ──────────────────────────────────────────────────────────
+let stars = [], milky = [], gulls = [], precip = [], sprays = [], smoke = [];
+let ships = [], skerryProfile = [], cliffProfile = [], vegetation = [];
+let meteor = null;
+let backdropDirty = true;
+
+function buildLayout() {
+  const horizonR = Math.floor(ROWS * 0.66);
+  const cliffTopR = Math.floor(ROWS * 0.55);
+  const towerC = Math.floor(COLS * 0.22);
+  const lanternR = Math.max(5, Math.floor(ROWS * 0.25));
+  const cotC = Math.max(2, towerC - Math.max(8, Math.floor(COLS * 0.095)));
+  const cotR = cliffTopR - 2;
+  const buoyC = Math.floor(COLS * 0.66);
+  const buoyR = Math.min(ROWS - 4, horizonR + Math.floor((ROWS - horizonR) * 0.38));
+
+  L = { horizonR, cliffTopR, towerC, lanternR, cotC, cotR, buoyC, buoyR };
+
+  // Cliff contour — right edge column per row from cliffTopR..ROWS
+  cliffProfile = [];
+  for (let r = 0; r < ROWS; r++) {
+    if (r < cliffTopR) { cliffProfile.push(-1); continue; }
+    const f = (r - cliffTopR) / Math.max(1, ROWS - cliffTopR);
+    const jag = Math.sin(r * 1.45) * 1.8 + Math.cos(r * 0.65) * 1.3;
+    const baseW = COLS * (0.28 + f * 0.095) + jag;
+    cliffProfile.push(Math.floor(baseW));
+  }
+  // Natural sloping headland crest elevation per column
+  L.crestRow = new Int32Array(COLS).fill(ROWS);
+  const topMaxC = cliffProfile[cliffTopR];
+  for (let c = 0; c <= topMaxC; c++) {
+    let elev = 0;
+    if (c < L.cotC - 1) {
+      // Gentle grassy bluff rising behind the cottage
+      const u = (L.cotC - 1 - c) / Math.max(1, L.cotC - 1);
+      elev = -Math.round(Math.sin(u * Math.PI * 0.7) * 2.4 + hash(c * 3.1) * 0.6);
+    } else if (c > L.towerC + 4) {
+      // Rugged terraced drop toward cliff brink
+      const u = (c - (L.towerC + 4)) / Math.max(1, topMaxC - (L.towerC + 4));
+      elev = Math.round(u * u * 2.5);
+    }
+    L.crestRow[c] = clamp(cliffTopR + elev, 4, ROWS - 3);
+  }
+
+  // Secondary offshore sea-stack / skerry rocks
+  skerryProfile = [];
+  const skCenter = Math.floor(COLS * 0.39);
+  const skTop = horizonR + Math.max(1, Math.floor((ROWS - horizonR) * 0.14));
+  for (let r = skTop; r < Math.min(ROWS, skTop + Math.max(4, Math.floor(ROWS * 0.11))); r++) {
+    const f = (r - skTop) / Math.max(1, Math.floor(ROWS * 0.11));
+    const halfW = Math.floor(1 + f * Math.max(2.5, COLS * 0.03));
+    skerryProfile.push({ r, l: skCenter - halfW, rr: skCenter + halfW });
+  }
+
+  // Wind-bent coastal pines / heather along cliff crest
+  vegetation = [];
+  for (let c = 1; c < cliffProfile[cliffTopR] - 2; c++) {
+    if (Math.abs(c - towerC) <= 4) continue;
+    if (c >= cotC - 1 && c <= cotC + 8) continue;
+    const h = hash(c * 7.13);
+    if (h > 0.62) {
+      vegetation.push({ c, h: h > 0.86 ? 2 : 1, seed: h * 6.28 });
+    }
+  }
+
+  // Stars & faint Milky Way arc
+  stars = [];
+  const starCount = Math.min(220, Math.floor(COLS * ROWS * 0.032));
+  for (let i = 0; i < starCount; i++) {
+    const c = Math.floor(hash(i * 3.17) * COLS);
+    const r = Math.floor(hash(i * 7.91) * (horizonR - 1));
+    const b = 0.25 + hash(i * 5.41) * 0.75;
+    const ch = b > 0.88 ? '✦' : b > 0.72 ? '+' : b > 0.45 ? '·' : '.';
+    stars.push({ c, r, b, p: hash(i * 11.3) * 6.28, spd: 0.9 + hash(i * 2.7) * 1.8, ch });
+  }
+  milky = [];
+  for (let i = 0; i < 160; i++) {
+    const u = hash(i * 9.7);
+    const spread = (hash(i * 4.3) + hash(i * 6.1) - 1) * horizonR * 0.22;
+    const c = Math.floor((0.28 + u * 0.72) * COLS);
+    const r = Math.floor(horizonR * (0.04 + u * 0.52) + spread);
+    if (r >= 0 && r < horizonR - 2) milky.push({ c, r, a: 0.08 + hash(i * 8.9) * 0.14 });
+  }
+
+  // Seabirds
+  gulls = [];
+  const gullCount = Math.round(5 * P_LIFE);
+  for (let i = 0; i < gullCount; i++) {
+    gulls.push({
+      x: hash(i * 5.3 + 1) * COLS,
+      y: ROWS * (0.10 + hash(i * 9.7) * 0.36),
+      vx: (1.8 + hash(i * 3.9) * 2.4) * (i % 3 === 0 ? -0.75 : 1),
+      amp: 0.7 + hash(i * 6.1) * 1.4,
+      phase: hash(i * 13.7) * 6.28,
+      flapSpd: 5.5 + hash(i * 2.3) * 3.5,
+    });
+  }
+
+  // Passing horizon ships
+  ships = [];
+  if (P_LIFE > 0.05) {
+    ships.push({
+      x: COLS * 0.82,
+      dir: -1,
+      speed: 0.55 + Math.random() * 0.35,
+      type: 'schooner',
+      active: true,
+      cooldown: 0,
+    });
+  }
+
+  // Precipitation pool (rain streaks or arctic snow)
+  precip = [];
+  const pCount = Math.min(240, Math.floor(COLS * ROWS * 0.04));
+  for (let i = 0; i < pCount; i++) {
+    precip.push({
+      x: Math.random() * COLS,
+      y: Math.random() * ROWS,
+      spd: PAL.snow ? (5 + Math.random() * 6) : (26 + Math.random() * 18),
+      drift: (Math.random() - 0.5) * 2.4,
+    });
+  }
+
+  sprays = [];
+  smoke = [];
+  backdropDirty = true;
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  glowLayer.width = Math.max(1, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(1, Math.ceil(H / GLOW_SCALE));
+
+  FS = clamp(Math.round(Math.min(W, H) / 52), 9, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.12;
+  COLS = Math.max(40, Math.floor(W / CW));
+  ROWS = Math.max(20, Math.floor(H / CH));
+  glyphCache.clear();
+  buildLayout();
+}
+window.addEventListener('resize', resize);
+
+// ─── Weather State Machine ───────────────────────────────────────────────────
+let weatherClock = 28; // starts inside lush sea-fog so frame 1 looks dramatic
+let fogAmt = 0.85, rainAmt = 0.0, dawnGlow = 0.0, lightning = 0.0;
+let nextLightning = rand(7, 16);
+
+function updateWeather(dt) {
+  let targetFog = 0.72, targetRain = 0.0, targetDawn = 0.12;
+  if (P_WEATHER === 'fog') {
+    targetFog = 1.0; targetRain = 0.0; targetDawn = 0.08;
+  } else if (P_WEATHER === 'squall') {
+    targetFog = 0.62; targetRain = 1.0; targetDawn = 0.0;
+  } else if (P_WEATHER === 'clear') {
+    targetFog = 0.22; targetRain = 0.0; targetDawn = 0.22;
+  } else {
+    // 220s coastal weather cycle: fog -> squall -> clearing twilight -> starry night -> fog
+    weatherClock = (weatherClock + dt) % 220;
+    const p = weatherClock / 220;
+    if (p < 0.30) {
+      targetFog = 0.92; targetRain = 0.0; targetDawn = 0.05;
+    } else if (p < 0.56) {
+      targetFog = 0.62; targetRain = 0.95; targetDawn = 0.0;
+    } else if (p < 0.78) {
+      targetFog = 0.32; targetRain = 0.0; targetDawn = 0.42;
+    } else {
+      targetFog = 0.42; targetRain = 0.0; targetDawn = 0.08;
+    }
+  }
+  const k = Math.min(1, dt * 0.35);
+  fogAmt = lerp(fogAmt, targetFog, k);
+  rainAmt = lerp(rainAmt, targetRain, k);
+  dawnGlow = lerp(dawnGlow, targetDawn, k);
+
+  if (rainAmt > 0.55) {
+    nextLightning -= dt;
+    if (nextLightning <= 0) {
+      lightning = 0.65 + Math.random() * 0.35;
+      nextLightning = rand(9, 22);
+    }
+  }
+  lightning = Math.max(0, lightning - dt * 2.8);
+}
+
+// ─── Backdrop Paint ──────────────────────────────────────────────────────────
+function paintBackdrop() {
+  const horizonY = L.horizonR * CH;
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  const lowCol = mix(PAL.skyLow, PAL.dawnTint, dawnGlow);
+  g.addColorStop(0, css(PAL.skyTop, 1));
+  g.addColorStop(clamp((horizonY / H) * 0.68, 0.1, 0.8), css(PAL.skyMid, 1));
+  g.addColorStop(clamp(horizonY / H, 0.2, 0.9), css(lowCol, 1));
+  g.addColorStop(clamp((horizonY + CH) / H, 0.25, 0.95), css(PAL.seaDeep, 1));
+  g.addColorStop(1, PAL.bg);
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+  backdropDirty = false;
+}
+
+// ─── Volumetric Fresnel Beam Math ────────────────────────────────────────────
+let tSec = 0;
+let surgeTimer = 0;
+let nextMeteor = rand(12, 26);
+
+function computeBeamIntensity(c, r, beamAngle) {
+  const px = (c - L.towerC) * (CW / CH);
+  const py = r - L.lanternR;
+  const dist = Math.hypot(px, py);
+  // Leave the glass lantern cupola itself clean so the beam emerges neatly from it
+  if (dist < 1.8) return 0;
+
+  let best = 0;
+  for (let b = 0; b < 2; b++) {
+    const a = beamAngle + b * Math.PI;
+    const dirX = Math.cos(a);
+    const depth = Math.sin(a); // +1 toward camera, -1 away
+    const dirY = 0.065 + depth * 0.15;
+    const len = Math.hypot(dirX, dirY) || 0.001;
+    const ux = dirX / len, uy = dirY / len;
+    const along = px * ux + py * uy;
+    if (along <= 0) continue;
+
+    const perp = Math.abs(px * (-uy) + py * ux);
+    const coneWidth = 0.85 + along * (0.115 + 0.055 * fogAmt);
+    if (perp < coneWidth) {
+      const radial = 1 - perp / coneWidth;
+      const reachScale = Math.max(0.28, Math.abs(dirX));
+      const atten = Math.exp(-along / (COLS * 0.44 * reachScale));
+      const val = radial * radial * atten * (0.42 + 0.58 * Math.abs(dirX));
+      if (val > best) best = val;
+    }
+  }
+  return best;
+}
+
+function paintGlowLayer(beamAngle, flash) {
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+
+  const lx = ((L.towerC + 0.5) * CW) / GLOW_SCALE;
+  const ly = ((L.lanternR + 0.5) * CH) / GLOW_SCALE;
+
+  // Dual volumetric beam glow cones
+  for (let b = 0; b < 2; b++) {
+    const a = beamAngle + b * Math.PI;
+    const dx = Math.cos(a);
+    const depth = Math.sin(a);
+    const reach = (W * (0.64 + 0.18 * Math.abs(dx))) / GLOW_SCALE;
+    const endX = lx + dx * reach;
+    const endY = ly + (0.04 * H + depth * H * 0.13) / GLOW_SCALE;
+    const spread = ((22 + 46 * Math.abs(dx) + 22 * Math.max(0, depth)) * (0.65 + 0.5 * fogAmt)) / GLOW_SCALE;
+
+    const grad = gctx.createLinearGradient(lx, ly, endX, endY);
+    const aBase = (0.15 + 0.22 * fogAmt) * (0.5 + 0.5 * Math.abs(dx));
+    grad.addColorStop(0, css(PAL.beamCore, aBase * 1.45));
+    grad.addColorStop(0.32, css(PAL.beam, aBase * 0.72));
+    grad.addColorStop(1, css(PAL.beam, 0));
+    gctx.fillStyle = grad;
+    gctx.beginPath();
+    gctx.moveTo(lx, ly - 1.5);
+    gctx.lineTo(endX, endY - spread);
+    gctx.lineTo(endX, endY + spread);
+    gctx.lineTo(lx, ly + 1.5);
+    gctx.closePath();
+    gctx.fill();
+  }
+
+  // Lantern core bloom + camera lens flash halo
+  const haloR = (34 + flash * 58) / GLOW_SCALE;
+  const hg = gctx.createRadialGradient(lx, ly, 0, lx, ly, haloR);
+  hg.addColorStop(0, css(PAL.beamCore, 0.55 + flash * 0.4));
+  hg.addColorStop(0.45, css(PAL.beam, 0.2 + flash * 0.2));
+  hg.addColorStop(1, css(PAL.beam, 0));
+  gctx.fillStyle = hg;
+  gctx.fillRect(lx - haloR, ly - haloR, haloR * 2, haloR * 2);
+
+  // Warm cottage window glow
+  const wx = ((L.cotC + 3.5) * CW) / GLOW_SCALE;
+  const wy = ((L.cotR + 0.5) * CH) / GLOW_SCALE;
+  const wg = gctx.createRadialGradient(wx, wy, 0, wx, wy, 26 / GLOW_SCALE);
+  wg.addColorStop(0, css(PAL.window, 0.34));
+  wg.addColorStop(1, css(PAL.window, 0));
+  gctx.fillStyle = wg;
+  gctx.fillRect(wx - 28 / GLOW_SCALE, wy - 28 / GLOW_SCALE, 56 / GLOW_SCALE, 56 / GLOW_SCALE);
+}
+
+// ─── Main Simulation & Render Loop ───────────────────────────────────────────
+const BEAM_RAMP = ' .,:;+=*#';
+
+function update(dt) {
+  tSec += dt;
+  updateWeather(dt);
+
+  // Shooting stars during clearer intervals
+  if (fogAmt < 0.65 && rainAmt < 0.25) {
+    nextMeteor -= dt;
+    if (nextMeteor <= 0 && !meteor) {
+      meteor = {
+        x: rand(COLS * 0.38, COLS * 0.92),
+        y: rand(1, L.horizonR * 0.35),
+        vx: -rand(28, 44),
+        vy: rand(10, 18),
+        life: 0, maxLife: rand(0.55, 0.95),
+      };
+      nextMeteor = rand(16, 36);
+    }
+  }
+  if (meteor) {
+    meteor.life += dt;
+    meteor.x += meteor.vx * dt;
+    meteor.y += meteor.vy * dt;
+    if (meteor.life >= meteor.maxLife || meteor.y >= L.horizonR - 2) meteor = null;
+  }
+
+  // Crashing wave surges at cliff base & offshore skerry
+  surgeTimer += dt * P_SEA;
+  if (surgeTimer > rand(1.45, 2.2)) {
+    surgeTimer = 0;
+    const baseR = L.horizonR + 2;
+    const baseC = cliffProfile[Math.min(ROWS - 1, baseR)] || Math.floor(COLS * 0.32);
+    const count = Math.round(14 * P_SEA);
+    for (let i = 0; i < count; i++) {
+      sprays.push({
+        x: baseC + rand(-1.5, 2.5),
+        y: baseR + rand(0, 3),
+        vx: rand(-2.5, 9.5) * P_SEA,
+        vy: -rand(4.5, 9.2) * Math.sqrt(P_SEA),
+        life: 0, maxLife: rand(0.65, 1.35),
+      });
+    }
+    // Secondary splash on offshore skerry
+    if (skerryProfile.length) {
+      const sk = skerryProfile[0];
+      for (let i = 0; i < Math.round(6 * P_SEA); i++) {
+        sprays.push({
+          x: sk.rr + rand(-1, 1),
+          y: sk.r + rand(0, 1),
+          vx: rand(-2, 5.5),
+          vy: -rand(3, 6.2),
+          life: 0, maxLife: rand(0.5, 1.0),
+        });
+      }
+    }
+  }
+  for (let i = sprays.length - 1; i >= 0; i--) {
+    const sp = sprays[i];
+    sp.life += dt;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vy += 15.5 * dt;
+    if (sp.life >= sp.maxLife || sp.y >= ROWS) sprays.splice(i, 1);
+  }
+
+  // Keeper's cottage chimney smoke
+  if (Math.random() < dt * 3.8) {
+    smoke.push({
+      x: L.cotC + 5.6,
+      y: L.cotR - 1.6,
+      life: 0,
+      maxLife: rand(2.4, 3.8),
+      seed: Math.random() * 6.28,
+    });
+  }
+  for (let i = smoke.length - 1; i >= 0; i--) {
+    const sm = smoke[i];
+    sm.life += dt;
+    sm.y -= dt * 1.9;
+    sm.x += dt * (1.4 + rainAmt * 1.6 + Math.sin(tSec * 2 + sm.seed) * 0.55);
+    if (sm.life >= sm.maxLife) smoke.splice(i, 1);
+  }
+
+  // Distant ships
+  for (const sh of ships) {
+    if (!sh.active) {
+      sh.cooldown -= dt;
+      if (sh.cooldown <= 0) {
+        sh.active = true;
+        sh.dir = Math.random() < 0.5 ? -1 : 1;
+        sh.x = sh.dir < 0 ? COLS + 5 : Math.max(L.towerC + 14, COLS * 0.38);
+        sh.type = Math.random() < 0.5 ? 'schooner' : 'steamer';
+        sh.speed = rand(0.45, 0.9);
+      }
+      continue;
+    }
+    sh.x += sh.dir * sh.speed * dt;
+    if ((sh.dir < 0 && sh.x < COLS * 0.36) || (sh.dir > 0 && sh.x > COLS + 8)) {
+      sh.active = false;
+      sh.cooldown = rand(12, 28);
+    }
+  }
+
+  // Seabirds
+  for (const g of gulls) {
+    g.x += g.vx * dt;
+    if (g.vx > 0 && g.x > COLS + 3) { g.x = -3; g.y = rand(ROWS * 0.08, L.horizonR * 0.65); }
+    if (g.vx < 0 && g.x < -3) { g.x = COLS + 3; g.y = rand(ROWS * 0.08, L.horizonR * 0.65); }
+  }
+
+  // Precipitation
+  if (rainAmt > 0.04) {
+    for (const p of precip) {
+      if (PAL.snow) {
+        p.x += (p.drift + Math.sin(tSec * 1.8 + p.y * 0.3) * 1.6 - 1.2) * dt;
+        p.y += p.spd * dt;
+      } else {
+        p.x -= p.spd * 0.32 * dt;
+        p.y += p.spd * dt;
+      }
+      if (p.y >= ROWS) { p.y = 0; p.x = Math.random() * COLS * 1.25; }
+      if (p.x < 0) p.x += COLS;
+      if (p.x >= COLS) p.x -= COLS;
+    }
+  }
+}
+
+function render() {
+  if (!COLS || !ROWS) return;
+  if (backdropDirty || Math.floor(tSec * 2) % 6 === 0) paintBackdrop();
+
+  const beamAngle = tSec * 0.56 * P_BEAM_SPD;
+  const cosA = Math.cos(beamAngle);
+  const sinA = Math.sin(beamAngle);
+  const flash = Math.pow(Math.abs(sinA), 14);
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Subtle distant squall lightning sky wash
+  if (lightning > 0.02) {
+    ctx.globalAlpha = lightning * 0.24;
+    ctx.fillStyle = css(PAL.foam, 1);
+    ctx.fillRect(0, 0, W, L.horizonR * CH);
+    ctx.globalAlpha = 1;
+  }
+
+  // Soft volumetric glow pass underneath crisp ASCII
+  paintGlowLayer(beamAngle, flash);
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(glowLayer, 0, 0, W, H);
+
+  // 1. Milky Way & Twinkling Stars
+  const starVis = clamp(1 - fogAmt * 0.62 - rainAmt * 0.55, 0.12, 1);
+  for (const m of milky) {
+    stamp('·', m.c, m.r, PAL.star, m.a * starVis);
+  }
+  for (const s of stars) {
+    const tw = 0.35 + 0.65 * Math.sin(tSec * s.spd + s.p);
+    stamp(s.ch, s.c, s.r, PAL.star, s.b * tw * starVis);
+  }
+
+  // 2. Shooting Star
+  if (meteor) {
+    const a = 1 - meteor.life / meteor.maxLife;
+    stamp('*', meteor.x, meteor.y, PAL.beamCore, a);
+    stamp('·', meteor.x - meteor.vx * 0.03, meteor.y - meteor.vy * 0.03, PAL.beam, a * 0.65);
+    stamp('.', meteor.x - meteor.vx * 0.06, meteor.y - meteor.vy * 0.06, PAL.star, a * 0.35);
+  }
+
+  // 3. Volumetric Fresnel Beam + Drifting Sea Fog in ASCII
+  for (let r = 1; r < L.horizonR; r++) {
+    const lowFog = r > L.horizonR - 8 ? (1 - (L.horizonR - r) / 8) * fogAmt : 0;
+    for (let c = 0; c < COLS; c++) {
+      const bi = computeBeamIntensity(c, r, beamAngle);
+      if (bi < 0.04 && lowFog < 0.06) continue;
+      const n = fbm2(c * 0.075 - tSec * 0.38, r * 0.14 + tSec * 0.06);
+      const litFog = bi * (0.42 + 0.82 * n) * (0.62 + 0.65 * fogAmt);
+      if (litFog > 0.07) {
+        const idx = Math.min(BEAM_RAMP.length - 1, Math.floor(litFog * BEAM_RAMP.length));
+        const g = BEAM_RAMP[idx];
+        if (g !== ' ') {
+          const col = mix(PAL.beam, PAL.beamCore, Math.min(1, litFog * 1.15));
+          stamp(g, c, r, col, Math.min(0.95, 0.22 + litFog * 0.85));
+        }
+      } else if (lowFog * n > 0.36) {
+        stamp(n > 0.66 ? '~' : '·', c, r, PAL.fog, (lowFog * n - 0.30) * 0.58);
+      }
+    }
+  }
+
+  // 4. Distant Horizon Ships
+  for (const sh of ships) {
+    if (!sh.active) continue;
+    const sc = Math.round(sh.x);
+    const sr = L.horizonR - 1;
+    const sil = mix(PAL.rockDark, PAL.fog, 0.35 + lightning * 0.4);
+    if (sh.type === 'schooner') {
+      stamp('▲', sc, sr - 2, sil, 0.78);
+      stamp('_|_', sc, sr - 1, sil, 0.86);
+      stamp('\\___/', sc, sr, sil, 0.92);
+    } else {
+      stamp('·', sc + (sh.dir < 0 ? 1 : -1), sr - 2, PAL.fog, 0.45);
+      stamp('┌╨┐', sc, sr - 1, sil, 0.86);
+      stamp('═════', sc, sr, sil, 0.92);
+    }
+    // Port (red) / Starboard (green) & masthead navigation lights
+    stamp('·', sc - 2, sr, [255, 86, 82], 0.92);
+    stamp('·', sc + 2, sr, [84, 245, 148], 0.92);
+    stamp('·', sc, sr - 2, PAL.beamCore, 0.6 + 0.4 * Math.sin(tSec * 2.5));
+  }
+
+  // 5. Rolling Ocean Swells + Sweeping Beam Glints
+  for (let r = L.horizonR; r < ROWS; r++) {
+    const depthF = (r - L.horizonR) / Math.max(1, ROWS - L.horizonR);
+    const freqX = 0.21 - depthF * 0.095;
+    const spd = (1.55 + depthF * 1.55) * (0.75 + 0.35 * P_SEA);
+    const cliffMaxC = cliffProfile[r] >= 0 ? cliffProfile[r] : -1;
+
+    for (let c = 0; c < COLS; c++) {
+      if (c <= cliffMaxC) continue;
+      const w1 = Math.sin(c * freqX - tSec * spd + r * 0.88);
+      const w2 = Math.sin(c * 0.085 + tSec * 0.82 - r * 1.32);
+      const w3 = Math.cos(c * 0.31 - tSec * 2.1 + r * 0.45) * 0.22 * P_SEA;
+      const crest = clamp((w1 * 0.62 + w2 * 0.38 + w3 + 1) * 0.5, 0, 1);
+
+      // Sweeping Fresnel reflection path across the sea (focused moving patch!)
+      const dxNorm = (c - L.towerC) / Math.max(1, COLS);
+      const onBeamSide = (dxNorm > 0 && cosA > 0) ? cosA : (dxNorm < 0 && cosA < 0) ? -cosA : 0;
+      const focusX = Math.abs(cosA) * 0.42 + 0.14;
+      const patchX = Math.exp(-Math.pow((Math.abs(dxNorm) - focusX) * 4.2, 2));
+      const bandDepth = Math.exp(-Math.pow((depthF - (0.28 + Math.max(0, sinA) * 0.22)) * 3.8, 2));
+      const beamWater = onBeamSide * patchX * bandDepth * 1.15;
+      // Subtle shimmering vertical pillar reflection directly beneath lantern
+      const lanternRef = Math.exp(-Math.pow((c - L.towerC) * 0.15, 2)) * (0.20 + 0.50 * flash) * (1 - depthF * 0.55);
+      const glint = Math.max(beamWater, lanternRef);
+
+      let glyph = '-';
+      if (depthF < 0.24) glyph = crest > 0.72 ? '=' : crest > 0.38 ? '-' : '·';
+      else if (depthF < 0.62) glyph = crest > 0.76 ? '≈' : crest > 0.48 ? '~' : '-';
+      else glyph = crest > 0.76 ? '≋' : crest > 0.50 ? '≈' : '~';
+
+      // Shoreline foam collar right next to headland cliff
+      const nearCliff = cliffMaxC >= 0 && (c - cliffMaxC) <= (2 + Math.sin(tSec * 2.4 + r) * 1.3);
+      if (nearCliff && crest > 0.42) {
+        stamp(crest > 0.7 ? '▒' : '░', c, r, PAL.foam, 0.55 + crest * 0.38);
+      } else if (glint > 0.22 && crest > 0.56) {
+        const g = crest > 0.80 ? '*' : crest > 0.68 ? '+' : '=';
+        stamp(g, c, r, mix(PAL.beam, PAL.beamCore, Math.min(1, glint * 1.3)), Math.min(0.96, 0.35 + glint * 0.72));
+      } else {
+        const baseCol = mix(PAL.seaMid, PAL.seaLit, crest * (0.28 + 0.62 * depthF));
+        const col = mix(baseCol, PAL.foam, lightning * 0.35);
+        stamp(glyph, c, r, col, 0.38 + 0.54 * depthF);
+      }
+    }
+  }
+
+  // 6. Offshore Sea Stack / Skerry
+  for (const sk of skerryProfile) {
+    for (let c = sk.l; c <= sk.rr; c++) {
+      const edge = c === sk.l || c === sk.rr;
+      const g = edge ? (c === sk.l ? '/' : '\\') : '▓';
+      const rim = edge ? Math.max(0, cosA) * 0.35 : 0;
+      stamp(g, c, sk.r, mix(PAL.rockDark, PAL.beam, rim), 0.94);
+    }
+  }
+
+  // 7. Blinking Offshore Channel Buoy
+  const buoyBob = Math.sin(tSec * 2.2) * 0.35;
+  const buoyOn = (tSec % 2.6) < 0.55;
+  stamp('▲', L.buoyC, L.buoyR + buoyBob, PAL.rockLit, 0.85);
+  if (buoyOn) {
+    stamp('✦', L.buoyC, L.buoyR - 1 + buoyBob, [255, 92, 84], 0.96);
+  } else {
+    stamp('·', L.buoyC, L.buoyR - 1 + buoyBob, [140, 42, 42], 0.45);
+  }
+
+  // 8. Headland Cliff Promontory & Wind-Bent Vegetation
+  const crestStartR = Math.max(4, L.cliffTopR - 3);
+  for (let r = crestStartR; r < ROWS; r++) {
+    const maxC = r >= L.cliffTopR ? cliffProfile[r] : cliffProfile[L.cliffTopR];
+    if (maxC < 0) continue;
+    for (let c = 0; c <= maxC; c++) {
+      const crest = c <= cliffProfile[L.cliffTopR] ? L.crestRow[c] : L.cliffTopR;
+      if (r < crest) continue;
+      const top = r === crest;
+      const edge = r >= L.cliffTopR && c >= maxC - 1;
+      const n = hash(c * 17.3 + r * 31.7);
+      const glyph = top ? (n > 0.5 ? '_' : '─') : edge ? (n > 0.5 ? '\\' : '▒') : n > 0.72 ? '▓' : n > 0.36 ? '▒' : '░';
+      const rimLight = (top || edge) ? (0.18 + Math.max(0, cosA) * 0.45 + flash * 0.25) : 0.06;
+      const base = top ? PAL.grass : mix(PAL.rockDark, PAL.rockLit, n * 0.75);
+      stamp(glyph, c, r, mix(base, PAL.beam, rimLight), 0.97);
+    }
+  }
+  for (const v of vegetation) {
+    const baseR = L.crestRow[v.c] || L.cliffTopR;
+    const sway = Math.sin(tSec * (1.8 + rainAmt * 2.4) + v.seed) > 0.2 ? '/' : '¥';
+    stamp(v.h === 2 ? '▲' : sway, v.c, baseR - 1, PAL.grass, 0.82);
+    if (v.h === 2) stamp('│', v.c, baseR, PAL.rockDark, 0.8);
+  }
+
+  // 9. Crashing Surf Spray Particles
+  for (const sp of sprays) {
+    const a = 1 - sp.life / sp.maxLife;
+    const g = a > 0.68 ? '*' : a > 0.38 ? '°' : '·';
+    const bi = computeBeamIntensity(sp.x, sp.y, beamAngle);
+    stamp(g, sp.x, sp.y, mix(PAL.foam, PAL.beamCore, Math.min(1, bi * 1.4)), a * 0.94);
+  }
+
+  // 10. Keeper's Cottage + Flickering Windows + Chimney Smoke
+  const cotCol = mix(PAL.rockLit, PAL.beam, 0.12 + flash * 0.2);
+  stamp('/=====\\', L.cotC + 3, L.cotR - 1, cotCol, 0.95);
+  stamp('|     |', L.cotC + 3, L.cotR, cotCol, 0.96);
+  stamp('|_____|', L.cotC + 3, L.cotR + 1, cotCol, 0.96);
+  stamp('╨', L.cotC + 5, L.cotR - 2, cotCol, 0.9);
+  const flicker = 0.86 + 0.14 * Math.sin(tSec * 6.8) * Math.cos(tSec * 2.9);
+  stamp('▪', L.cotC + 2, L.cotR, PAL.window, flicker);
+  stamp('▪', L.cotC + 4, L.cotR, PAL.window, flicker * 0.95);
+
+  for (const sm of smoke) {
+    const a = (1 - sm.life / sm.maxLife) * 0.44;
+    const g = a > 0.28 ? 's' : a > 0.14 ? '~' : '.';
+    stamp(g, sm.x, sm.y, PAL.foam, a);
+  }
+
+  // 11. Striped Stone Lighthouse Tower & Fresnel Lantern Room
+  const towerH = L.cliffTopR - L.lanternR;
+  for (let i = 1; i <= towerH; i++) {
+    const r = L.lanternR + i;
+    const frac = i / Math.max(1, towerH);
+    const halfW = frac < 0.18 ? 1 : frac < 0.62 ? 2 : 3;
+    const band = Math.floor(i / Math.max(2, Math.round(towerH / 6))) % 2 === 0;
+    const baseCol = band ? PAL.towerA : PAL.towerB;
+    for (let dx = -halfW; dx <= halfW; dx++) {
+      const isEdge = Math.abs(dx) === halfW;
+      const shade = dx < 0 ? 0.66 : dx === 0 ? 1.0 : 0.84;
+      const g = isEdge ? (dx < 0 ? '/' : '\\') : (band ? '█' : '▓');
+      const col = mix(scale(baseCol, shade), PAL.beam, flash * 0.15);
+      stamp(g, L.towerC + dx, r, col, 0.98);
+    }
+    // Small lit spiral-staircase windows
+    if (i === Math.floor(towerH * 0.36) || i === Math.floor(towerH * 0.70)) {
+      stamp('▫', L.towerC, r, PAL.window, 0.92);
+    }
+  }
+  // Gallery catwalk, glass lantern cupola, lightning rod, glowing Fresnel core
+  stamp('═╦═', L.towerC, L.lanternR + 1, PAL.towerA, 0.96);
+  stamp('╔╩╗', L.towerC, L.lanternR - 1, PAL.towerA, 0.96);
+  stamp('▲', L.towerC, L.lanternR - 2, PAL.towerA, 0.95);
+  stamp('│', L.towerC, L.lanternR - 3, PAL.rockLit, 0.85);
+  stamp('║✦║', L.towerC, L.lanternR, PAL.beamCore, 1.0);
+
+  // Horizontal Fresnel lens flash flare when beam points toward viewer
+  if (flash > 0.05) {
+    const flareLen = Math.floor(flash * Math.min(22, COLS * 0.22));
+    for (let k = 1; k <= flareLen; k++) {
+      const fade = (1 - k / (flareLen + 1)) * Math.min(1, flash * 1.25);
+      const chF = k < 3 ? '*' : k < 8 ? '+' : k < 14 ? '-' : '·';
+      stamp(chF, L.towerC + k + 1, L.lanternR, PAL.beamCore, fade);
+      stamp(chF, L.towerC - k - 1, L.lanternR, PAL.beamCore, fade);
+    }
+  }
+
+  // 12. Wheeling Seabirds (brighten dramatically when crossing the Fresnel beam!)
+  for (const g of gulls) {
+    const gy = g.y + Math.sin(tSec * 2.1 + g.phase) * g.amp;
+    const flap = Math.sin(tSec * g.flapSpd + g.phase) > 0 ? 'v' : '^';
+    const bi = computeBeamIntensity(g.x, gy, beamAngle);
+    const col = mix(PAL.fog, PAL.beamCore, Math.min(1, bi * 2.4));
+    stamp(flap, g.x, gy, col, 0.28 + Math.min(0.72, bi * 1.6));
+  }
+
+  // 13. Slanted Squall Rain / Arctic Snow (catching the rotating beam!)
+  if (rainAmt > 0.04) {
+    const glyph = PAL.snow ? '*' : '/';
+    for (const p of precip) {
+      const bi = computeBeamIntensity(p.x, p.y, beamAngle);
+      const col = mix(PAL.fog, PAL.beamCore, Math.min(1, bi * 2.1));
+      stamp(glyph, p.x, p.y, col, (0.16 + bi * 0.80) * rainAmt);
+    }
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

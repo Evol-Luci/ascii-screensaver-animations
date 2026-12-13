@@ -1,15 +1,16 @@
 {
   "id": "crystals",
   "name": "Crystals",
-  "description": "A geological cave growth simulation featuring procedural stalactites and stalagmites. Watch as the crystal formations slowly grow over time, illuminating a glowing bioluminescent pool that shimmers gently at the bottom of the cavern.",
+  "description": "A subterranean crystal cathedral: faceted hexagonal mineral clusters nucleate and grow from vaulted arches and rocky ledges, shimmering with internal piezoelectric waves above a mirror-still underground lake. Hanging glowworm threads sway in the dark, droplets splash into expanding ripples that cast dancing caustics onto the cave roof, and a blind cave fish glides beneath the reflections.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
       "key": "speed",
       "type": "range",
       "label": "Speed",
+      "description": "Overall simulation and growth speed multiplier.",
       "defaultValue": 1.0,
       "min": 0.1,
       "max": 3.0,
@@ -20,6 +21,7 @@
       "key": "palette",
       "type": "select",
       "label": "Palette",
+      "description": "Subterranean mineral biome and color palette.",
       "defaultValue": "amethyst",
       "options": [
         "amethyst",
@@ -33,6 +35,7 @@
       "key": "poolGlow",
       "type": "range",
       "label": "Pool Glow",
+      "description": "Intensity of lake luminescence and overhead caustic reflections.",
       "defaultValue": 1.0,
       "min": 0.0,
       "max": 2.0,
@@ -43,6 +46,7 @@
       "key": "dripRate",
       "type": "range",
       "label": "Drip Rate",
+      "description": "Frequency of water droplets falling from crystal tips.",
       "defaultValue": 1.0,
       "min": 0.0,
       "max": 5.0,
@@ -53,11 +57,23 @@
       "key": "density",
       "type": "range",
       "label": "Density",
+      "description": "Abundance and scale of crystal clusters in the cavern.",
       "defaultValue": 1.0,
       "min": 0.2,
       "max": 2.0,
       "step": 0.1,
       "integer": false
+    },
+    {
+      "key": "glowworms",
+      "type": "select",
+      "label": "Glowworms",
+      "description": "Show hanging Waitomo-style bioluminescent glowworm silk threads.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
     }
   ]
 }
