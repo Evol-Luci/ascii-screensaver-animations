@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Night Train</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #040812;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.2s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// A midnight steam express crossing a grand stone viaduct.
+//
+// Beneath snow-dusted alpine peaks, a crescent moon and twinkling stars, a
+// steam locomotive pulls warm golden-windowed coaches across a multi-arch
+// viaduct. Its headlight sweeps the rails ahead, firebox-lit steam plumes and
+// sparks billow back into the night air, masonry arches warm as each carriage
+// passes overhead, and the valley river mirrors the moving golden windows
+// between the stone piers. Distant hamlet lights glow along the pines while
+// alpine snow and valley fireflies drift through the dark.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED  = clamp(parseFloat(_params.get('speed')        || '1'), 0.2, 3);
+const P_PAL    = _params.get('palette') || 'alpine';
+const P_COACH  = Math.round(clamp(parseFloat(_params.get('trainLength')  || '4'), 2, 7));
+const P_ATMO   = _params.get('atmosphere') || 'cycle';
+const P_STEAM  = clamp(parseFloat(_params.get('steamDensity') || '1'), 0.2, 2);
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Mountain Night Palettes ─────────────────────────────────────────────────
+const PALETTES = {
+  alpine: {
+    bg: '#040812', skyTop: [4, 9, 24], skyMid: [11, 20, 44], skyLow: [20, 34, 62],
+    mtnFar: [30, 46, 78], mtnNear: [18, 30, 50], snowCap: [188, 212, 244],
+    pine: [14, 34, 38], stone: [70, 80, 100], stoneLit: [138, 144, 158],
+    train: [38, 46, 60], win: [255, 204, 104], firebox: [255, 112, 54],
+    tail: [255, 72, 68], steam: [194, 214, 242], river: [14, 32, 60],
+    star: [216, 234, 255], mist: [110, 140, 185],
+  },
+  autumn: {
+    bg: '#0b0706', skyTop: [14, 8, 18], skyMid: [34, 18, 26], skyLow: [54, 28, 32],
+    mtnFar: [58, 34, 42], mtnNear: [34, 22, 26], snowCap: [198, 148, 134],
+    pine: [44, 30, 20], stone: [88, 72, 62], stoneLit: [168, 128, 96],
+    train: [44, 34, 30], win: [255, 198, 92], firebox: [255, 96, 42],
+    tail: [255, 68, 58], steam: [216, 188, 166], river: [34, 22, 26],
+    star: [250, 220, 188], mist: [152, 104, 86],
+  },
+  nordic: {
+    bg: '#030910', skyTop: [4, 14, 26], skyMid: [10, 32, 48], skyLow: [16, 48, 66],
+    mtnFar: [24, 58, 78], mtnNear: [14, 38, 52], snowCap: [176, 232, 244],
+    pine: [10, 44, 44], stone: [60, 86, 98], stoneLit: [118, 164, 180],
+    train: [28, 44, 56], win: [255, 216, 124], firebox: [255, 126, 62],
+    tail: [255, 76, 76], steam: [176, 226, 240], river: [10, 40, 58],
+    star: [188, 246, 242], mist: [92, 164, 178],
+  },
+  sepia: {
+    bg: '#090705', skyTop: [12, 10, 8], skyMid: [26, 22, 17], skyLow: [42, 34, 26],
+    mtnFar: [60, 52, 42], mtnNear: [40, 34, 28], snowCap: [198, 186, 164],
+    pine: [32, 28, 22], stone: [94, 84, 70], stoneLit: [168, 152, 126],
+    train: [46, 40, 34], win: [250, 216, 148], firebox: [238, 154, 82],
+    tail: [224, 96, 68], steam: [212, 198, 178], river: [28, 24, 20],
+    star: [232, 218, 192], mist: [142, 128, 108],
+  },
+  mono: {
+    bg: '#050507', skyTop: [6, 6, 8], skyMid: [16, 16, 20], skyLow: [28, 28, 34],
+    mtnFar: [52, 52, 60], mtnNear: [34, 34, 40], snowCap: [212, 214, 222],
+    pine: [26, 26, 30], stone: [82, 82, 90], stoneLit: [158, 158, 168],
+    train: [42, 42, 48], win: [248, 248, 252], firebox: [215, 215, 222],
+    tail: [200, 200, 210], steam: [204, 206, 214], river: [20, 20, 26],
+    star: [224, 226, 234], mist: [128, 130, 138],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.alpine;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let deckR = 0, riverR = 0, archSpan = 14;
+
+const glyphCache = new Map();
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); paintBackdrop(); });
+}
+
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * ch.length + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.28) + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, colIdx, rowIdx, col, alpha, size) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col, size);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2);
+}
+
+// ─── Scene Geometry & Entities ───────────────────────────────────────────────
+let stars = [], peaksFar = [], peaksNear = [], pines = [], village = [];
+let steam = [], sparks = [], flakes = [], fireflies = [];
+let meteor = null;
+let trainX = 0, trainDir = 1;
+const COACH_W = 11, LOCO_W = 11;
+const TRAIN_LEN = LOCO_W + P_COACH * COACH_W + 4;
+
+function buildScene() {
+  deckR = Math.floor(ROWS * 0.56);
+  riverR = Math.floor(ROWS * 0.79);
+  archSpan = Math.max(12, Math.floor(COLS / 6));
+
+  stars = [];
+  const sCount = Math.min(180, Math.floor(COLS * ROWS * 0.028));
+  for (let i = 0; i < sCount; i++) {
+    stars.push({
+      c: Math.floor(hash(i * 3.3) * COLS),
+      r: Math.floor(hash(i * 7.9) * (deckR - 2)),
+      p: hash(i * 11.7) * 6.28,
+      spd: 0.9 + hash(i * 4.1) * 1.6,
+      ch: hash(i * 6.7) > 0.85 ? '✦' : hash(i * 5.1) > 0.65 ? '+' : '.',
+    });
+  }
+
+  peaksFar = [];
+  peaksNear = [];
+  for (let c = 0; c < COLS; c++) {
+    const u = c / Math.max(1, COLS - 1);
+    const r1 = 1 - Math.abs(Math.sin(u * 3.8 + 0.5));
+    const r2 = 1 - Math.abs(Math.sin(u * 9.4 + 1.8));
+    const farH = Math.floor((0.14 + 0.28 * Math.pow(r1, 1.55) + 0.08 * r2) * ROWS);
+    const nearH = Math.floor((0.06 + 0.14 * Math.pow(1 - Math.abs(Math.sin(u * 5.6 + 2.4)), 1.4)) * ROWS);
+    peaksFar.push(Math.max(2, deckR - farH));
+    peaksNear.push(Math.max(4, riverR - nearH));
+  }
+
+  pines = [];
+  for (let c = 0; c < COLS; c++) {
+    if (hash(c * 4.7) > 0.35) {
+      pines.push({ c, h: 1 + Math.floor(hash(c * 9.3) * 4) });
+    }
+  }
+
+  // Tiny warm twinkling alpine village lights nestled in the right valley bank
+  village = [];
+  const vStart = Math.floor(COLS * 0.66);
+  for (let i = 0; i < 9; i++) {
+    const vc = clamp(vStart + Math.floor(hash(i * 7.1) * COLS * 0.24), 4, COLS - 4);
+    village.push({ c: vc, r: riverR - 2 - Math.floor(hash(i * 3.9) * 2), p: hash(i * 11) * 6.28 });
+  }
+
+  flakes = [];
+  const fCount = Math.min(120, Math.floor(COLS * ROWS * 0.022));
+  for (let i = 0; i < fCount; i++) {
+    flakes.push({ x: Math.random() * COLS, y: Math.random() * ROWS, spd: rand(3.2, 6.8), p: Math.random() * 6.28 });
+  }
+
+  fireflies = [];
+  for (let i = 0; i < 28; i++) {
+    fireflies.push({
+      x: Math.random() * COLS,
+      y: rand(deckR + 2, riverR - 1),
+      p: Math.random() * 6.28,
+      spd: rand(1.6, 3.4),
+    });
+  }
+
+  trainX = COLS * 0.22;
+  trainDir = 1;
+  steam = [];
+  sparks = [];
+}
+
+function paintBackdrop() {
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, css(PAL.skyTop, 1));
+  g.addColorStop(0.45, css(PAL.skyMid, 1));
+  g.addColorStop(0.76, css(PAL.skyLow, 1));
+  g.addColorStop(0.80, css(PAL.river, 1));
+  g.addColorStop(1, PAL.bg);
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  glowLayer.width = Math.max(1, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(1, Math.ceil(H / GLOW_SCALE));
+
+  FS = clamp(Math.round(Math.min(W, H) / 50), 9, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(48, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  glyphCache.clear();
+  buildScene();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Atmosphere & Simulation Update ──────────────────────────────────────────
+let tSec = 0, atmoClock = 15, snowAmt = 0.85, fireflyAmt = 0.0;
+let puffAcc = 0, nextMeteor = rand(10, 24);
+
+function updateAtmosphere(dt) {
+  let tSnow = 0, tFire = 0;
+  if (P_ATMO === 'snow') { tSnow = 1; }
+  else if (P_ATMO === 'fireflies') { tFire = 1; }
+  else if (P_ATMO === 'clear') { tSnow = 0; tFire = 0; }
+  else {
+    atmoClock = (atmoClock + dt) % 180;
+    const p = atmoClock / 180;
+    if (p < 0.42) { tSnow = 0.92; }
+    else if (p < 0.72) { tFire = 0.95; }
+    else { tSnow = 0; tFire = 0; }
+  }
+  snowAmt = lerp(snowAmt, tSnow, Math.min(1, dt * 0.45));
+  fireflyAmt = lerp(fireflyAmt, tFire, Math.min(1, dt * 0.45));
+}
+
+function carriageGlowAt(c) {
+  const rel = (trainX - c) * trainDir; // 0 at locomotive front, +TRAIN_LEN at caboose
+  if (rel < -6 || rel > TRAIN_LEN + 2) return 0;
+  if (rel < 0) return Math.exp(rel * 0.35) * 0.78; // headlight ahead of train
+  if (rel < LOCO_W) return 0.55; // locomotive boiler + firebox
+  return 0.96; // warm lit passenger coaches
+}
+
+function update(dt) {
+  tSec += dt;
+  updateAtmosphere(dt);
+
+  // Advance train smoothly across viaduct, returning periodically
+  trainX += trainDir * dt * 7.6;
+  if (trainDir > 0 && trainX - TRAIN_LEN > COLS + 14) {
+    trainX = -8;
+  }
+
+  // Emit turbulent billowing steam puffs & glowing firebox embers
+  const stackX = trainX - 2.5;
+  const stackY = deckR - 3.3;
+  puffAcc += dt * P_STEAM;
+  if (puffAcc > 0.068 && stackX > -8 && stackX < COLS + 8) {
+    puffAcc = 0;
+    steam.push({
+      x: stackX, y: stackY,
+      vx: -rand(3.0, 5.8),
+      vy: -rand(2.4, 4.6),
+      life: 0, maxLife: rand(2.2, 4.0),
+      hot: 1.0,
+    });
+    if (Math.random() < 0.48) {
+      sparks.push({
+        x: stackX, y: stackY,
+        vx: -rand(4.5, 9.5),
+        vy: -rand(3.2, 6.8),
+        life: 0, maxLife: rand(0.75, 1.45),
+      });
+    }
+  }
+  for (let i = steam.length - 1; i >= 0; i--) {
+    const s = steam[i];
+    s.life += dt;
+    s.x += (s.vx + Math.sin(tSec * 2 + i) * 0.6) * dt;
+    s.y += s.vy * dt;
+    s.vy *= Math.pow(0.55, dt);
+    s.hot = Math.max(0, 1 - s.life * 2.1);
+    if (s.life >= s.maxLife) steam.splice(i, 1);
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const sp = sparks[i];
+    sp.life += dt;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vy += 5.2 * dt;
+    if (sp.life >= sp.maxLife) sparks.splice(i, 1);
+  }
+
+  // Snowflakes & valley fireflies
+  if (snowAmt > 0.02) {
+    for (const fl of flakes) {
+      fl.y += fl.spd * dt;
+      fl.x -= (1.6 + Math.sin(tSec * 1.4 + fl.p) * 1.1) * dt;
+      if (fl.y >= ROWS) { fl.y = 0; fl.x = Math.random() * COLS; }
+      if (fl.x < 0) fl.x += COLS;
+    }
+  }
+  if (fireflyAmt > 0.02) {
+    for (const ff of fireflies) {
+      ff.x += Math.sin(tSec * 1.1 + ff.p) * 1.9 * dt;
+      ff.y += Math.cos(tSec * 0.9 + ff.p) * 0.8 * dt;
+      if (ff.x < 0) ff.x += COLS;
+      if (ff.x >= COLS) ff.x -= COLS;
+      ff.y = clamp(ff.y, deckR + 2, riverR - 1);
+    }
+  }
+
+  // Occasional shooting star
+  nextMeteor -= dt;
+  if (nextMeteor <= 0 && !meteor) {
+    meteor = { x: rand(COLS * 0.25, COLS * 0.92), y: rand(1, deckR * 0.4), vx: -rand(30, 44), vy: rand(9, 16), life: 0, maxLife: rand(0.5, 0.85) };
+    nextMeteor = rand(14, 30);
+  }
+  if (meteor) {
+    meteor.life += dt;
+    meteor.x += meteor.vx * dt;
+    meteor.y += meteor.vy * dt;
+    if (meteor.life >= meteor.maxLife) meteor = null;
+  }
+}
+
+// ─── Soft Glow Layer (Headlight Beam + Coach Window Aura + Firebox) ──────────
+function paintGlowLayer() {
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+
+  // Sweeping headlight cone ahead of locomotive
+  const hx = ((trainX + 1.2) * CW) / GLOW_SCALE;
+  const hy = ((deckR - 1.4) * CH) / GLOW_SCALE;
+  const reach = (W * 0.18) / GLOW_SCALE;
+  const hg = gctx.createLinearGradient(hx, hy, hx + reach, hy);
+  hg.addColorStop(0, css(PAL.win, 0.42));
+  hg.addColorStop(0.45, css(PAL.win, 0.16));
+  hg.addColorStop(1, css(PAL.win, 0));
+  gctx.fillStyle = hg;
+  gctx.beginPath();
+  gctx.moveTo(hx, hy - 1.5);
+  gctx.lineTo(hx + reach, hy - 12);
+  gctx.lineTo(hx + reach, hy + 12);
+  gctx.lineTo(hx, hy + 1.5);
+  gctx.closePath();
+  gctx.fill();
+
+  // Warm carriage glow band along passing coaches
+  const bandStart = clamp(((trainX - TRAIN_LEN) * CW) / GLOW_SCALE, 0, gw);
+  const bandEnd = clamp((trainX * CW) / GLOW_SCALE, 0, gw);
+  if (bandEnd > bandStart) {
+    const cg = gctx.createLinearGradient(0, ((deckR - 4) * CH) / GLOW_SCALE, 0, ((deckR + 3) * CH) / GLOW_SCALE);
+    cg.addColorStop(0, css(PAL.win, 0));
+    cg.addColorStop(0.5, css(PAL.win, 0.18));
+    cg.addColorStop(1, css(PAL.win, 0));
+    gctx.fillStyle = cg;
+    gctx.fillRect(bandStart, ((deckR - 4) * CH) / GLOW_SCALE, bandEnd - bandStart, (7 * CH) / GLOW_SCALE);
+  }
+}
+
+// ─── Render Frame ────────────────────────────────────────────────────────────
+function render() {
+  if (!COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+
+  paintGlowLayer();
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(glowLayer, 0, 0, W, H);
+
+  // 1. Stars, Crescent Moon & Shooting Star
+  for (const s of stars) {
+    const tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(tSec * s.spd + s.p));
+    stamp(s.ch, s.c, s.r, PAL.star, tw * 0.78);
+  }
+  const moonC = Math.floor(COLS * 0.84), moonR = Math.floor(ROWS * 0.13);
+  stamp('☾', moonC, moonR, PAL.win, 0.92, Math.round(FS * 1.25));
+  if (meteor) {
+    const a = 1 - meteor.life / meteor.maxLife;
+    stamp('*', meteor.x, meteor.y, PAL.win, a);
+    stamp('·', meteor.x - meteor.vx * 0.03, meteor.y - meteor.vy * 0.03, PAL.star, a * 0.6);
+  }
+
+  // 2. Layered Snow-Capped Alpine Peaks
+  for (let c = 0; c < COLS; c++) {
+    const topF = peaksFar[c];
+    for (let r = topF; r < riverR; r++) {
+      const cap = r <= topF + 1;
+      stamp(cap ? '^' : '░', c, r, cap ? PAL.snowCap : PAL.mtnFar, cap ? 0.52 : 0.72);
+    }
+    const topN = peaksNear[c];
+    for (let r = topN; r < riverR; r++) {
+      stamp('▒', c, r, PAL.mtnNear, 0.82);
+    }
+  }
+
+  // 3. Valley Pine Forest & Distant Hamlet Lights
+  for (const pn of pines) {
+    for (let k = 0; k < pn.h; k++) {
+      const r = riverR - 1 - k;
+      if (r <= deckR) continue;
+      stamp(k === pn.h - 1 ? '▲' : '▓', pn.c, r, PAL.pine, 0.92);
+    }
+  }
+  for (const v of village) {
+    const tw = 0.65 + 0.35 * Math.sin(tSec * 2.1 + v.p);
+    stamp('▪', v.c, v.r, PAL.win, tw * 0.85);
+  }
+
+  // 4. Grand Multi-Arch Stone Viaduct (warmed by passing golden carriages!)
+  for (let c = 0; c < COLS; c++) {
+    const glow = carriageGlowAt(c);
+    // Rail deck + parapet
+    stamp('═', c, deckR, mix(PAL.stoneLit, PAL.win, glow * 0.52), 0.97);
+
+    const local = ((c % archSpan) + archSpan) % archSpan;
+    const half = archSpan / 2;
+    const norm = (local - half) / Math.max(1, half - 1.4);
+    for (let r = deckR + 1; r < riverR; r++) {
+      const dr = r - deckR;
+      const isPier = local <= 1 || local >= archSpan - 1;
+      const archCurve = Math.abs(norm) < 1 ? Math.sqrt(Math.max(0, 1 - norm * norm)) * Math.min(4.2, (riverR - deckR) * 0.55) : 0;
+      const inSpandrel = dr <= (4.8 - archCurve);
+      if (isPier || inSpandrel) {
+        const isArchRim = !isPier && dr > (3.6 - archCurve);
+        const col = mix(PAL.stone, PAL.win, glow * (isArchRim ? 0.58 : 0.25));
+        stamp(isArchRim ? '▒' : '▓', c, r, col, 0.96);
+      }
+    }
+  }
+
+  // 5. Billowing Firebox-Lit ASCII Steam Plume & Sparks
+  for (const s of steam) {
+    const a = (1 - s.life / s.maxLife) * 0.82;
+    const col = mix(PAL.steam, PAL.firebox, s.hot * 0.88);
+    const g = a > 0.55 ? '▓' : a > 0.35 ? '▒' : a > 0.16 ? '░' : '·';
+    stamp(g, s.x, s.y, col, a);
+    if (s.life > 0.55) {
+      stamp('░', s.x - 1.2, s.y - 0.5, col, a * 0.65);
+    }
+  }
+  for (const sp of sparks) {
+    const a = 1 - sp.life / sp.maxLife;
+    stamp(a > 0.45 ? '*' : '·', sp.x, sp.y, PAL.firebox, a);
+  }
+
+  // 6. Steam Locomotive + Warm Passenger Coaches + Glowing Caboose Tail Light!
+  const locoC = Math.round(trainX);
+  const wheelAnim = Math.floor(tSec * 12) % 2 === 0 ? 'o' : '◎';
+  const locoRows = [
+    '  ▄█  ╔═╗ ',
+    ' ████████]',
+    ` ╚${wheelAnim}═${wheelAnim}${wheelAnim}══${wheelAnim}╝`,
+  ];
+  for (let lr = 0; lr < 3; lr++) {
+    const rowStr = locoRows[lr];
+    for (let i = 0; i < rowStr.length; i++) {
+      const chG = rowStr[i];
+      if (chG === ' ') continue;
+      const c = locoC - rowStr.length + 1 + i;
+      if (c < 0 || c >= COLS) continue;
+      const isHeadlight = lr === 1 && i === rowStr.length - 1;
+      const isFirebox = lr === 0 && i >= 6 && i <= 8;
+      const col = isHeadlight ? PAL.win : isFirebox ? PAL.firebox : PAL.train;
+      stamp(isHeadlight ? '✦' : chG, c, deckR - 3 + lr, col, 0.98);
+    }
+  }
+  // Passenger coaches
+  for (let k = 0; k < P_COACH; k++) {
+    const coachEnd = locoC - LOCO_W - k * COACH_W;
+    for (let dx = 0; dx < COACH_W - 1; dx++) {
+      const c = coachEnd - dx;
+      if (c < 0 || c >= COLS) continue;
+      stamp(dx === 0 ? '┐' : dx === COACH_W - 2 ? '┌' : '─', c, deckR - 3, PAL.train, 0.98);
+      const isWin = dx >= 1 && dx <= COACH_W - 3 && dx % 2 === 1;
+      stamp(isWin ? '▪' : '█', c, deckR - 2, isWin ? PAL.win : PAL.train, 0.98);
+      stamp((dx === 2 || dx === COACH_W - 4) ? wheelAnim : '═', c, deckR - 1, PAL.stoneLit, 0.94);
+    }
+    const linkC = coachEnd + 1;
+    if (linkC >= 0 && linkC < COLS) stamp('-', linkC, deckR - 1, PAL.stoneLit, 0.85);
+    // Red tail lantern on the final coach
+    if (k === P_COACH - 1) {
+      const tailC = coachEnd - (COACH_W - 1);
+      if (tailC >= 0 && tailC < COLS) {
+        stamp('•', tailC, deckR - 2, PAL.tail, 0.75 + 0.25 * Math.sin(tSec * 5));
+      }
+    }
+  }
+
+  // 7. Valley River Reflecting the Moving Golden Carriages Between Viaduct Piers!
+  for (let r = riverR; r < ROWS; r++) {
+    const depth = (r - riverR) / Math.max(1, ROWS - riverR);
+    for (let c = 0; c < COLS; c++) {
+      const local = ((c % archSpan) + archSpan) % archSpan;
+      const underPier = local <= 1 || local >= archSpan - 1;
+      const ripple = Math.sin(tSec * 2.5 + r * 1.45 + c * 0.22);
+      const glow = underPier ? 0 : carriageGlowAt(c + Math.round(ripple));
+      const moonRef = Math.exp(-Math.pow((c - moonC) * 0.35, 2)) * (0.65 - depth * 0.35);
+
+      if (glow > 0.48 && ripple > -0.22) {
+        stamp(ripple > 0.4 ? '=' : '~', c, r, PAL.win, (0.62 - depth * 0.38) * glow);
+      } else if (moonRef > 0.22 && ripple > 0.1) {
+        stamp('~', c, r, PAL.star, moonRef * 0.65);
+      } else {
+        const g = (c + r) % 3 === 0 ? '~' : '-';
+        stamp(g, c, r, mix(PAL.river, PAL.mist, 0.22), 0.36 + (1 - depth) * 0.24);
+      }
+    }
+  }
+
+  // 8. Alpine Snowfall & Drifting Valley Fireflies
+  if (snowAmt > 0.02) {
+    for (const fl of flakes) {
+      const g = fl.p > 4.2 ? '*' : '·';
+      const glow = carriageGlowAt(fl.x) * (Math.abs(fl.y - (deckR - 1)) < 4 ? 1 : 0);
+      stamp(g, fl.x, fl.y, mix(PAL.star, PAL.win, glow), 0.62 * snowAmt);
+    }
+  }
+  if (fireflyAmt > 0.02) {
+    for (const ff of fireflies) {
+      const pulse = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(tSec * ff.spd + ff.p));
+      stamp(pulse > 0.72 ? '✦' : '·', ff.x, ff.y, PAL.win, pulse * 0.88 * fireflyAmt);
+    }
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

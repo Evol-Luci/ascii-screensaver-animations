@@ -6,165 +6,494 @@
   <title>ASCII Cyber Deck</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #0a0a12; overflow: hidden; width: 100vw; height: 100vh; }
-    body.screensaver-mode { cursor: none; }
-    #scene { display: block; opacity: 0; transition: opacity 2s ease-in; }
-    .credits-popup {
-      position: fixed; bottom: 32px; right: 32px;
-      background: rgba(10,10,18,0.92); border: 1px solid rgba(150,170,200,0.4);
-      border-radius: 8px; padding: 20px 24px;
-      font-family: 'JetBrains Mono','Courier New',monospace;
-      font-size: 12px; color: #a8b8d0; max-width: 280px;
-      opacity: 0; transition: opacity 2s ease-in-out; z-index: 100; line-height: 1.6;
+
+    body {
+      background: #080502;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 { font-size: 14px; font-weight: 700; color: #c8d8f0;
-      letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
-    .credits-popup .credits-label { font-size: 10px; color: #7888a0;
-      text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 4px; }
-    .credits-popup hr { border: none; border-top: 1px solid rgba(150,170,200,0.3); margin: 12px 0; }
-    .credits-popup a { color: #a8c0e8; text-decoration: none; }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 1.8s ease-in;
+    }
   </style>
 </head>
 <body>
+<canvas id="backdrop"></canvas>
 <canvas id="scene"></canvas>
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// A fictional 1998 multi-pane CRT hacker workstation.
+//
+// Four synchronized ASCII panes glow beneath subtle cathode-ray scanlines:
+// a rotating 3D wireframe ICE topology, a live memory hex-dump matrix with a
+// sweeping read cursor, pulsing hardware bus meters with a live waveform trace,
+// and a scrolling packet/daemon sniffer. Signal noise tears through the display
+// until a dramatic kernel panic halts the deck and triggers a cold BIOS POST
+// reboot back into active intrusion mode.
 
-// --- per-animation params ---
-const P_SPEED = parseFloat(_params.get('speed') || '1');
-const P_STYLE = _params.get('terminalStyle') || 'amber';
-const P_CORRUPT = parseFloat(_params.get('corruption') || '0.2');
-const P_BOOT_CYCLE = parseInt(_params.get('bootCycle') || '1', 10);
-const P_SCROLL = parseFloat(_params.get('scrollSpeed') || '8');
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED     = clamp(parseFloat(_params.get('speed')       || '1'), 0.2, 4);
+const P_STYLE     = _params.get('terminalStyle') || 'amber';
+const P_CORRUPT   = clamp(parseFloat(_params.get('corruption')  || '0.2'), 0, 1);
+const P_BOOTCYCLE = Math.round(clamp(parseFloat(_params.get('bootCycle')   || '1'), 0, 1));
+const P_SCROLL    = clamp(parseFloat(_params.get('scrollSpeed') || '8'), 1, 20);
+const P_SCANLINES = (_params.get('scanlines') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── CRT Phosphor Styles ─────────────────────────────────────────────────────
+const STYLES = {
+  amber: {
+    bg: '#080502', crtCenter: [24, 14, 4], crtEdge: [6, 4, 2],
+    main: [255, 178, 38], bright: [255, 234, 168], dim: [128, 76, 16], alert: [255, 76, 58],
+  },
+  green: {
+    bg: '#020904', crtCenter: [6, 24, 12], crtEdge: [2, 7, 4],
+    main: [62, 248, 132], bright: [198, 255, 218], dim: [22, 108, 56], alert: [255, 88, 78],
+  },
+  blue: {
+    bg: '#030710', crtCenter: [8, 18, 34], crtEdge: [3, 6, 14],
+    main: [104, 188, 255], bright: [218, 242, 255], dim: [34, 82, 138], alert: [255, 92, 118],
+  },
+};
+const PAL = STYLES[P_STYLE] || STYLES.amber;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
 const canvas = document.getElementById('scene');
 const ctx = canvas.getContext('2d');
 
-// --- Font measure & grid ---
-const FONT_SIZE = 15;
-let CHAR_W = 9, CHAR_H = 18, cols = 0, rows = 0;
-function measureFont() {
-  ctx.font = `${FONT_SIZE}px 'JetBrains Mono','Courier New',monospace`;
-  CHAR_W = ctx.measureText('M').width;
-  CHAR_H = FONT_SIZE * 1.25;
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 15, COLS = 0, ROWS = 0;
+
+const glyphCache = new Map();
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); paintBackdrop(); });
 }
+
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * ch.length + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.28) + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, colIdx, rowIdx, col, alpha) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2);
+}
+
+function writeText(str, col0, row, col, alpha, maxW) {
+  const lim = maxW !== undefined ? Math.min(str.length, maxW) : str.length;
+  for (let i = 0; i < lim; i++) {
+    const ch = str[i];
+    if (ch === ' ') continue;
+    stamp(ch, col0 + i, row, col, alpha);
+  }
+}
+
+// ─── Deck Content & 3D Wireframe ICE Meshes ──────────────────────────────────
+const GARBLE = '¥§▒▓#@%&?!/\\<>=*';
+const HEX_CHARS = '0123456789ABCDEF';
+
+const PACKET_TEMPLATES = [
+  () => `SYN 10.${randInt(10, 99)}.${randInt(1, 254)}.${randInt(1, 254)}:443 -> ICE_GATE [OK]`,
+  () => `DECRYPT RSA-1024 BLK 0x${hex4()} [${randInt(72, 99)}%]`,
+  () => `TRACE HOP 0${randInt(3, 9)} TOKYO-IX.NET [${randInt(14, 68)}ms]`,
+  () => `MOUNT /dev/deck0p${randInt(1, 4)} (NEURAL_FS) [PASS]`,
+  () => `DMA RING FLUSH 0x${hex4()} -> 0x${hex4()} [SYNC]`,
+  () => `PROBE SUBNET 192.168.${randInt(10, 98)}.0/24 [${randInt(6, 28)} UP]`,
+  () => `BYPASS CHECKSUM 0x${hex4()}..${hex4()} [OK]`,
+  () => `DAEMON ICEBREAKER v1.98 PID:${randInt(102, 984)} [EXEC]`,
+  () => `AUTH TOKEN SPOOF #${randInt(1000, 9999)} [ACCEPTED]`,
+  () => `WARN: PARITY DRIFT BANK 0x0${randInt(1, 7)} [CORRECTED]`,
+];
+
+const BIOS_LINES = [
+  'DECK-BIOS v4.98 (C) 1998 ONO-SENDAI CYBERNETICS',
+  'CPU : i486DX4-100 OVERDRIVE @ 120MHz',
+  'FPU : INTERNAL COPROCESSOR DETECTED .............. PASS',
+  'MEM : 16384 KB EXTENDED RAM TEST ................. OK',
+  'BUS : NEURAL DMA CONTROLLER IRQ 09 ............... OK',
+  'NET : 56K PHANTOM MODEM / PCMCIA SLOT 0 .......... LINK',
+  'DEV : MOUNTING /SYS/ICEBREAKER.IMG ............... OK',
+  'SEC : LOADING ZERO-DAY VECTOR TABLE .............. OK',
+  'SYS : HANDOFF TO DECK://OS-98.4 MULTI-PANE SHELL',
+];
+
+const CUBE_V = [
+  [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+  [-1, -1,  1], [1, -1,  1], [1, 1,  1], [-1, 1,  1],
+];
+const CUBE_E = [
+  [0, 1], [1, 2], [2, 3], [3, 0],
+  [4, 5], [5, 6], [6, 7], [7, 4],
+  [0, 4], [1, 5], [2, 6], [3, 7],
+];
+const OCT_V = [
+  [0, 1.35, 0], [0, -1.35, 0],
+  [1.15, 0, 0], [-1.15, 0, 0],
+  [0, 0, 1.15], [0, 0, -1.15],
+];
+const OCT_E = [
+  [0, 2], [0, 3], [0, 4], [0, 5],
+  [1, 2], [1, 3], [1, 4], [1, 5],
+  [2, 4], [4, 3], [3, 5], [5, 2],
+];
+
+function randInt(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+function hex4() { return Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0'); }
+
+function corruptString(str, rate) {
+  if (rate <= 0.01 || Math.random() > rate) return str;
+  let out = '';
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] !== ' ' && Math.random() < rate * 0.28) {
+      out += GARBLE[Math.floor(Math.random() * GARBLE.length)];
+    } else {
+      out += str[i];
+    }
+  }
+  return out;
+}
+
+// ─── State Machine ───────────────────────────────────────────────────────────
+// Starts directly in 'DECK' so frame 1 is immediately rich and iconic!
+let mode = 'DECK'; // 'DECK' -> 'PANIC' -> 'BOOT' -> 'DECK'
+let modeTimer = 0;
+let nextPanic = rand(22, 42);
+let logLines = [];
+let hexPageOffset = 0x7F00;
+let hexCursor = 0;
+let scrollAcc = 0;
+let bootProgress = 0;
+let glitchBurst = 0;
+let glitchRow = -1;
+let meshType = 0;
+
+function initDeck() {
+  logLines = [];
+  for (let i = 0; i < 18; i++) {
+    logLines.push(PACKET_TEMPLATES[i % PACKET_TEMPLATES.length]());
+  }
+}
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.1, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+  g.addColorStop(0, css(PAL.crtCenter, 1));
+  g.addColorStop(1, css(PAL.crtEdge, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
 function resize() {
-  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-  measureFont();
-  cols = Math.floor(canvas.width / CHAR_W);
-  rows = Math.floor(canvas.height / CHAR_H);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 44), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.15;
+  COLS = Math.max(52, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  glyphCache.clear();
+  if (!logLines.length) initDeck();
+  paintBackdrop();
 }
 window.addEventListener('resize', resize);
 
-// --- Line generators & state machine ---
-const STYLES = { amber: '255,176,0', green: '64,255,128', blue: '120,180,255' };
-const COL = STYLES[P_STYLE] || STYLES.amber;
-const GARBLE = '¥§▒#@&%';
-let lines = [];           // {text, born}  newest last
-let state = 'BOOT', stateLeft = 12, frozen = false;
-function dots(label, val) { const w = 40; return label + '.'.repeat(Math.max(1, w - label.length - val.length)) + val; }
-function bootLine() {
-  const seq = [['BIOS CHECK','PASS'],['CPU','486DX'],['MEMORY MAP','OK'],
-    ['LOAD NETWORK STACK','OK'],['MOUNT /SYS','OK'],['MOUNT /USR','OK'],['INIT DRIVERS','OK']];
-  const [l, v] = seq[(Math.random() * seq.length) | 0]; return dots(l, v);
-}
-function hexLine() {
-  let s = '0x' + ((Math.random() * 0xffff) | 0).toString(16).padStart(4, '0').toUpperCase() + '  ';
-  for (let i = 0; i < 8; i++) s += ((Math.random() * 256) | 0).toString(16).padStart(2, '0').toUpperCase() + ' ';
-  return s;
-}
-const DIAG = ['+----------+      +----------+', '| CPU 486  |======| MEM 16M  |',
-  '| [##][##] |      | ▓▓▓▓░░░░ |', '+----------+      +----------+'];
-function panicBlock() { return ['*** KERNEL PANIC ***', 'segfault at 0x00000000 ip 0xC0FFEE',
-  'Kernel offset disabled', 'Rebooting in 3...']; }
-function corrupt(text) {
-  if (Math.random() > P_CORRUPT) return text;
-  const a = text.split('');
-  for (let i = 0; i < a.length; i++) if (Math.random() < P_CORRUPT * 0.3) a[i] = GARBLE[(Math.random() * GARBLE.length) | 0];
-  return a.join('');
-}
-function nextLines() {
-  if (frozen) return [];
-  if (state === 'PANIC') { return null; } // handled in update
-  stateLeft--;
-  if (stateLeft <= 0) {
-    const r = Math.random();
-    state = r < 0.45 ? 'BOOT' : r < 0.8 ? 'HEX' : 'DIAG';
-    stateLeft = 6 + ((Math.random() * 10) | 0);
-    if (Math.random() < P_CORRUPT * 0.25) state = 'PANIC';
-  }
-  if (state === 'BOOT') return [corrupt(bootLine())];
-  if (state === 'HEX')  return [corrupt(hexLine())];
-  if (state === 'DIAG') return DIAG.slice();
-  return [];
-}
+// ─── Update Simulation ───────────────────────────────────────────────────────
+let tSec = 0;
 
-// --- Update — scroll cadence, panic/reboot ---
-let acc = 0, maxLines = 0;
 function update(dt) {
-  maxLines = Math.max(10, rows + 2);
-  if (state === 'PANIC') {
-    if (!lines._panicked) { panicBlock().forEach(t => lines.push({ text: t })); lines._panicked = true; }
-    acc += dt * P_SPEED;
-    if (acc > 2.5) { if (P_BOOT_CYCLE) { lines = []; state = 'BOOT'; stateLeft = 8; acc = 0; } else { frozen = true; } }
-    return;
+  tSec += dt;
+  modeTimer += dt;
+
+  // Intermittent horizontal CRT glitch tear
+  if (glitchBurst > 0) {
+    glitchBurst = Math.max(0, glitchBurst - dt);
+  } else if (P_CORRUPT > 0.02 && Math.random() < dt * P_CORRUPT * 1.1) {
+    glitchBurst = rand(0.08, 0.25);
+    glitchRow = randInt(2, Math.max(3, ROWS - 3));
   }
-  acc += dt * P_SPEED * P_SCROLL;
-  while (acc >= 1) {
-    acc -= 1;
-    const out = nextLines();
-    if (out) out.forEach(t => lines.push({ text: t }));
-    while (lines.length > maxLines) lines.shift();
+
+  if (mode === 'DECK') {
+    scrollAcc += dt * P_SCROLL * 0.48;
+    while (scrollAcc >= 1) {
+      scrollAcc -= 1;
+      const line = PACKET_TEMPLATES[Math.floor(Math.random() * PACKET_TEMPLATES.length)]();
+      logLines.push(corruptString(line, P_CORRUPT));
+      if (logLines.length > 40) logLines.shift();
+      hexCursor = (hexCursor + 1) % 32;
+      if (hexCursor % 4 === 0) hexPageOffset = (hexPageOffset + 16) & 0xFFF0;
+    }
+    if (P_CORRUPT > 0.05 && modeTimer >= nextPanic) {
+      mode = 'PANIC';
+      modeTimer = 0;
+      glitchBurst = 0.45;
+    }
+  } else if (mode === 'PANIC') {
+    if (P_BOOTCYCLE >= 1 && modeTimer > 4.2) {
+      mode = 'BOOT';
+      modeTimer = 0;
+      bootProgress = 0;
+      meshType = (meshType + 1) % 2;
+    }
+  } else if (mode === 'BOOT') {
+    bootProgress += dt * (2.6 + P_SCROLL * 0.2);
+    if (bootProgress >= BIOS_LINES.length + 3) {
+      mode = 'DECK';
+      modeTimer = 0;
+      nextPanic = rand(22, 44) / Math.max(0.4, 0.6 + P_CORRUPT);
+    }
   }
 }
 
-// --- Render — left-aligned, age-dimmed, cursor ---
-let blink = 0;
-function render(dt) {
-  ctx.fillStyle = '#0a0a12'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.font = `${FONT_SIZE}px 'JetBrains Mono','Courier New',monospace`;
-  ctx.textBaseline = 'top';
-  const n = lines.length;
-  for (let i = 0; i < n; i++) {
-    const age = i / n;                        // 0 oldest (top), ~1 newest
-    const a = 0.25 + 0.75 * age;
-    ctx.fillStyle = `rgba(${COL},${a})`;
-    ctx.fillText(lines[i].text, CHAR_W, (i + 1) * CHAR_H);
+// ─── Box-Drawing Helper ──────────────────────────────────────────────────────
+function drawBox(c0, r0, w, h, title, borderCol, titleCol) {
+  if (w < 6 || h < 4) return;
+  writeText('┌' + '─'.repeat(w - 2) + '┐', c0, r0, borderCol, 0.78);
+  for (let r = r0 + 1; r < r0 + h - 1; r++) {
+    stamp('│', c0, r, borderCol, 0.72);
+    stamp('│', c0 + w - 1, r, borderCol, 0.72);
   }
-  blink += dt;
-  if ((blink % 1) < 0.5 && n) {
-    const last = lines[n - 1].text.length;
-    ctx.fillStyle = `rgba(${COL},0.9)`;
-    ctx.fillText('█', CHAR_W + last * CHAR_W, n * CHAR_H);
+  writeText('└' + '─'.repeat(w - 2) + '┘', c0, r0 + h - 1, borderCol, 0.78);
+  if (title && title.length + 4 < w) {
+    writeText(' ' + title + ' ', c0 + 2, r0, titleCol, 0.96);
   }
 }
 
-// --- Main loop ---
-let lastTime = 0;
-function loop() {
-  const now = performance.now();
-  const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
-  lastTime = now;
+// ─── Render Frame ────────────────────────────────────────────────────────────
+function render() {
+  if (!COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+
+  const flicker = 0.94 + 0.06 * Math.sin(tSec * 29.3);
+
+  if (mode === 'BOOT') {
+    // Authentic 1998 BIOS POST Cold Boot Screen
+    const shown = Math.min(BIOS_LINES.length, Math.floor(bootProgress));
+    writeText('══════════════════════════════════════════════════════', 2, 1, PAL.dim, 0.85, COLS - 4);
+    for (let i = 0; i < shown; i++) {
+      const col = i === 0 ? PAL.bright : PAL.main;
+      writeText(corruptString(BIOS_LINES[i], P_CORRUPT * 0.4), 2, 3 + i * 2, col, 0.92 * flicker, COLS - 4);
+    }
+    const barW = Math.min(36, COLS - 16);
+    const pct = clamp(bootProgress / (BIOS_LINES.length + 2), 0, 1);
+    const filled = Math.round(pct * barW);
+    const barY = Math.min(ROWS - 3, 4 + BIOS_LINES.length * 2);
+    writeText(`INIT [${'█'.repeat(filled)}${'░'.repeat(barW - filled)}] ${Math.round(pct * 100)}%`, 2, barY, PAL.bright, 0.95);
+  } else {
+    // ── Live 4-Pane 1998 Neuromancer CRT Workstation ─────────────────────
+    const isPanic = mode === 'PANIC';
+    const frameCol = isPanic ? PAL.alert : PAL.main;
+    const headCol = isPanic ? PAL.alert : PAL.bright;
+
+    // Top Status Banner
+    const rate = (41.2 + Math.sin(tSec * 1.7) * 14.8).toFixed(1);
+    const upMin = String(Math.floor(tSec / 60)).padStart(2, '0');
+    const upSec = String(Math.floor(tSec % 60)).padStart(2, '0');
+    const header = isPanic
+      ? `!! KERNEL PANIC 0xC0FFEE — NEURAL BUS HALTED — ${P_BOOTCYCLE ? 'REBOOT PENDING' : 'SYSTEM LOCKED'} !!`
+      : `DECK://OS-98.4  │  CPU:486DX4  │  MEM:16384K  │  LINK:${rate}kb/s  │  UP:${upMin}:${upSec}`;
+    writeText(header, 1, 0, headCol, 0.96 * flicker, COLS - 2);
+    writeText('─'.repeat(Math.max(2, COLS - 2)), 1, 1, PAL.dim, 0.72);
+
+    const innerW = COLS - 2;
+    const leftW = Math.max(24, Math.floor(innerW * 0.40));
+    const rightC = 1 + leftW + 1;
+    const rightW = Math.max(24, innerW - leftW - 1);
+    const topR = 2;
+    const topH = Math.max(11, Math.floor((ROWS - 3) * 0.57));
+    const botR = topR + topH;
+    const botH = Math.max(6, ROWS - botR - 1);
+
+    // 1. Top-Left Pane: 3D Rotating Wireframe ICE Topology
+    drawBox(1, topR, leftW, topH, meshType === 0 ? 'ICE TOPOLOGY [CUBE]' : 'ICE NODE [OCTA]', frameCol, headCol);
+    const verts = meshType === 0 ? CUBE_V : OCT_V;
+    const edges = meshType === 0 ? CUBE_E : OCT_E;
+    const cx = 1 + leftW * 0.5;
+    const cy = topR + topH * 0.52;
+    const radX = Math.min(leftW * 0.27, topH * 0.54);
+    const radY = radX * (CW / CH);
+    const ax = tSec * 0.75, ay = tSec * 1.15;
+    const proj = verts.map(([vx, vy, vz]) => {
+      const x1 = vx * Math.cos(ay) - vz * Math.sin(ay);
+      const z1 = vx * Math.sin(ay) + vz * Math.cos(ay);
+      const y2 = vy * Math.cos(ax) - z1 * Math.sin(ax);
+      const z2 = vy * Math.sin(ax) + z1 * Math.cos(ax);
+      const persp = 3.4 / (3.4 - z2 * 0.65);
+      return { x: cx + x1 * radX * persp, y: cy + y2 * radY * persp, z: z2 };
+    });
+    for (const [a, b] of edges) {
+      const p1 = proj[a], p2 = proj[b];
+      const steps = 13;
+      for (let s = 0; s <= steps; s++) {
+        const f = s / steps;
+        const px = Math.round(p1.x + (p2.x - p1.x) * f);
+        const py = Math.round(p1.y + (p2.y - p1.y) * f);
+        if (px <= 1 || px >= leftW || py <= topR || py >= topR + topH - 1) continue;
+        const depthA = clamp(0.42 + 0.56 * (((p1.z + p2.z) * 0.5 + 1.5) / 3), 0.25, 0.98);
+        const isVert = s === 0 || s === steps;
+        stamp(isVert ? '◆' : '·', px, py, isVert ? headCol : frameCol, depthA * flicker);
+      }
+    }
+    writeText(`NODE: 0x${hex4()}  LOCK:${isPanic ? 'ERR' : '99%'}`, 3, topR + topH - 2, PAL.dim, 0.9, leftW - 4);
+
+    // 2. Top-Right Pane: Live Memory Hex-Dump Matrix + ASCII Side Column
+    drawBox(rightC, topR, rightW, topH, `MEM 0x${hexPageOffset.toString(16).toUpperCase().padStart(4, '0')}`, frameCol, headCol);
+    const hexRows = topH - 2;
+    const activeRow = hexCursor % Math.max(1, hexRows);
+    const bytesPerRow = Math.max(4, Math.min(12, Math.floor((rightW - 14) / 4)));
+    for (let r = 0; r < hexRows; r++) {
+      const addr = ((hexPageOffset + r * 16) & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
+      let hexStr = addr + '  ';
+      let asciiStr = '';
+      for (let b = 0; b < bytesPerRow; b++) {
+        const raw = Math.floor(Math.abs(Math.sin(r * 13.7 + b * 7.3 + Math.floor(tSec * 3.5) * 0.65)) * 255);
+        hexStr += HEX_CHARS[(raw >> 4) & 15] + HEX_CHARS[raw & 15] + ' ';
+        asciiStr += (raw >= 33 && raw <= 122) ? String.fromCharCode(raw) : '.';
+      }
+      const line = `${hexStr} │${asciiStr}│`;
+      const isCur = r === activeRow;
+      const glitchShift = (glitchBurst > 0 && Math.abs((topR + 1 + r) - glitchRow) <= 1) ? randInt(-2, 2) : 0;
+      writeText(
+        corruptString(line, glitchShift ? 0.65 : P_CORRUPT * 0.25),
+        rightC + 1 + glitchShift, topR + 1 + r,
+        isCur ? headCol : frameCol,
+        (isCur ? 0.98 : 0.62) * flicker,
+        rightW - 2
+      );
+    }
+
+    // 3. Bottom-Left Pane: Bus Telemetry VU Bars + Oscilloscope Sparkline
+    drawBox(1, botR, leftW, botH, 'BUS TELEMETRY', frameCol, headCol);
+    const meters = ['CPU', 'NET', 'ICE', 'DMA', 'MEM'];
+    const meterRows = Math.min(meters.length, Math.max(1, botH - 3));
+    const barW = Math.max(6, leftW - 13);
+    for (let i = 0; i < meterRows; i++) {
+      const lvl = 0.22 + 0.74 * (0.5 + 0.5 * Math.sin(tSec * (2.1 + i * 0.85) + i * 1.9));
+      const filled = Math.round(lvl * barW);
+      const pct = String(Math.round(lvl * 100)).padStart(3, ' ');
+      const bar = '█'.repeat(filled) + '░'.repeat(Math.max(0, barW - filled));
+      const mCol = (lvl > 0.85 || isPanic) ? PAL.alert : PAL.main;
+      writeText(`${meters[i]} ${bar} ${pct}%`, 3, botR + 1 + i, mCol, 0.90 * flicker, leftW - 4);
+    }
+    // Live signal waveform sparkline on the bottom line of the telemetry pane
+    if (botH >= 5) {
+      const waveChars = '_.-~^~-.';
+      let spark = 'SIG ';
+      for (let i = 0; i < leftW - 8; i++) {
+        const wv = Math.sin(i * 0.45 - tSec * 7.5) * 0.5 + Math.cos(i * 0.22 + tSec * 3.8) * 0.5;
+        const idx = clamp(Math.floor(((wv + 1) * 0.5) * waveChars.length), 0, waveChars.length - 1);
+        spark += waveChars[idx];
+      }
+      writeText(spark, 3, botR + botH - 2, headCol, 0.85 * flicker, leftW - 4);
+    }
+
+    // 4. Bottom-Right Pane: Scrolling Packet Sniffer & Daemon Stream
+    drawBox(rightC, botR, rightW, botH, 'PACKET TRACE', frameCol, headCol);
+    const visLines = Math.max(1, botH - 2);
+    const slice = logLines.slice(-visLines);
+    for (let i = 0; i < slice.length; i++) {
+      const newest = i === slice.length - 1;
+      const text = newest && (Math.floor(tSec * 2.5) % 2 === 0) ? slice[i] + ' █' : slice[i];
+      writeText(text, rightC + 1, botR + 1 + i, newest ? headCol : frameCol, (newest ? 0.97 : 0.60) * flicker, rightW - 2);
+    }
+
+    // 5. Dramatic Kernel Panic Centered Modal Overlay
+    if (isPanic) {
+      const pw = Math.min(54, COLS - 6);
+      const ph = 9;
+      const pc = Math.floor((COLS - pw) / 2);
+      const pr = Math.floor((ROWS - ph) / 2);
+      ctx.globalAlpha = 0.94;
+      ctx.fillStyle = PAL.bg;
+      ctx.fillRect(pc * CW, pr * CH, pw * CW, ph * CH);
+      drawBox(pc, pr, pw, ph, 'KERNEL PANIC', PAL.alert, PAL.bright);
+      writeText('*** FATAL EXCEPTION 0x0E AT 0xC0FFEE ***', pc + 2, pr + 2, PAL.alert, 0.98, pw - 4);
+      writeText('EAX:00000000  EBX:7F4A9C01  EIP:C0FFEE42', pc + 2, pr + 4, PAL.bright, 0.90, pw - 4);
+      const rem = Math.max(0, Math.ceil(4.2 - modeTimer));
+      const foot = P_BOOTCYCLE
+        ? `DUMPING CORE... COLD REBOOT IN ${rem}s`
+        : 'SYSTEM HALTED — MANUAL RESET REQUIRED';
+      writeText(foot, pc + 2, pr + 6, PAL.main, 0.92, pw - 4);
+    }
+  }
+
+  // Subtle CRT Scanlines & Edge Vignette
+  if (P_SCANLINES) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    for (let y = 0; y < H; y += 3) {
+      ctx.fillRect(0, y, W, 1);
+    }
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
   update(dt);
-  render(dt);
+  render();
   requestAnimationFrame(loop);
 }
 
 function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
   canvas.style.opacity = '1';
-  document.fonts.ready.then(() => {
-    resize();
-    loop();
-  });
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
 }
 
-if (START_AT > 0)        setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
-else if (DELAYED_START)  setTimeout(startAnimation, 4000);
-else                     setTimeout(startAnimation, 500);
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
 </script>
 </body>
 </html>
