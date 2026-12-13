@@ -3001,7 +3001,7 @@
       "name": "Celestial Orrery",
       "description": "A grand 3D clockwork brass solar system in z-buffered ASCII: meshing gear trains and concentric sleeves carry seven phase-lit worlds \u2014 Earth with its Moon, banded Jupiter with Galilean moons, Saturn with tilted 3D rings and an asteroid belt \u2014 inside an engraved zodiac bezel and armillary arch, with a comet streaming past the radiant Sun.",
       "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/orrery/preview.gif",
       "params": [
         {
