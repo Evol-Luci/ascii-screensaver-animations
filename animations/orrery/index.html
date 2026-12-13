@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Celestial Orrery</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080604;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.2s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// A grand 18th-century brass clockwork celestial orrery in 3D ASCII.
+//
+// Inside a candlelit observatory dome, interlocking toothed brass gears turn
+// beneath a radiant solar furnace, driving stepped central sleeves and curved
+// mechanical armatures for seven phase-lit worlds: Mercury, Venus, Earth with
+// its orbiting Moon, Mars, a glittering asteroid belt, equatorial-banded
+// Jupiter with three Galilean moons, Saturn encircled by tilted 3D multi-band
+// rings, and aquamarine Uranus. An engraved 12-zodiac brass ecliptic bezel and
+// sweeping armillary meridian arch frame the machine, while a periodic comet
+// whips past perihelion with an anti-solar ion tail streaming away from the Sun.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED  = clamp(parseFloat(_params.get('speed') || '1'), 0.2, 3);
+const P_PAL    = _params.get('palette') || 'brass';
+const P_TILT   = clamp(parseFloat(_params.get('tilt')  || '0.58'), 0.2, 1.35);
+const P_GEARS  = (_params.get('showGears')    ?? '1') !== '0';
+const P_TRAILS = (_params.get('showTrails')   ?? '1') !== '0';
+const P_LABELS = (_params.get('planetLabels') ?? '0') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function scale(c, k) { return [c[0] * k, c[1] * k, c[2] * k]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Horological Metal & Observatory Palettes ────────────────────────────────
+const PALETTES = {
+  brass: {
+    bg: '#080604', bgCenter: [24, 17, 10], bgEdge: [6, 5, 4],
+    sun: [255, 210, 96], sunCore: [255, 250, 224], corona: [255, 168, 62],
+    brass: [222, 174, 88], brassHi: [252, 224, 148], gear: [164, 120, 56],
+    ring: [194, 148, 76], arm: [150, 112, 58], arch: [168, 128, 68],
+    star: [224, 206, 178], dust: [244, 204, 126], comet: [176, 236, 255],
+  },
+  observatory: {
+    bg: '#040712', bgCenter: [12, 22, 46], bgEdge: [4, 7, 18],
+    sun: [255, 218, 122], sunCore: [255, 252, 236], corona: [255, 176, 86],
+    brass: [132, 186, 248], brassHi: [212, 236, 255], gear: [76, 120, 186],
+    ring: [114, 168, 232], arm: [88, 134, 198], arch: [98, 148, 214],
+    star: [194, 222, 255], dust: [154, 206, 255], comet: [148, 250, 255],
+  },
+  silver: {
+    bg: '#06070b', bgCenter: [20, 22, 30], bgEdge: [6, 7, 11],
+    sun: [232, 242, 255], sunCore: [255, 255, 255], corona: [180, 204, 240],
+    brass: [196, 208, 226], brassHi: [242, 246, 255], gear: [124, 134, 152],
+    ring: [168, 180, 200], arm: [136, 146, 164], arch: [148, 158, 178],
+    star: [212, 220, 238], dust: [224, 232, 248], comet: [196, 244, 255],
+  },
+  copper: {
+    bg: '#080506', bgCenter: [26, 16, 16], bgEdge: [7, 5, 6],
+    sun: [255, 198, 108], sunCore: [255, 246, 222], corona: [242, 128, 68],
+    brass: [226, 138, 96], brassHi: [255, 196, 156], gear: [82, 166, 142],
+    ring: [204, 124, 88], arm: [102, 152, 136], arch: [184, 114, 84],
+    star: [238, 208, 194], dust: [142, 226, 198], comet: [158, 252, 224],
+  },
+  neon: {
+    bg: '#05020d', bgCenter: [22, 8, 42], bgEdge: [5, 2, 13],
+    sun: [255, 98, 212], sunCore: [255, 242, 255], corona: [198, 68, 255],
+    brass: [72, 246, 238], brassHi: [196, 255, 252], gear: [146, 78, 242],
+    ring: [92, 224, 255], arm: [176, 94, 252], arch: [122, 186, 255],
+    star: [208, 168, 255], dust: [112, 248, 240], comet: [255, 234, 108],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.brass;
+document.body.style.background = PAL.bg;
+
+// ─── Planetary System Definition ─────────────────────────────────────────────
+// Pure monospace antique Roman-numeral ecliptic bezel markers (never triggers color emoji!)
+const BEZEL_MARKS = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+
+const PLANETS = [
+  { id: 'mercury', sym: 'ME', r: 0.21, spd: 2.35, size: 1.35, col: [212, 206, 198], phase: 0.6, armY: -0.25 },
+  { id: 'venus',   sym: 'VE', r: 0.31, spd: 1.55, size: 1.80, col: [255, 218, 148], phase: 2.3, armY: -0.23 },
+  { id: 'earth',   sym: 'EA', r: 0.42, spd: 1.04, size: 2.05, col: [72, 198, 255],  phase: 4.0, armY: -0.21, earth: true,
+    moon: { r: 0.075, spd: 5.8, col: [232, 236, 245] } },
+  { id: 'mars',    sym: 'MA', r: 0.53, spd: 0.72, size: 1.65, col: [250, 110, 72],  phase: 5.2, armY: -0.19 },
+  { id: 'jupiter', sym: 'JU', r: 0.70, spd: 0.42, size: 3.15, col: [244, 188, 134], phase: 1.2, armY: -0.17, banded: true, moons: 3 },
+  { id: 'saturn',  sym: 'SA', r: 0.86, spd: 0.27, size: 2.55, col: [252, 224, 156], phase: 3.6, armY: -0.15, rings: true },
+  { id: 'uranus',  sym: 'UR', r: 0.97, spd: 0.18, size: 1.90, col: [122, 240, 248], phase: 0.1, armY: -0.13, iceRing: true },
+];
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+
+const glyphCache = new Map();
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); paintBackdrop(); });
+}
+
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 8000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * ch.length + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.28) + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, colIdx, rowIdx, col, alpha) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2);
+}
+
+// ─── Z-Buffered ASCII Grid ───────────────────────────────────────────────────
+let zBuf = new Float32Array(0);
+let chBuf = [];
+let colBuf = [];
+let alphaBuf = new Float32Array(0);
+
+function clearBuffers() {
+  const n = COLS * ROWS;
+  if (zBuf.length !== n) {
+    zBuf = new Float32Array(n);
+    chBuf = new Array(n);
+    colBuf = new Array(n);
+    alphaBuf = new Float32Array(n);
+  }
+  zBuf.fill(-1e9);
+  chBuf.fill('');
+  colBuf.fill(null);
+  alphaBuf.fill(0);
+}
+
+function plot(c, r, depth, glyph, col, alpha) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || alpha <= 0.015) return;
+  const idx = r * COLS + c;
+  if (depth >= zBuf[idx]) {
+    zBuf[idx] = depth;
+    chBuf[idx] = glyph;
+    colBuf[idx] = col;
+    alphaBuf[idx] = alpha;
+  }
+}
+
+// ─── Background Entities (Stars, Asteroids, Dust Motes, Periodic Comet) ──────
+let stars = [], asteroids = [], dust = [];
+let comet = { active: true, u: 0.28, cooldown: 0, incl: 0.24, yaw: 0.65 };
+
+function initObservatory() {
+  stars = [];
+  const starCount = Math.min(190, Math.floor(COLS * ROWS * 0.028));
+  for (let i = 0; i < starCount; i++) {
+    stars.push({
+      c: Math.floor(hash(i * 3.7) * COLS),
+      r: Math.floor(hash(i * 6.9) * ROWS),
+      p: hash(i * 11.3) * 6.28,
+      spd: 0.8 + hash(i * 4.1) * 1.6,
+      ch: hash(i * 17.1) > 0.86 ? '✦' : hash(i * 13.3) > 0.72 ? '+' : '.',
+    });
+  }
+
+  // Asteroid belt between Mars (0.50) and Jupiter (0.67)
+  asteroids = [];
+  for (let i = 0; i < 68; i++) {
+    asteroids.push({
+      r: 0.555 + hash(i * 7.1) * 0.062,
+      ang: hash(i * 13.7) * Math.PI * 2,
+      y: (hash(i * 19.3) - 0.5) * 0.025,
+      spd: 0.52 + hash(i * 5.3) * 0.14,
+      ch: hash(i * 9.7) > 0.75 ? '·' : '.',
+    });
+  }
+
+  // Drifting warm observatory skylight dust motes
+  dust = [];
+  for (let i = 0; i < 28; i++) {
+    dust.push({
+      x: Math.random() * COLS,
+      y: Math.random() * ROWS,
+      vx: rand(0.4, 1.2),
+      vy: -rand(0.2, 0.7),
+      p: Math.random() * 6.28,
+    });
+  }
+}
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.06, W * 0.5, H * 0.5, Math.max(W, H) * 0.74);
+  g.addColorStop(0, css(PAL.bgCenter, 1));
+  g.addColorStop(1, css(PAL.bgEdge, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  glowLayer.width = Math.max(1, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(1, Math.ceil(H / GLOW_SCALE));
+
+  FS = clamp(Math.round(Math.min(W, H) / 48), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.max(48, Math.floor(W / CW));
+  ROWS = Math.max(24, Math.floor(H / CH));
+  glyphCache.clear();
+  initObservatory();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Update Simulation ───────────────────────────────────────────────────────
+let tSec = 0;
+
+function update(dt) {
+  tSec += dt;
+
+  // Drifting observatory dust motes
+  for (const d of dust) {
+    d.x += (d.vx + Math.sin(tSec * 0.8 + d.p) * 0.4) * dt;
+    d.y += d.vy * dt;
+    if (d.x > COLS + 2) d.x = -2;
+    if (d.y < -2) { d.y = ROWS + 2; d.x = Math.random() * COLS; }
+  }
+
+  // Periodic Halley-style comet sweeping around the Sun
+  if (comet.active) {
+    comet.u += dt * 0.068;
+    if (comet.u >= 1) {
+      comet.active = false;
+      comet.cooldown = rand(14, 26);
+    }
+  } else {
+    comet.cooldown -= dt;
+    if (comet.cooldown <= 0) {
+      comet.active = true;
+      comet.u = 0;
+      comet.yaw = rand(0, Math.PI * 2);
+      comet.incl = rand(0.16, 0.34) * (Math.random() < 0.5 ? 1 : -1);
+    }
+  }
+}
+
+// ─── Soft Solar Corona & Subtle Planet Glow Layer ────────────────────────────
+function paintGlowLayer(sunCol, sunRow, sunRadiusPx, planetGlows) {
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  const gx = ((sunCol + 0.5) * CW) / GLOW_SCALE;
+  const gy = ((sunRow + 0.5) * CH) / GLOW_SCALE;
+  const rad = (sunRadiusPx * 4.4) / GLOW_SCALE;
+  const pulse = 0.92 + 0.08 * Math.sin(tSec * 2.4);
+  const rg = gctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
+  rg.addColorStop(0, css(PAL.sunCore, 0.46 * pulse));
+  rg.addColorStop(0.28, css(PAL.sun, 0.21 * pulse));
+  rg.addColorStop(0.62, css(PAL.corona, 0.07 * pulse));
+  rg.addColorStop(1, css(PAL.corona, 0));
+  gctx.fillStyle = rg;
+  gctx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+
+  for (const pg of planetGlows) {
+    const px = ((pg.c + 0.5) * CW) / GLOW_SCALE;
+    const py = ((pg.r + 0.5) * CH) / GLOW_SCALE;
+    const pr = (pg.radPx * 2.1) / GLOW_SCALE;
+    const g2 = gctx.createRadialGradient(px, py, 0, px, py, pr);
+    g2.addColorStop(0, css(pg.col, 0.24));
+    g2.addColorStop(1, css(pg.col, 0));
+    gctx.fillStyle = g2;
+    gctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  }
+}
+
+// ─── Render 3D Clockwork Orrery ──────────────────────────────────────────────
+const GLOBE_RAMP = '░▒▓#%@';
+
+function render() {
+  if (!COLS || !ROWS) return;
+  clearBuffers();
+  ctx.clearRect(0, 0, W, H);
+
+  // Subtle living camera breathing around configured inclination + slow azimuth drift
+  const tilt = clamp(P_TILT + Math.sin(tSec * 0.22) * 0.045, 0.18, 1.40);
+  const yaw = tSec * 0.055;
+  const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+
+  const cx = COLS * 0.5;
+  const cy = ROWS * (tilt > 0.95 ? 0.50 : 0.48);
+  const vertFactor = Math.max(0.54, sinT * 1.12 + (P_GEARS ? 0.30 : 0.14) * cosT);
+  const maxScaleY = (ROWS * 0.47) / vertFactor;
+  const maxScaleX = COLS * 0.45;
+  const scaleY = Math.min(maxScaleY, maxScaleX * (CW / CH));
+  const scaleX = scaleY * (CH / CW);
+
+  function project(x, y, z) {
+    // Rotate slowly around vertical Y axis, then incline by camera tilt
+    const rx = x * cosY - z * sinY;
+    const rz0 = x * sinY + z * cosY;
+    const ry = y * cosT - rz0 * sinT;
+    const rz = y * sinT + rz0 * cosT;
+    const persp = 3.0 / (3.0 - rz * 0.52);
+    return {
+      c: Math.round(cx + rx * scaleX * persp),
+      r: Math.round(cy - ry * scaleY * persp),
+      depth: rz,
+      persp,
+    };
+  }
+
+  // Precompute planet projections for subtle glow halos under ASCII
+  const sp0 = project(0, 0, 0);
+  const planetGlows = [];
+  for (const pl of PLANETS) {
+    const ang = pl.phase + tSec * pl.spd * 0.48;
+    const pp = project(Math.cos(ang) * pl.r, 0, Math.sin(ang) * pl.r);
+    planetGlows.push({ c: pp.c, r: pp.r, col: pl.col, radPx: Math.max(8, pl.size * CW * 1.1) });
+  }
+  paintGlowLayer(sp0.c, sp0.r, Math.max(18, scaleX * CW * 0.095), planetGlows);
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(glowLayer, 0, 0, W, H);
+
+  // 1. Deep Observatory Starfield & Skylight Dust Motes
+  for (const s of stars) {
+    const a = 0.20 + 0.52 * (0.5 + 0.5 * Math.sin(tSec * s.spd + s.p));
+    plot(s.c, s.r, -50, s.ch, PAL.star, a * 0.72);
+  }
+  for (const d of dust) {
+    const a = 0.14 + 0.24 * (0.5 + 0.5 * Math.sin(tSec * 1.6 + d.p));
+    plot(Math.round(d.x), Math.round(d.y), -40, '·', PAL.dust, a);
+  }
+
+  // 2. Clockwork Gear Train, Pedestal Base & Armillary Meridian Arch
+  const gearY = -0.27;
+  const baseY = -0.35;
+
+  if (P_GEARS) {
+    function drawGear(gx, gz, yLevel, radius, teeth, rot, colBase) {
+      const steps = Math.max(60, Math.floor(radius * 240));
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2 + rot;
+        const tooth = Math.sin((a - rot) * teeth) > 0.28;
+        const rr = radius * (tooth ? 1.09 : 0.92);
+        const p = project(gx + Math.cos(a) * rr, yLevel, gz + Math.sin(a) * rr);
+        const shade = clamp(0.45 + 0.52 * ((p.depth + 1) * 0.5), 0.25, 0.96);
+        const glyph = tooth ? '▓' : (Math.abs(Math.sin(a + yaw)) > 0.55 ? '═' : '─');
+        plot(p.c, p.r, p.depth, glyph, tooth ? mix(colBase, PAL.brassHi, 0.35) : colBase, shade);
+      }
+      // Inner brass hub ring + 6 radial spokes
+      const innerSteps = Math.max(24, Math.floor(radius * 90));
+      for (let i = 0; i < innerSteps; i++) {
+        const a = (i / innerSteps) * Math.PI * 2;
+        const p = project(gx + Math.cos(a) * radius * 0.42, yLevel, gz + Math.sin(a) * radius * 0.42);
+        plot(p.c, p.r, p.depth, '·', colBase, 0.48);
+      }
+      for (let sp = 0; sp < 6; sp++) {
+        const a = (sp / 6) * Math.PI * 2 + rot;
+        for (let k = 1; k <= 6; k++) {
+          const f = k / 7;
+          const p = project(gx + Math.cos(a) * radius * f, yLevel, gz + Math.sin(a) * radius * f);
+          plot(p.c, p.r, p.depth, '·', PAL.brass, 0.56);
+        }
+      }
+      const hub = project(gx, yLevel, gz);
+      plot(hub.c, hub.r, hub.depth + 0.015, '◎', PAL.brassHi, 0.94);
+    }
+
+    // Main central bull gear + 3 tangent counter-rotating meshing pinions!
+    const omega = 0.44;
+    drawGear(0, 0, gearY, 0.34, 18, tSec * omega, PAL.gear);
+    const pinions = [
+      { ang: 0.22, r: 0.17, teeth: 9 },
+      { ang: 2.35, r: 0.15, teeth: 8 },
+      { ang: 4.35, r: 0.19, teeth: 10 },
+    ];
+    for (const pn of pinions) {
+      const dist = 0.34 + pn.r;
+      const gx = Math.cos(pn.ang) * dist, gz = Math.sin(pn.ang) * dist;
+      const rot = -tSec * omega * (18 / pn.teeth) + pn.ang * 2.1;
+      drawGear(gx, gz, gearY, pn.r, pn.teeth, rot, PAL.brass);
+      // Small vertical drive post beneath each pinion
+      for (let k = 0; k <= 4; k++) {
+        const py = baseY + (k / 4) * (gearY - baseY);
+        const pp = project(gx, py, gz);
+        plot(pp.c, pp.r, pp.depth, '│', PAL.arm, 0.65);
+      }
+    }
+
+    // Lower Observatory Pedestal Ring & 4 Curved Support Struts to Ecliptic Bezel
+    const pedSteps = 100;
+    for (let i = 0; i < pedSteps; i++) {
+      const a = (i / pedSteps) * Math.PI * 2;
+      const p = project(Math.cos(a) * 0.62, baseY, Math.sin(a) * 0.62);
+      const shade = clamp(0.35 + 0.48 * ((p.depth + 1) * 0.5), 0.2, 0.85);
+      plot(p.c, p.r, p.depth, i % 10 === 0 ? '╬' : '─', PAL.gear, shade);
+    }
+    for (let s = 0; s < 4; s++) {
+      const a = (s / 4) * Math.PI * 2 + Math.PI / 4;
+      for (let k = 0; k <= 12; k++) {
+        const f = k / 12;
+        const rad = lerp(0.62, 1.02, f);
+        const py = lerp(baseY, 0, Math.pow(f, 0.85));
+        const p = project(Math.cos(a) * rad, py, Math.sin(a) * rad);
+        plot(p.c, p.r, p.depth, f < 0.2 || f > 0.85 ? '┼' : '╱', PAL.arm, 0.54);
+      }
+    }
+
+    // Sweeping Armillary Meridian Arch curving overhead (true 3D front/back occlusion!)
+    const archSteps = 120;
+    for (let i = 0; i <= archSteps; i++) {
+      const a = (i / archSteps) * Math.PI; // 0 (east) -> pi/2 (zenith) -> pi (west)
+      const ax = Math.cos(a) * 1.02;
+      const ay = Math.sin(a) * 0.62;
+      const p = project(ax, ay, 0);
+      const isZenith = Math.abs(a - Math.PI / 2) < 0.04;
+      const glyph = isZenith ? '✦' : (i % 10 === 0 ? '┼' : '─');
+      plot(p.c, p.r, p.depth, glyph, isZenith ? PAL.brassHi : PAL.arch, isZenith ? 0.96 : 0.54);
+    }
+
+    // Central Stepped Concentric Brass Spindle Shaft from pedestal up to the Sun
+    for (let k = 0; k <= 18; k++) {
+      const y = baseY + (k / 18) * Math.abs(baseY);
+      const p = project(0, y, 0);
+      plot(p.c, p.r, p.depth, k % 5 === 0 ? '╬' : '║', PAL.brass, 0.92);
+    }
+  }
+
+  // 3. Grand Engraved Outer Ecliptic Bezel with Antique Roman Numerals
+  const eclSteps = 240;
+  for (let i = 0; i < eclSteps; i++) {
+    const a = (i / eclSteps) * Math.PI * 2;
+    const p = project(Math.cos(a) * 1.02, 0, Math.sin(a) * 1.02);
+    const zIdx = (i % 20 === 0) ? (i / 20) : -1;
+    const degTick = i % 5 === 0;
+    const alpha = clamp(0.45 + 0.53 * ((p.depth + 1) * 0.5), 0.28, 0.98);
+    if (zIdx >= 0) {
+      const lbl = BEZEL_MARKS[zIdx];
+      const lp = project(Math.cos(a) * 1.08, 0, Math.sin(a) * 1.08);
+      for (let k = 0; k < lbl.length; k++) {
+        plot(lp.c + k - Math.floor(lbl.length / 2), lp.r, lp.depth + 0.02, lbl[k], PAL.brassHi, alpha);
+      }
+      plot(p.c, p.r, p.depth, '╬', PAL.sun, alpha);
+    } else {
+      const glyph = degTick ? '┼' : (Math.abs(Math.sin(a + yaw)) > 0.55 ? '═' : '─');
+      plot(p.c, p.r, p.depth, glyph, degTick ? PAL.sun : PAL.ring, alpha);
+    }
+  }
+
+  // 4. Orbital Tracks & Clockwork Asteroid Belt
+  if (P_TRAILS) {
+    for (const pl of PLANETS) {
+      const steps = Math.max(48, Math.floor(pl.r * 120));
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const p = project(Math.cos(a) * pl.r, 0, Math.sin(a) * pl.r);
+        plot(p.c, p.r, p.depth - 0.03, '·', PAL.ring, 0.22);
+      }
+    }
+  }
+  for (const ast of asteroids) {
+    const a = ast.ang + tSec * ast.spd * 0.45;
+    const p = project(Math.cos(a) * ast.r, ast.y, Math.sin(a) * ast.r);
+    plot(p.c, p.r, p.depth - 0.01, ast.ch, PAL.brass, 0.42);
+  }
+
+  // 5. Central Radiant Solar Furnace (churning ASCII plasma sphere + flickering corona)
+  const sunRadC = Math.max(2.8, scaleX * 0.088);
+  const sunRadR = sunRadC * (CW / CH);
+  for (let dr = -Math.ceil(sunRadR + 2); dr <= Math.ceil(sunRadR + 2); dr++) {
+    for (let dc = -Math.ceil(sunRadC + 3); dc <= Math.ceil(sunRadC + 3); dc++) {
+      const nx = dc / sunRadC, ny = dr / sunRadR;
+      const d = Math.hypot(nx, ny);
+      if (d <= 1.0) {
+        const nz = Math.sqrt(Math.max(0, 1 - d * d));
+        const gran = 0.5 + 0.5 * Math.sin(nx * 5.5 + tSec * 2.4) * Math.cos(ny * 5.5 - tSec * 1.9);
+        const lum = nz * 0.76 + gran * 0.24;
+        const g = lum > 0.80 ? '@' : lum > 0.62 ? '#' : lum > 0.42 ? '%' : '*';
+        const col = lum > 0.68 ? PAL.sunCore : PAL.sun;
+        plot(sp0.c + dc, sp0.r + dr, sp0.depth + nz * 0.14, g, col, 0.99);
+      } else if (d < 1.56) {
+        const ang = Math.atan2(ny, nx);
+        const flare = Math.sin(ang * 9 + tSec * 2.6) * 0.5 + 0.5;
+        if (d < 1.18 + flare * 0.32) {
+          const g = flare > 0.62 ? '+' : ':';
+          plot(sp0.c + dc, sp0.r + dr, sp0.depth - 0.04, g, mix(PAL.corona, PAL.sun, flare), clamp((1.56 - d) * 1.35, 0.1, 0.92));
+        }
+      }
+    }
+  }
+
+  // 6. Seven Phase-Lit Worlds, Articulated Brass Arms, Wakes, Rings & Moons
+  for (const pl of PLANETS) {
+    const ang = pl.phase + tSec * pl.spd * 0.48;
+    const px = Math.cos(ang) * pl.r;
+    const pz = Math.sin(ang) * pl.r;
+
+    // Fading orbital wake behind planet
+    if (P_TRAILS) {
+      for (let w = 1; w <= 16; w++) {
+        const wa = ang - w * 0.046;
+        const wp = project(Math.cos(wa) * pl.r, 0, Math.sin(wa) * pl.r);
+        plot(wp.c, wp.r, wp.depth - 0.015, w < 5 ? '·' : '.', pl.col, (1 - w / 17) * 0.68);
+      }
+    }
+
+    // Articulated brass cantilever arm rising from concentric central sleeve
+    if (P_GEARS) {
+      const armSteps = Math.max(8, Math.floor(pl.r * 20));
+      for (let k = 1; k <= armSteps; k++) {
+        const f = k / armSteps;
+        const ap = project(px * f, pl.armY, pz * f);
+        plot(ap.c, ap.r, ap.depth - 0.01, '─', PAL.arm, 0.56);
+      }
+      const postSteps = Math.max(5, Math.floor(Math.abs(pl.armY) * 28));
+      for (let k = 0; k <= postSteps; k++) {
+        const y = pl.armY + (k / postSteps) * Math.abs(pl.armY);
+        const vp = project(px, y, pz);
+        plot(vp.c, vp.r, vp.depth - 0.01, k === 0 ? '┘' : '│', PAL.brass, 0.78);
+      }
+    }
+
+    // Sun-facing 3D phase-shaded planet sphere
+    const pp = project(px, 0, pz);
+    const prC = Math.max(1.1, pl.size * clamp(COLS / 105, 0.85, 1.35) * pp.persp);
+    const prR = prC * (CW / CH);
+    // Vector from planet toward Sun at origin, rotated into camera space for accurate phase lighting!
+    const lx0 = -px / pl.r, lz0 = -pz / pl.r;
+    const lx = lx0 * cosY - lz0 * sinY;
+    const lz = lx0 * sinY + lz0 * cosY;
+
+    for (let dr = -Math.ceil(prR); dr <= Math.ceil(prR); dr++) {
+      for (let dc = -Math.ceil(prC); dc <= Math.ceil(prC); dc++) {
+        const nx = dc / prC, ny = dr / prR;
+        const d2 = nx * nx + ny * ny;
+        if (d2 > 1.0) continue;
+        const nz = Math.sqrt(1 - d2);
+        const camZ = nz * cosT - (-ny) * sinT;
+        // Wrap-lit phase shading: crisp sunlit crescent facing the Sun while
+        // keeping the night hemisphere unmistakably solid and spherical!
+        const rawDot = nx * lx + camZ * lz;
+        const wrap = clamp(rawDot * 0.58 + 0.48, 0.12, 1.0);
+        let g = GLOBE_RAMP[Math.min(GLOBE_RAMP.length - 1, Math.floor(wrap * GLOBE_RAMP.length))];
+        let col = pl.col;
+
+        if (pl.banded && Math.abs(ny) < 0.65) {
+          const band = Math.floor((ny + 1) * 4.5);
+          if (band % 2 === 0 && wrap > 0.32) g = '═';
+          if (band === 5 && Math.abs(nx - 0.22) < 0.36) col = [238, 114, 78]; // Great Red Spot
+        } else if (pl.earth) {
+          const land = Math.sin(nx * 4.0 + tSec * 1.1) * Math.cos(ny * 3.6);
+          if (land > 0.16) col = [86, 214, 128]; // emerald continents!
+        }
+
+        const lit = 0.44 + 0.56 * wrap;
+        plot(pp.c + dc, pp.r + dr, pp.depth + nz * 0.12, g, scale(col, lit), 0.99);
+      }
+    }
+
+    // Saturn's iconic tilted 3D multi-band ASCII rings (A-ring, Cassini gap, B-ring!)
+    if (pl.rings) {
+      const rSteps = 72;
+      for (let i = 0; i < rSteps; i++) {
+        const ra = (i / rSteps) * Math.PI * 2;
+        for (const band of [0.075, 0.095, 0.125]) {
+          const rx = px + Math.cos(ra) * band;
+          const ry = Math.sin(ra) * band * 0.38;
+          const rz = pz + Math.sin(ra) * band;
+          const rp = project(rx, ry, rz);
+          const g = band > 0.11 ? '·' : band > 0.085 ? '=' : '≡';
+          plot(rp.c, rp.r, rp.depth, g, mix(PAL.sun, PAL.brassHi, 0.45), 0.94);
+        }
+      }
+    }
+
+    // Uranus's faint vertical axial ice ring
+    if (pl.iceRing) {
+      for (let i = 0; i < 24; i++) {
+        const ra = (i / 24) * Math.PI * 2;
+        const rp = project(px + Math.cos(ra) * 0.018, Math.sin(ra) * 0.052, pz + Math.cos(ra) * 0.048);
+        plot(rp.c, rp.r, rp.depth, '·', pl.col, 0.65);
+      }
+    }
+
+    // Earth's orbiting Moon
+    if (pl.moon) {
+      const ma = tSec * pl.moon.spd;
+      const mp = project(px + Math.cos(ma) * pl.moon.r, Math.sin(ma) * 0.014, pz + Math.sin(ma) * pl.moon.r);
+      plot(mp.c, mp.r, mp.depth, 'o', pl.moon.col, 0.96);
+    }
+
+    // Jupiter's 3 Galilean Moons
+    if (pl.moons) {
+      for (let m = 0; m < pl.moons; m++) {
+        const ma = tSec * (3.4 + m * 1.9) + m * 2.1;
+        const mr = 0.068 + m * 0.025;
+        const mp = project(px + Math.cos(ma) * mr, 0, pz + Math.sin(ma) * mr);
+        plot(mp.c, mp.r, mp.depth, m === 0 ? 'o' : '·', PAL.sunCore, 0.94);
+      }
+    }
+
+    // Optional antique astronomical label
+    if (P_LABELS) {
+      for (let k = 0; k < pl.sym.length; k++) {
+        plot(pp.c + k - 1, pp.r + Math.ceil(prR) + 1, pp.depth + 0.15, pl.sym[k], PAL.brassHi, 0.92);
+      }
+    }
+  }
+
+  // 7. Periodic Halley-Style Comet with Anti-Solar Ion Tail!
+  if (comet.active) {
+    // Parabolic-like hyperbolic sweep grazing inside Mars's orbit and exiting
+    const s = (comet.u - 0.5) * 2; // -1 .. +1 (0 = perihelion!)
+    const lx = 0.24 - s * s * 1.05;
+    const lz = s * 1.12;
+    const cy0 = Math.cos(comet.yaw), sy0 = Math.sin(comet.yaw);
+    const cx3 = lx * cy0 - lz * sy0;
+    const cz3 = lx * sy0 + lz * cy0;
+    const cy3 = lz * comet.incl;
+    const distSun = Math.hypot(cx3, cy3, cz3) || 0.1;
+    // Anti-solar unit vector (comet tail ALWAYS points away from the Sun!)
+    const tx = cx3 / distSun, ty = cy3 / distSun, tz = cz3 / distSun;
+    const proximity = clamp(1.15 - distSun * 0.72, 0.15, 1.0);
+    const tailLen = 0.18 + proximity * 0.28;
+
+    const cp = project(cx3, cy3, cz3);
+    plot(cp.c, cp.r, cp.depth + 0.05, '✦', PAL.sunCore, 0.98 * proximity);
+    const tSteps = 14;
+    for (let k = 1; k <= tSteps; k++) {
+      const f = k / tSteps;
+      const tp = project(cx3 + tx * tailLen * f, cy3 + ty * tailLen * f, cz3 + tz * tailLen * f);
+      const g = f < 0.22 ? '*' : f < 0.50 ? '+' : f < 0.78 ? ':' : '·';
+      plot(tp.c, tp.r, tp.depth, g, mix(PAL.sunCore, PAL.comet, f), (1 - f) * 0.92 * proximity);
+    }
+  }
+
+  // Paint final Z-buffered ASCII frame via sprite cache
+  for (let r = 0; r < ROWS; r++) {
+    const off = r * COLS;
+    for (let c = 0; c < COLS; c++) {
+      const glyph = chBuf[off + c];
+      if (!glyph) continue;
+      stamp(glyph, c, r, colBuf[off + c], alphaBuf[off + c]);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
