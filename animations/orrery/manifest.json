@@ -1,9 +1,9 @@
 {
   "id": "orrery",
   "name": "Celestial Orrery",
-  "description": "A grand 3D clockwork brass solar system in z-buffered ASCII: meshing gear trains and concentric sleeves carry seven phase-lit worlds — Earth with its Moon, banded Jupiter with Galilean moons, Saturn with tilted 3D rings and an asteroid belt — inside an engraved zodiac bezel and armillary arch, with a comet streaming past the radiant Sun.",
+  "description": "A grand 3D clockwork brass solar system in pure text: Unicode Braille gear trains, cantilever arms, armillary arch, and engraved Roman bezel carry seven phase-lit ASCII worlds — Earth with its Moon, banded Jupiter with Galilean moons, Saturn with tilted 3D rings, an asteroid belt, and a periodic comet. Switchable between pure-text Braille and smooth brass.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -29,6 +29,17 @@
         "silver",
         "copper",
         "neon"
+      ]
+    },
+    {
+      "key": "renderStyle",
+      "type": "select",
+      "label": "Render Style",
+      "description": "Metalwork rendering: pure-text Unicode Braille (braille) or smooth vector brass (brass).",
+      "defaultValue": "braille",
+      "options": [
+        "braille",
+        "brass"
       ]
     },
     {
