@@ -40,7 +40,11 @@ def render_gallery(animations):
         return "_No animations yet — be the first to submit one!_"
     lines = ["| Animation | Preview | Description |", "| --- | --- | --- |"]
     for a in sorted(animations, key=lambda a: a["id"]):
-        preview = f'![{a["id"]}]({a["preview"]})' if a["preview"] else ""
+        # Use repo-relative paths in README.md so GitHub serves them at the
+        # current commit SHA instead of caching stale refs/heads/main URLs
+        # behind Camo when an existing animation's preview is updated.
+        rel_preview = a.get("readme_preview", "")
+        preview = f'![{a["id"]}]({rel_preview})' if rel_preview else ""
         description = (a["description"] or "").replace("|", "\\|").replace("\n", " ")
         lines.append(f'| **{a["id"]}** | {preview} | {description} |')
     return "\n".join(lines)
@@ -89,6 +93,7 @@ def main():
         update_readme_gallery([])
         return
 
+    gallery_entries = []
     for name in sorted(os.listdir(anim_dir)):
         folder = os.path.join(anim_dir, name)
         if not os.path.isdir(folder):
@@ -107,6 +112,7 @@ def main():
         files = [raw_url(name, f) for f in list_files(folder)]
         preview_file = manifest.get("preview", "")
         preview_url = raw_url(name, preview_file) if preview_file else ""
+        readme_preview = f"animations/{name}/{preview_file}" if preview_file else ""
 
         entry = {
             "id": manifest["id"],
@@ -119,6 +125,11 @@ def main():
             "files": files,
         }
         animations.append(entry)
+        gallery_entries.append({
+            "id": entry["id"],
+            "description": entry["description"],
+            "readme_preview": readme_preview,
+        })
 
     index = {
         "version": 1,
@@ -131,7 +142,7 @@ def main():
         f.write("\n")
 
     print(f"Generated index.json with {len(animations)} animations.")
-    update_readme_gallery(animations)
+    update_readme_gallery(gallery_entries)
 
 
 if __name__ == "__main__":

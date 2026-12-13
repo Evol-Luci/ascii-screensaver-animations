@@ -10,27 +10,29 @@ Runs, per changed folder:
 
 Neither of those can reliably tell whether the submitted preview is a
 genuine capture of *this* animation specifically (rather than a plausible
-but unrelated fabrication) — see AGENTS-equivalent notes in this repo's
-CONTRIBUTING.md. So this also embeds a freshly live-rendered frame in the
-PR comment, next to the submitted preview, so a human reviewer can just
-look at both and tell.
+but unrelated fabrication). So this also includes a freshly live-rendered
+frame next to the submitted preview in the PR comment using real https://
+URLs (GitHub strips data: URI <img> tags from PR comments).
 
-Usage: python validate_pr.py <file with one animation folder path per line>
+Usage: python validate_pr.py <folders-file> [--live-dir <output-dir>]
 Prints the markdown comment body to stdout. Exits 1 if any folder failed
 either check (0 otherwise).
 """
 
-import base64
-import io
+import argparse
+import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # GitHub comment body limit
 MAX_COMMENT_CHARS = 65536
+LIVE_PREVIEW_PLACEHOLDER = "__LIVE_PREVIEW_BASE__"
 
 try:
     from PIL import Image
@@ -43,48 +45,68 @@ def run(cmd):
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
-def embed_image(path, max_width=200, quality=50):
-    """Small base64 data-URI <img>, downscaled to keep the PR comment size
-    reasonable regardless of how many folders changed in one PR."""
-    if Image is None or not os.path.isfile(path):
-        return ""
-    im = Image.open(path).convert("RGB")
+def save_live_preview(src_path, dst_path, max_width=560):
+    """Save a crisp, reasonably sized PNG of the live-rendered CI frame."""
+    if not os.path.isfile(src_path):
+        return False
+    os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+    if Image is None:
+        shutil.copyfile(src_path, dst_path)
+        return True
+    im = Image.open(src_path).convert("RGB")
     if im.width > max_width:
         im = im.resize((max_width, round(im.height * max_width / im.width)))
-    buf = io.BytesIO()
-    im.save(buf, format="JPEG", quality=quality)
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f'<img src="data:image/jpeg;base64,{b64}" width="{max_width}">'
+    im.save(dst_path, format="PNG", optimize=True)
+    return True
 
 
-def submitted_preview_path(folder):
+def submitted_preview_name(folder):
+    """Return the plain preview filename from manifest.json if it exists."""
     manifest_path = os.path.join(folder, "manifest.json")
     if not os.path.isfile(manifest_path):
         return None
-    import json
     try:
         with open(manifest_path, encoding="utf-8") as f:
             manifest = json.load(f)
     except json.JSONDecodeError:
         return None
     preview = manifest.get("preview", "")
+    if (not isinstance(preview, str) or not preview or "/" in preview
+            or "\\" in preview or preview.startswith(".")):
+        return None
     path = os.path.join(folder, preview)
-    return path if os.path.isfile(path) else None
+    return preview if os.path.isfile(path) else None
 
 
-def process_folder(folder):
+def process_folder(folder, live_dir, submitted_raw_base):
     name = os.path.basename(folder.rstrip("/"))
-    struct_code, struct_output = run(["python3", os.path.join(SCRIPT_DIR, "validate_animation.py"), folder])
+    struct_code, struct_output = run(
+        ["python3", os.path.join(SCRIPT_DIR, "validate_animation.py"), folder]
+    )
 
     with tempfile.TemporaryDirectory() as render_dir:
         render_code, render_output = run(
             ["python3", os.path.join(SCRIPT_DIR, "render_preview.py"), folder, render_dir]
         )
         live_preview = os.path.join(render_dir, "live_preview.png")
-        live_img_html = embed_image(live_preview) if render_code == 0 else ""
+        live_img_html = ""
+        if render_code == 0 and os.path.isfile(live_preview):
+            safe_name = urllib.parse.quote(name)
+            if live_dir:
+                out_png = os.path.join(live_dir, f"{name}.png")
+                if save_live_preview(live_preview, out_png):
+                    live_img_html = (
+                        f'<img src="{LIVE_PREVIEW_PLACEHOLDER}/{safe_name}.png" width="280">'
+                    )
 
-        preview_path = submitted_preview_path(folder)
-        submitted_img_html = embed_image(preview_path) if preview_path else ""
+        preview_file = submitted_preview_name(folder)
+        submitted_img_html = ""
+        if preview_file and submitted_raw_base:
+            url = (
+                f"{submitted_raw_base.rstrip('/')}/animations/"
+                f"{urllib.parse.quote(name)}/{urllib.parse.quote(preview_file)}"
+            )
+            submitted_img_html = f'<img src="{url}" width="280">'
 
         ok = struct_code == 0 and render_code == 0
 
@@ -109,11 +131,18 @@ def process_folder(folder):
 
 
 def main():
-    if len(sys.argv) != 2:
-        print("Usage: validate_pr.py <folders-file>", file=sys.stderr)
-        sys.exit(2)
+    parser = argparse.ArgumentParser(description="Validate changed animation folders in a PR.")
+    parser.add_argument("folders_file", help="Path to file listing changed animation folders.")
+    parser.add_argument(
+        "--live-dir",
+        default=os.environ.get("LIVE_PREVIEWS_DIR", ""),
+        help="Directory to save live preview PNGs.",
+    )
+    args = parser.parse_args()
 
-    with open(sys.argv[1]) as f:
+    submitted_raw_base = os.environ.get("SUBMITTED_RAW_BASE", "").strip()
+
+    with open(args.folders_file, encoding="utf-8") as f:
         folders = [line.strip() for line in f if line.strip()]
 
     if not folders:
@@ -123,7 +152,7 @@ def main():
     all_ok = True
     sections = []
     for folder in folders:
-        ok, section = process_folder(folder)
+        ok, section = process_folder(folder, args.live_dir, submitted_raw_base)
         all_ok = all_ok and ok
         sections.append(section)
 
@@ -133,7 +162,6 @@ def main():
     # Truncate if exceeds GitHub's comment limit
     if len(body) > MAX_COMMENT_CHARS:
         truncated = body[:MAX_COMMENT_CHARS - 200]
-        # Find last complete section
         last_sep = truncated.rfind("\n\n---\n\n")
         if last_sep > 0:
             truncated = truncated[:last_sep]

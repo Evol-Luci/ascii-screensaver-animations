@@ -7,6 +7,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pull-requests: write
       issues: write
 
@@ -50,21 +51,92 @@ jobs:
 
       - name: Validate each changed animation
         id: validate
+        env:
+          SUBMITTED_RAW_BASE: https://raw.githubusercontent.com/${{ github.event.pull_request.head.repo.full_name }}/${{ github.event.pull_request.head.sha }}
+          LIVE_PREVIEWS_DIR: /tmp/live_previews
         run: |
           set +e
+          mkdir -p /tmp/live_previews
           python3 .trusted/.github/scripts/validate_pr.py /tmp/changed_folders.txt > /tmp/comment_body.md
           echo "failed=$?" >> "$GITHUB_OUTPUT"
+
+      # Always upload the rendered live frames as a workflow artifact so even
+      # fork PRs (where GITHUB_TOKEN is read-only) have inspectable CI frames.
+      - name: Upload live preview artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-previews
+          path: /tmp/live_previews
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # On same-repo PRs, publish the freshly rendered PNGs to an orphan
+      # `ci-previews` branch so GitHub renders them inline via raw https:// URLs
+      # (GitHub strips data: URI <img> tags from PR comments).
+      - name: Publish live preview images for PR comment
+        id: publish_previews
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          pngs=(/tmp/live_previews/*.png)
+          if [ ${#pngs[@]} -eq 0 ]; then
+            exit 0
+          fi
+
+          WORK=$(mktemp -d)
+          cd "$WORK"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+
+          if git fetch --depth=1 origin ci-previews 2>/dev/null; then
+            git checkout -q -b ci-previews FETCH_HEAD
+          else
+            git checkout -q --orphan ci-previews
+          fi
+
+          mkdir -p "pr-${PR_NUMBER}"
+          rm -f "pr-${PR_NUMBER}"/*.png
+          cp "${pngs[@]}" "pr-${PR_NUMBER}/"
+          git add "pr-${PR_NUMBER}"
+          if ! git diff --cached --quiet; then
+            git commit -q -m "ci: live preview frames for PR #${PR_NUMBER} [skip ci]"
+            git push -q origin HEAD:refs/heads/ci-previews
+          fi
+
+          SHA=$(git rev-parse HEAD)
+          echo "live_base=https://raw.githubusercontent.com/${REPO}/${SHA}/pr-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
 
       # Fork PRs get a read-only token, so commenting/closing can fail there;
       # the final step below still sets the real pass/fail status.
       - name: Post validation report as a PR comment
         continue-on-error: true
         uses: actions/github-script@v7
+        env:
+          LIVE_BASE: ${{ steps.publish_previews.outputs.live_base }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           script: |
             const fs = require('fs');
-            const body = fs.readFileSync('/tmp/comment_body.md', 'utf8');
+            let body = fs.readFileSync('/tmp/comment_body.md', 'utf8');
             if (body.trim().length === 0) return;
+            const liveBase = (process.env.LIVE_BASE || '').trim();
+            const runUrl = process.env.RUN_URL || '';
+            if (liveBase) {
+              body = body.replaceAll('__LIVE_PREVIEW_BASE__', liveBase);
+            } else {
+              body = body.replace(
+                /<img src="__LIVE_PREVIEW_BASE__\/[^"]+"[^>]*>/g,
+                `[Download live-previews artifact](${runUrl})`
+              );
+            }
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
