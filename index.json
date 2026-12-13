@@ -3,6 +3,229 @@
   "updated": "2026-12-13",
   "animations": [
     {
+      "id": "dna",
+      "name": "DNA Helix",
+      "description": "A 3D ASCII double helix: colour-coded A-T and G-C base pairs twist in perspective as the strand scrolls and sways, with free nucleotides drifting behind it. Every so often a replication fork travels down the helix, unzipping it and zipping it back together.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.1.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Rotation Speed",
+          "description": "How fast the helix spins.",
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 3.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "zoom",
+          "type": "range",
+          "label": "Zoom Level",
+          "description": "How close the camera sits to the helix.",
+          "defaultValue": 1,
+          "min": 0.5,
+          "max": 2.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Color scheme used to draw the base pairs.",
+          "defaultValue": "classic",
+          "options": [
+            "classic",
+            "neon",
+            "bio",
+            "ember"
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/preview.gif"
+      ]
+    },
+    {
+      "id": "fireworks",
+      "name": "Fireworks",
+      "description": "Rockets climb over an ASCII city skyline and burst into peonies, rings, willows, crossettes, hearts and chrysanthemums, lighting up the sky and the windows below. Sparks start white-hot and cool to colour, and every so often a finale salvo fills the sky.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.1.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/preview.gif",
+      "params": [
+        {
+          "key": "frequency",
+          "type": "range",
+          "label": "Frequency",
+          "description": "How often a new firework launches.",
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 3.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "particleCount",
+          "type": "range",
+          "label": "Particle Count",
+          "description": "How many particles each explosion scatters.",
+          "defaultValue": 50,
+          "min": 10,
+          "max": 200,
+          "step": 10,
+          "integer": true
+        },
+        {
+          "key": "gravity",
+          "type": "range",
+          "label": "Gravity",
+          "description": "How quickly falling particles accelerate downward.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Color scheme used for the explosions.",
+          "defaultValue": "multi",
+          "options": [
+            "multi",
+            "warm",
+            "cool",
+            "gold",
+            "pastel"
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/preview.gif"
+      ]
+    },
+    {
+      "id": "galaxy",
+      "name": "Spiral Galaxy",
+      "description": "A spiral galaxy rendered as an ASCII density map: thousands of stars in logarithmic arms around a glowing core, with bright star-forming knots, a slowly nodding 3D tilt, a twinkling background field and the occasional shooting star.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.1.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Rotation Speed",
+          "description": "How fast the galaxy spins.",
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 3.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "arms",
+          "type": "range",
+          "label": "Arm Count",
+          "description": "How many spiral arms the galaxy has.",
+          "defaultValue": 2,
+          "min": 2,
+          "max": 8,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "density",
+          "type": "range",
+          "label": "Star Density",
+          "description": "How many stars are drawn along each arm.",
+          "defaultValue": 1,
+          "min": 0.5,
+          "max": 3.0,
+          "step": 0.5,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Color scheme used for the stars and core.",
+          "defaultValue": "purple",
+          "options": [
+            "purple",
+            "blue",
+            "fiery",
+            "nebula"
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/preview.gif"
+      ]
+    },
+    {
+      "id": "ocean",
+      "name": "Ocean Waves",
+      "description": "An ASCII seascape: rows of waves roll in from the horizon, growing as they near, with whitecaps, a glittering path under the sun or moon, drifting clouds, twinkling stars and the odd passing gull.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.1.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Wave Speed",
+          "description": "How fast the waves roll across the screen.",
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 3.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "turbulence",
+          "type": "range",
+          "label": "Turbulence",
+          "description": "How choppy and irregular the water looks.",
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 2.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Color scheme used for the water.",
+          "defaultValue": "deepblue",
+          "options": [
+            "deepblue",
+            "sunset",
+            "stormy",
+            "moonlit"
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/preview.gif"
+      ]
+    },
+    {
       "id": "aquarium",
       "name": "Aquarium",
       "description": "A living reef ecosystem rendered in ASCII art. The simulated fish school rests at night, flees a roaming predator, and swarms feeding events, all under a dynamic day and night lighting cycle complete with sunbeams, drifting plankton, swaying kelp, and scurrying sand crabs.",
@@ -165,84 +388,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/preview.gif"
-      ]
-    },
-    {
-      "id": "aurora",
-      "name": "Aurora",
-      "description": "A northern night: curtains of aurora with running rays, green at their feet and crimson at their crowns, cycle from quiet arcs through a substorm \u2014 flaring, racing, a corona overhead \u2014 to slow pulsing, over snowy peaks and a frozen lake that mirrors them. A cabin glows and smokes; a lone watcher stands on the shore.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "aurora",
-          "options": [
-            "aurora",
-            "northern",
-            "southern",
-            "neon",
-            "mono"
-          ]
-        },
-        {
-          "key": "bands",
-          "type": "range",
-          "label": "Bands",
-          "defaultValue": 3,
-          "min": 1,
-          "max": 5,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "brightness",
-          "type": "range",
-          "label": "Brightness",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "stars",
-          "type": "range",
-          "label": "Stars",
-          "defaultValue": 150,
-          "min": 0,
-          "max": 400,
-          "step": 10,
-          "integer": true
-        },
-        {
-          "key": "activity",
-          "type": "range",
-          "label": "Activity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/preview.gif"
       ]
     },
     {
@@ -410,178 +555,6 @@
       ]
     },
     {
-      "id": "bonsai",
-      "name": "Bonsai",
-      "description": "A bonsai\u2019s life, told slowly: an ens\u014d is brushed onto the wall and a seed falls into the pot, then the tree grows year by year in one of six classic styles, through blossom, full leaf, autumn colour and bare winter branches under snow. A gardener prunes it each summer, a bird visits, incense curls by a stone lantern, and in time it returns to mist.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "natural",
-          "options": [
-            "natural",
-            "autumn",
-            "sakura",
-            "cherry",
-            "purple",
-            "mono"
-          ]
-        },
-        {
-          "key": "leafDensity",
-          "type": "range",
-          "label": "Leaf Density",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "holdTime",
-          "type": "range",
-          "label": "Hold Time",
-          "defaultValue": 360,
-          "min": 60,
-          "max": 900,
-          "step": 30,
-          "integer": true
-        },
-        {
-          "key": "style",
-          "type": "select",
-          "label": "Style",
-          "defaultValue": "random",
-          "options": [
-            "random",
-            "chokkan",
-            "moyogi",
-            "shakan",
-            "kengai",
-            "bunjingi",
-            "fukinagashi"
-          ]
-        },
-        {
-          "key": "seasonTime",
-          "type": "range",
-          "label": "Season Time",
-          "defaultValue": 15,
-          "min": 5,
-          "max": 60,
-          "step": 1,
-          "integer": true
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/preview.gif"
-      ]
-    },
-    {
-      "id": "campfire",
-      "name": "Campfire",
-      "description": "A fire in a clearing: flames from a small heat simulation over crossed logs in a ring of stones, crackles throwing sparks, embers rising toward stars glimpsed through the canopy. The firelight breathes on the trunks around it; someone sits in stillness; an owl watches, a deer steps to the edge of the light, moths circle.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "warm",
-          "options": [
-            "warm",
-            "blueFlame",
-            "greenFlame",
-            "violetFlame",
-            "mono"
-          ]
-        },
-        {
-          "key": "flameHeight",
-          "type": "range",
-          "label": "Flame Height",
-          "defaultValue": 1,
-          "min": 0.5,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "emberRate",
-          "type": "range",
-          "label": "Ember Rate",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "crackleIntensity",
-          "type": "range",
-          "label": "Crackle Intensity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "forestSilhouette",
-          "type": "select",
-          "label": "Forest Silhouette",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "wildlife",
-          "type": "range",
-          "label": "Wildlife",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/preview.gif"
-      ]
-    },
-    {
       "id": "crawl",
       "name": "Crawl",
       "description": "An epic retro title crawl inspired by classic sci-fi cinema. You can select your favorite episode text, adjust the scrolling speed, and watch as the golden characters slowly drift into the vanishing point of a starry cosmos.",
@@ -627,90 +600,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/preview.gif"
-      ]
-    },
-    {
-      "id": "crystals",
-      "name": "Crystals",
-      "description": "A subterranean crystal cathedral: faceted hexagonal mineral clusters nucleate and grow from vaulted arches and rocky ledges, shimmering with internal piezoelectric waves above a mirror-still underground lake. Hanging glowworm threads sway in the dark, droplets splash into expanding ripples that cast dancing caustics onto the cave roof, and a blind cave fish glides beneath the reflections.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "description": "Overall simulation and growth speed multiplier.",
-          "defaultValue": 1.0,
-          "min": 0.1,
-          "max": 3.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "description": "Subterranean mineral biome and color palette.",
-          "defaultValue": "amethyst",
-          "options": [
-            "amethyst",
-            "quartz",
-            "emerald",
-            "obsidian",
-            "ice"
-          ]
-        },
-        {
-          "key": "poolGlow",
-          "type": "range",
-          "label": "Pool Glow",
-          "description": "Intensity of lake luminescence and overhead caustic reflections.",
-          "defaultValue": 1.0,
-          "min": 0.0,
-          "max": 2.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "dripRate",
-          "type": "range",
-          "label": "Drip Rate",
-          "description": "Frequency of water droplets falling from crystal tips.",
-          "defaultValue": 1.0,
-          "min": 0.0,
-          "max": 5.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "density",
-          "type": "range",
-          "label": "Density",
-          "description": "Abundance and scale of crystal clusters in the cavern.",
-          "defaultValue": 1.0,
-          "min": 0.2,
-          "max": 2.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "glowworms",
-          "type": "select",
-          "label": "Glowworms",
-          "description": "Show hanging Waitomo-style bioluminescent glowworm silk threads.",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/preview.gif"
       ]
     },
     {
@@ -777,118 +666,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cyber_deck/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cyber_deck/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cyber_deck/preview.gif"
-      ]
-    },
-    {
-      "id": "dna",
-      "name": "DNA Helix",
-      "description": "A 3D ASCII double helix: colour-coded A-T and G-C base pairs twist in perspective as the strand scrolls and sways, with free nucleotides drifting behind it. Every so often a replication fork travels down the helix, unzipping it and zipping it back together.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.1.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Rotation Speed",
-          "description": "How fast the helix spins.",
-          "defaultValue": 1,
-          "min": 0.1,
-          "max": 3.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "zoom",
-          "type": "range",
-          "label": "Zoom Level",
-          "description": "How close the camera sits to the helix.",
-          "defaultValue": 1,
-          "min": 0.5,
-          "max": 2.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "description": "Color scheme used to draw the base pairs.",
-          "defaultValue": "classic",
-          "options": [
-            "classic",
-            "neon",
-            "bio",
-            "ember"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/dna/preview.gif"
-      ]
-    },
-    {
-      "id": "fireworks",
-      "name": "Fireworks",
-      "description": "Rockets climb over an ASCII city skyline and burst into peonies, rings, willows, crossettes, hearts and chrysanthemums, lighting up the sky and the windows below. Sparks start white-hot and cool to colour, and every so often a finale salvo fills the sky.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.1.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/preview.gif",
-      "params": [
-        {
-          "key": "frequency",
-          "type": "range",
-          "label": "Frequency",
-          "description": "How often a new firework launches.",
-          "defaultValue": 1,
-          "min": 0.1,
-          "max": 3.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "particleCount",
-          "type": "range",
-          "label": "Particle Count",
-          "description": "How many particles each explosion scatters.",
-          "defaultValue": 50,
-          "min": 10,
-          "max": 200,
-          "step": 10,
-          "integer": true
-        },
-        {
-          "key": "gravity",
-          "type": "range",
-          "label": "Gravity",
-          "description": "How quickly falling particles accelerate downward.",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "description": "Color scheme used for the explosions.",
-          "defaultValue": "multi",
-          "options": [
-            "multi",
-            "warm",
-            "cool",
-            "gold",
-            "pastel"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fireworks/preview.gif"
       ]
     },
     {
@@ -969,67 +746,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fluid/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fluid/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fluid/preview.gif"
-      ]
-    },
-    {
-      "id": "galaxy",
-      "name": "Spiral Galaxy",
-      "description": "A spiral galaxy rendered as an ASCII density map: thousands of stars in logarithmic arms around a glowing core, with bright star-forming knots, a slowly nodding 3D tilt, a twinkling background field and the occasional shooting star.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.1.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Rotation Speed",
-          "description": "How fast the galaxy spins.",
-          "defaultValue": 1,
-          "min": 0.1,
-          "max": 3.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "arms",
-          "type": "range",
-          "label": "Arm Count",
-          "description": "How many spiral arms the galaxy has.",
-          "defaultValue": 2,
-          "min": 2,
-          "max": 8,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "density",
-          "type": "range",
-          "label": "Star Density",
-          "description": "How many stars are drawn along each arm.",
-          "defaultValue": 1,
-          "min": 0.5,
-          "max": 3.0,
-          "step": 0.5,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "description": "Color scheme used for the stars and core.",
-          "defaultValue": "purple",
-          "options": [
-            "purple",
-            "blue",
-            "fiery",
-            "nebula"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/galaxy/preview.gif"
       ]
     },
     {
@@ -1178,125 +894,6 @@
       ]
     },
     {
-      "id": "incense",
-      "name": "Incense",
-      "description": "An altar at night: incense burns in a bowl of sand between two candles, its smoke curling up before a seated figure and a lotus mandala that swells and settles with a slow breath. Sticks burn down and are relit, the singing bowl sounds in rings, a moonbeam slants through, and petals fall from the offering.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "smokeDensity",
-          "type": "range",
-          "label": "Smoke Density",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "smokeLifespan",
-          "type": "range",
-          "label": "Smoke Lifespan",
-          "defaultValue": 1,
-          "min": 0.5,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "smokeColor",
-          "type": "select",
-          "label": "Smoke Color",
-          "defaultValue": "warm",
-          "options": [
-            "warm",
-            "cool",
-            "incense",
-            "sage",
-            "lavender",
-            "mono"
-          ]
-        },
-        {
-          "key": "windDirection",
-          "type": "range",
-          "label": "Wind Direction",
-          "defaultValue": 0,
-          "min": -1,
-          "max": 1,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "windSpeed",
-          "type": "range",
-          "label": "Wind Speed",
-          "defaultValue": 0.3,
-          "min": 0,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "randomization",
-          "type": "range",
-          "label": "Randomization",
-          "defaultValue": 0.8,
-          "min": 0,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "stickCount",
-          "type": "range",
-          "label": "Stick Count",
-          "defaultValue": 3,
-          "min": 1,
-          "max": 3,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "glowIntensity",
-          "type": "range",
-          "label": "Glow Intensity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "breath",
-          "type": "select",
-          "label": "Breath",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/preview.gif"
-      ]
-    },
-    {
       "id": "jellyfish",
       "name": "Jellyfish Drift",
       "description": "A serene underwater scene of a bioluminescent jellyfish drifting through deep-sea darkness. It features a softly pulsing bell glow, wavy trailing tentacles that respond to fluid physics, and a subtle plankton sparkle in the background.",
@@ -1362,92 +959,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/jellyfish/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/jellyfish/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/jellyfish/preview.gif"
-      ]
-    },
-    {
-      "id": "lighthouse",
-      "name": "Lighthouse",
-      "description": "A coastal lighthouse on a rocky headland at night: a 3D rotating Fresnel beacon sweeps through drifting sea fog and passing squalls, lighting wave crests, wheeling seabirds and slanted rain, with crashing surf, a warm keeper's cottage, a blinking channel buoy and distant ships along the horizon.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "description": "Overall animation speed multiplier.",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "description": "Coastal mood and color scheme.",
-          "defaultValue": "north_sea",
-          "options": [
-            "north_sea",
-            "emerald_fog",
-            "blood_moon",
-            "arctic",
-            "mono"
-          ]
-        },
-        {
-          "key": "beamSpeed",
-          "type": "range",
-          "label": "Beam Rotation",
-          "description": "Rotation speed of the Fresnel lantern optic.",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "weather",
-          "type": "select",
-          "label": "Weather",
-          "description": "Cycle naturally through sea fog, squalls and clear nights, or pin one state.",
-          "defaultValue": "cycle",
-          "options": [
-            "cycle",
-            "fog",
-            "squall",
-            "clear"
-          ]
-        },
-        {
-          "key": "seaState",
-          "type": "range",
-          "label": "Sea State",
-          "description": "Wave height and crashing surf intensity.",
-          "defaultValue": 1,
-          "min": 0.3,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "wildlife",
-          "type": "range",
-          "label": "Maritime Life",
-          "description": "Density of seabirds and passing ships.",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/preview.gif"
       ]
     },
     {
@@ -1570,104 +1081,6 @@
       ]
     },
     {
-      "id": "moon",
-      "name": "Moon",
-      "description": "Our heavenly moon: tonight's real phase and its place among the zodiac constellations, then its month unfolding \u2014 the terminator sweeping the maria and craters, earthshine on the dark limb, a slow libration \u2014 over a still lake that holds its reflection. Owls and geese cross the disc, meteors fall, and a caption names the phase with a thought for it.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "silver",
-          "options": [
-            "silver",
-            "gold",
-            "blood",
-            "blue",
-            "green"
-          ]
-        },
-        {
-          "key": "stars",
-          "type": "range",
-          "label": "Stars",
-          "defaultValue": 120,
-          "min": 0,
-          "max": 300,
-          "step": 10,
-          "integer": true
-        },
-        {
-          "key": "floaterFreq",
-          "type": "range",
-          "label": "Floater Freq",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "glowIntensity",
-          "type": "range",
-          "label": "Glow Intensity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "cycleTime",
-          "type": "range",
-          "label": "Cycle Time",
-          "defaultValue": 12,
-          "min": 0,
-          "max": 60,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "constellations",
-          "type": "select",
-          "label": "Constellations",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "captions",
-          "type": "select",
-          "label": "Captions",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/preview.gif"
-      ]
-    },
-    {
       "id": "nixie",
       "name": "Nixie",
       "description": "A vintage nixie tube clock simulation that brings retro-futuristic timekeeping to your screen. Inspired by joeparadiso/nixie-tube-clock, it features simulated cathode poisoning, rich neon glow bloom, and realistic per-tube electrical flicker.",
@@ -1745,56 +1158,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/preview.gif"
-      ]
-    },
-    {
-      "id": "ocean",
-      "name": "Ocean Waves",
-      "description": "An ASCII seascape: rows of waves roll in from the horizon, growing as they near, with whitecaps, a glittering path under the sun or moon, drifting clouds, twinkling stars and the odd passing gull.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.1.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Wave Speed",
-          "description": "How fast the waves roll across the screen.",
-          "defaultValue": 1,
-          "min": 0.1,
-          "max": 3.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "turbulence",
-          "type": "range",
-          "label": "Turbulence",
-          "description": "How choppy and irregular the water looks.",
-          "defaultValue": 1,
-          "min": 0.1,
-          "max": 2.0,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "description": "Color scheme used for the water.",
-          "defaultValue": "deepblue",
-          "options": [
-            "deepblue",
-            "sunset",
-            "stormy",
-            "moonlit"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ocean/preview.gif"
       ]
     },
     {
@@ -1960,74 +1323,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/preview.gif"
-      ]
-    },
-    {
-      "id": "pipes",
-      "name": "Pipes",
-      "description": "Glossy 3D pipes grow through a lattice, turning at elbows and ball joints \u2014 shaded like real lit metal tubes, then rendered as ASCII by brightness \u2014 dissolving and rebuilding from a fresh angle each time.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "blue",
-          "options": [
-            "blue",
-            "green",
-            "amber",
-            "neon",
-            "mono"
-          ]
-        },
-        {
-          "key": "density",
-          "type": "range",
-          "label": "Density",
-          "defaultValue": 6,
-          "min": 1,
-          "max": 12,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "fading",
-          "type": "select",
-          "label": "Fading",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "spawnRate",
-          "type": "range",
-          "label": "Spawn Rate",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/preview.gif"
       ]
     },
     {
@@ -2216,106 +1511,6 @@
       ]
     },
     {
-      "id": "spiderweb",
-      "name": "Spider Web",
-      "description": "An orb weaver's night: she spins a real orb web \u2014 frame, radii, then the capture spiral from outside in \u2014 between garden twigs, silk swaying and beaded with moonlit dew. Moths blunder in and she runs out to wrap them; wasps send her to her leaf hide; birds tear through and she mends the damage thread by thread.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "moonlit",
-          "options": [
-            "moonlit",
-            "dawn",
-            "amber",
-            "frost",
-            "mono"
-          ]
-        },
-        {
-          "key": "pacing",
-          "type": "select",
-          "label": "Pacing",
-          "defaultValue": "medium",
-          "options": [
-            "brisk",
-            "medium",
-            "slow",
-            "glacial"
-          ]
-        },
-        {
-          "key": "webSway",
-          "type": "range",
-          "label": "Web Sway",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "dewDensity",
-          "type": "range",
-          "label": "Dew Density",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "preyRate",
-          "type": "range",
-          "label": "Prey Rate",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "predatorRate",
-          "type": "range",
-          "label": "Predator Rate",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "moonGlow",
-          "type": "range",
-          "label": "Moon Glow",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/preview.gif"
-      ]
-    },
-    {
       "id": "terrarium",
       "name": "Terrarium",
       "description": "An incredibly complex living ecosystem in a glass jar. Plants grow, seed, and decay; fungi recycle the litter; while snails, a centipede, and an ant colony interact in a closed simulation of water, nutrients, and light across shifting day and night cycles. Nothing goes permanently extinct.",
@@ -2421,74 +1616,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/preview.gif"
-      ]
-    },
-    {
-      "id": "thunderstorm",
-      "name": "Thunderstorm",
-      "description": "A storm with a life: it gathers, breaks, peaks and clears. Rain drives in gusts, branching bolts strike and crawl the cloud base, each flash silhouetting the land, the sky rumbles, and a rainbow follows. Each palette is its own place: plains with a farmhouse, a tropical coast, desert mesas, or arctic thundersnow.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/preview.gif",
-      "params": [
-        {
-          "key": "intensity",
-          "type": "range",
-          "label": "Intensity",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "wind",
-          "type": "range",
-          "label": "Wind",
-          "defaultValue": 0.3,
-          "min": -1,
-          "max": 1,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "lightning",
-          "type": "range",
-          "label": "Lightning",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "tempest",
-          "options": [
-            "tempest",
-            "tropical",
-            "desert",
-            "arctic",
-            "mono"
-          ]
-        },
-        {
-          "key": "cycleTime",
-          "type": "range",
-          "label": "Cycle Time",
-          "defaultValue": 4,
-          "min": 0,
-          "max": 20,
-          "step": 0.5,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/preview.gif"
       ]
     },
     {
@@ -2618,94 +1745,6 @@
       ]
     },
     {
-      "id": "waterfall",
-      "name": "Waterfall",
-      "description": "A living gorge: a river pours over the lip as a particle simulation, breaking into spray and churning foam that drifts downstream; the flow swells with rain; mist holds a rainbow. Dippers bob on stones, swifts nest behind the fall, trout leap at dusk, a kingfisher darts past and a deer comes down to drink, under a day and night.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "2.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "clear",
-          "options": [
-            "clear",
-            "glacier",
-            "jungle",
-            "moonlit",
-            "mono"
-          ]
-        },
-        {
-          "key": "flowDensity",
-          "type": "range",
-          "label": "Flow Density",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "mistIntensity",
-          "type": "range",
-          "label": "Mist Intensity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "rainbow",
-          "type": "select",
-          "label": "Rainbow",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "cycleTime",
-          "type": "range",
-          "label": "Cycle Time",
-          "defaultValue": 8,
-          "min": 0,
-          "max": 30,
-          "step": 0.5,
-          "integer": false
-        },
-        {
-          "key": "wildlife",
-          "type": "range",
-          "label": "Wildlife",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/preview.gif"
-      ]
-    },
-    {
       "id": "windchimes",
       "name": "Wind Chimes",
       "description": "A relaxing physical simulation of hanging chime tubes swaying as damped pendulums in a gusty breeze. It features proximity glint flashes and synthesized bell tones to create a fully audiovisual meditative experience.",
@@ -2803,6 +1842,967 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/preview.gif"
+      ]
+    },
+    {
+      "id": "bonsai",
+      "name": "Bonsai",
+      "description": "A bonsai\u2019s life, told slowly: an ens\u014d is brushed onto the wall and a seed falls into the pot, then the tree grows year by year in one of six classic styles, through blossom, full leaf, autumn colour and bare winter branches under snow. A gardener prunes it each summer, a bird visits, incense curls by a stone lantern, and in time it returns to mist.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "natural",
+          "options": [
+            "natural",
+            "autumn",
+            "sakura",
+            "cherry",
+            "purple",
+            "mono"
+          ]
+        },
+        {
+          "key": "leafDensity",
+          "type": "range",
+          "label": "Leaf Density",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "holdTime",
+          "type": "range",
+          "label": "Hold Time",
+          "defaultValue": 360,
+          "min": 60,
+          "max": 900,
+          "step": 30,
+          "integer": true
+        },
+        {
+          "key": "style",
+          "type": "select",
+          "label": "Style",
+          "defaultValue": "random",
+          "options": [
+            "random",
+            "chokkan",
+            "moyogi",
+            "shakan",
+            "kengai",
+            "bunjingi",
+            "fukinagashi"
+          ]
+        },
+        {
+          "key": "seasonTime",
+          "type": "range",
+          "label": "Season Time",
+          "defaultValue": 15,
+          "min": 5,
+          "max": 60,
+          "step": 1,
+          "integer": true
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bonsai/preview.gif"
+      ]
+    },
+    {
+      "id": "campfire",
+      "name": "Campfire",
+      "description": "A fire in a clearing: flames from a small heat simulation over crossed logs in a ring of stones, crackles throwing sparks, embers rising toward stars glimpsed through the canopy. The firelight breathes on the trunks around it; someone sits in stillness; an owl watches, a deer steps to the edge of the light, moths circle.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "warm",
+          "options": [
+            "warm",
+            "blueFlame",
+            "greenFlame",
+            "violetFlame",
+            "mono"
+          ]
+        },
+        {
+          "key": "flameHeight",
+          "type": "range",
+          "label": "Flame Height",
+          "defaultValue": 1,
+          "min": 0.5,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "emberRate",
+          "type": "range",
+          "label": "Ember Rate",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "crackleIntensity",
+          "type": "range",
+          "label": "Crackle Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "forestSilhouette",
+          "type": "select",
+          "label": "Forest Silhouette",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "wildlife",
+          "type": "range",
+          "label": "Wildlife",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/campfire/preview.gif"
+      ]
+    },
+    {
+      "id": "incense",
+      "name": "Incense",
+      "description": "An altar at night: incense burns in a bowl of sand between two candles, its smoke curling up before a seated figure and a lotus mandala that swells and settles with a slow breath. Sticks burn down and are relit, the singing bowl sounds in rings, a moonbeam slants through, and petals fall from the offering.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "smokeDensity",
+          "type": "range",
+          "label": "Smoke Density",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "smokeLifespan",
+          "type": "range",
+          "label": "Smoke Lifespan",
+          "defaultValue": 1,
+          "min": 0.5,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "smokeColor",
+          "type": "select",
+          "label": "Smoke Color",
+          "defaultValue": "warm",
+          "options": [
+            "warm",
+            "cool",
+            "incense",
+            "sage",
+            "lavender",
+            "mono"
+          ]
+        },
+        {
+          "key": "windDirection",
+          "type": "range",
+          "label": "Wind Direction",
+          "defaultValue": 0,
+          "min": -1,
+          "max": 1,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "windSpeed",
+          "type": "range",
+          "label": "Wind Speed",
+          "defaultValue": 0.3,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "randomization",
+          "type": "range",
+          "label": "Randomization",
+          "defaultValue": 0.8,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "stickCount",
+          "type": "range",
+          "label": "Stick Count",
+          "defaultValue": 3,
+          "min": 1,
+          "max": 3,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "breath",
+          "type": "select",
+          "label": "Breath",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/incense/preview.gif"
+      ]
+    },
+    {
+      "id": "moon",
+      "name": "Moon",
+      "description": "Our heavenly moon: tonight's real phase and its place among the zodiac constellations, then its month unfolding \u2014 the terminator sweeping the maria and craters, earthshine on the dark limb, a slow libration \u2014 over a still lake that holds its reflection. Owls and geese cross the disc, meteors fall, and a caption names the phase with a thought for it.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "silver",
+          "options": [
+            "silver",
+            "gold",
+            "blood",
+            "blue",
+            "green"
+          ]
+        },
+        {
+          "key": "stars",
+          "type": "range",
+          "label": "Stars",
+          "defaultValue": 120,
+          "min": 0,
+          "max": 300,
+          "step": 10,
+          "integer": true
+        },
+        {
+          "key": "floaterFreq",
+          "type": "range",
+          "label": "Floater Freq",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "defaultValue": 12,
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "constellations",
+          "type": "select",
+          "label": "Constellations",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "captions",
+          "type": "select",
+          "label": "Captions",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/moon/preview.gif"
+      ]
+    },
+    {
+      "id": "pipes",
+      "name": "Pipes",
+      "description": "Glossy 3D pipes grow through a lattice, turning at elbows and ball joints \u2014 shaded like real lit metal tubes, then rendered as ASCII by brightness \u2014 dissolving and rebuilding from a fresh angle each time.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "blue",
+          "options": [
+            "blue",
+            "green",
+            "amber",
+            "neon",
+            "mono"
+          ]
+        },
+        {
+          "key": "density",
+          "type": "range",
+          "label": "Density",
+          "defaultValue": 6,
+          "min": 1,
+          "max": 12,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "fading",
+          "type": "select",
+          "label": "Fading",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "spawnRate",
+          "type": "range",
+          "label": "Spawn Rate",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pipes/preview.gif"
+      ]
+    },
+    {
+      "id": "spiderweb",
+      "name": "Spider Web",
+      "description": "An orb weaver's night: she spins a real orb web \u2014 frame, radii, then the capture spiral from outside in \u2014 between garden twigs, silk swaying and beaded with moonlit dew. Moths blunder in and she runs out to wrap them; wasps send her to her leaf hide; birds tear through and she mends the damage thread by thread.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "moonlit",
+          "options": [
+            "moonlit",
+            "dawn",
+            "amber",
+            "frost",
+            "mono"
+          ]
+        },
+        {
+          "key": "pacing",
+          "type": "select",
+          "label": "Pacing",
+          "defaultValue": "medium",
+          "options": [
+            "brisk",
+            "medium",
+            "slow",
+            "glacial"
+          ]
+        },
+        {
+          "key": "webSway",
+          "type": "range",
+          "label": "Web Sway",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "dewDensity",
+          "type": "range",
+          "label": "Dew Density",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "preyRate",
+          "type": "range",
+          "label": "Prey Rate",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "predatorRate",
+          "type": "range",
+          "label": "Predator Rate",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "moonGlow",
+          "type": "range",
+          "label": "Moon Glow",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/spiderweb/preview.gif"
+      ]
+    },
+    {
+      "id": "thunderstorm",
+      "name": "Thunderstorm",
+      "description": "A storm with a life: it gathers, breaks, peaks and clears. Rain drives in gusts, branching bolts strike and crawl the cloud base, each flash silhouetting the land, the sky rumbles, and a rainbow follows. Each palette is its own place: plains with a farmhouse, a tropical coast, desert mesas, or arctic thundersnow.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/preview.gif",
+      "params": [
+        {
+          "key": "intensity",
+          "type": "range",
+          "label": "Intensity",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "wind",
+          "type": "range",
+          "label": "Wind",
+          "defaultValue": 0.3,
+          "min": -1,
+          "max": 1,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "lightning",
+          "type": "range",
+          "label": "Lightning",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "tempest",
+          "options": [
+            "tempest",
+            "tropical",
+            "desert",
+            "arctic",
+            "mono"
+          ]
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "defaultValue": 4,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/thunderstorm/preview.gif"
+      ]
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "description": "A northern night: curtains of aurora with running rays, green at their feet and crimson at their crowns, cycle from quiet arcs through a substorm \u2014 flaring, racing, a corona overhead \u2014 to slow pulsing, over snowy peaks and a frozen lake that mirrors them. A cabin glows and smokes; a lone watcher stands on the shore.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "aurora",
+          "options": [
+            "aurora",
+            "northern",
+            "southern",
+            "neon",
+            "mono"
+          ]
+        },
+        {
+          "key": "bands",
+          "type": "range",
+          "label": "Bands",
+          "defaultValue": 3,
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "brightness",
+          "type": "range",
+          "label": "Brightness",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "stars",
+          "type": "range",
+          "label": "Stars",
+          "defaultValue": 150,
+          "min": 0,
+          "max": 400,
+          "step": 10,
+          "integer": true
+        },
+        {
+          "key": "activity",
+          "type": "range",
+          "label": "Activity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/aurora/preview.gif"
+      ]
+    },
+    {
+      "id": "waterfall",
+      "name": "Waterfall",
+      "description": "A living gorge: a river pours over the lip as a particle simulation, breaking into spray and churning foam that drifts downstream; the flow swells with rain; mist holds a rainbow. Dippers bob on stones, swifts nest behind the fall, trout leap at dusk, a kingfisher darts past and a deer comes down to drink, under a day and night.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "clear",
+          "options": [
+            "clear",
+            "glacier",
+            "jungle",
+            "moonlit",
+            "mono"
+          ]
+        },
+        {
+          "key": "flowDensity",
+          "type": "range",
+          "label": "Flow Density",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "mistIntensity",
+          "type": "range",
+          "label": "Mist Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "rainbow",
+          "type": "select",
+          "label": "Rainbow",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "defaultValue": 8,
+          "min": 0,
+          "max": 30,
+          "step": 0.5,
+          "integer": false
+        },
+        {
+          "key": "wildlife",
+          "type": "range",
+          "label": "Wildlife",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/waterfall/preview.gif"
+      ]
+    },
+    {
+      "id": "crystals",
+      "name": "Crystals",
+      "description": "A subterranean crystal cathedral: faceted hexagonal mineral clusters nucleate and grow from vaulted arches and rocky ledges, shimmering with internal piezoelectric waves above a mirror-still underground lake. Hanging glowworm threads sway in the dark, droplets splash into expanding ripples that cast dancing caustics onto the cave roof, and a blind cave fish glides beneath the reflections.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall simulation and growth speed multiplier.",
+          "defaultValue": 1.0,
+          "min": 0.1,
+          "max": 3.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Subterranean mineral biome and color palette.",
+          "defaultValue": "amethyst",
+          "options": [
+            "amethyst",
+            "quartz",
+            "emerald",
+            "obsidian",
+            "ice"
+          ]
+        },
+        {
+          "key": "poolGlow",
+          "type": "range",
+          "label": "Pool Glow",
+          "description": "Intensity of lake luminescence and overhead caustic reflections.",
+          "defaultValue": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "dripRate",
+          "type": "range",
+          "label": "Drip Rate",
+          "description": "Frequency of water droplets falling from crystal tips.",
+          "defaultValue": 1.0,
+          "min": 0.0,
+          "max": 5.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "density",
+          "type": "range",
+          "label": "Density",
+          "description": "Abundance and scale of crystal clusters in the cavern.",
+          "defaultValue": 1.0,
+          "min": 0.2,
+          "max": 2.0,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowworms",
+          "type": "select",
+          "label": "Glowworms",
+          "description": "Show hanging Waitomo-style bioluminescent glowworm silk threads.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crystals/preview.gif"
+      ]
+    },
+    {
+      "id": "lighthouse",
+      "name": "Lighthouse",
+      "description": "A coastal lighthouse on a rocky headland at night: a 3D rotating Fresnel beacon sweeps through drifting sea fog and passing squalls, lighting wave crests, wheeling seabirds and slanted rain, with crashing surf, a warm keeper's cottage, a blinking channel buoy and distant ships along the horizon.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall animation speed multiplier.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Coastal mood and color scheme.",
+          "defaultValue": "north_sea",
+          "options": [
+            "north_sea",
+            "emerald_fog",
+            "blood_moon",
+            "arctic",
+            "mono"
+          ]
+        },
+        {
+          "key": "beamSpeed",
+          "type": "range",
+          "label": "Beam Rotation",
+          "description": "Rotation speed of the Fresnel lantern optic.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "weather",
+          "type": "select",
+          "label": "Weather",
+          "description": "Cycle naturally through sea fog, squalls and clear nights, or pin one state.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "fog",
+            "squall",
+            "clear"
+          ]
+        },
+        {
+          "key": "seaState",
+          "type": "range",
+          "label": "Sea State",
+          "description": "Wave height and crashing surf intensity.",
+          "defaultValue": 1,
+          "min": 0.3,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "wildlife",
+          "type": "range",
+          "label": "Maritime Life",
+          "description": "Density of seabirds and passing ships.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lighthouse/preview.gif"
       ]
     }
   ]
