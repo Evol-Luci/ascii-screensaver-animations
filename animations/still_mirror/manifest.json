@@ -1,0 +1,81 @@
+{
+  "id": "still_mirror",
+  "name": "Still Mirror",
+  "description": "Jungian shadow work and quiet self-awareness in pure text: a breathing sacred-geometry lotus floats above an obsidian mirror pool while its twilight Shadow Twin drifts beneath the waterline, warping under passing thought-ripples before aligning back into stillness.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall tempo of ripples, breath rhythm, and shadow alignment.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Mirror pool atmosphere and light-vs-shadow colour contrast.",
+      "defaultValue": "obsidian",
+      "options": [
+        "obsidian",
+        "twilight",
+        "ember",
+        "moss",
+        "monochrome"
+      ]
+    },
+    {
+      "key": "breathCadence",
+      "type": "select",
+      "label": "Breath Cadence",
+      "description": "Guided breathing rhythm expanding the lotus and shadow reflection.",
+      "defaultValue": "coherent",
+      "options": [
+        "coherent",
+        "box",
+        "478",
+        "free"
+      ]
+    },
+    {
+      "key": "thoughtRipples",
+      "type": "range",
+      "label": "Thought Ripples",
+      "description": "How frequently falling thought-drops disturb the mirror pool (0 for pure glass).",
+      "defaultValue": 0.6,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "shadowDrift",
+      "type": "range",
+      "label": "Shadow Drift",
+      "description": "How widely the submerged Shadow Twin wanders before re-integrating with the light.",
+      "defaultValue": 0.7,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "prompts",
+      "type": "select",
+      "label": "Quiet Prompts",
+      "description": "Display gentle self-awareness and breath captions along the bottom margin.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}

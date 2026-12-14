@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Kintsugi</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #090706;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Kintsugi — Golden Joinery (Shadow Work & Quiet Restoration).
+//
+// 100% pure text (ASCII stoneware + 2x4 Unicode Braille molten gold seams):
+// A hand-thrown ceramic vessel rests on a hushed wooden altar under warm
+// paper-lantern light. Gently, organic fault lines bloom across the clay;
+// molten gold lacquer flows outward from the heart along every fissure,
+// warming the surrounding glaze and releasing drifting gold-leaf motes.
+// Once mended, the luminous scars breathe gently in sync with a chosen
+// breath cadence before softly dissolving in evening mist to reveal a new form.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL     = _params.get('palette') || 'gold';
+const P_VESSEL  = _params.get('vessel') || 'cycle';
+const P_BREATH  = _params.get('breathCadence') || 'coherent';
+const P_CYCLE   = clamp(parseFloat(_params.get('cycleTime') || '48'), 20, 120);
+const P_PROMPTS = (_params.get('prompts') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Ceramic & Lacquer Palettes ──────────────────────────────────────────────
+const PALETTES = {
+  gold: {
+    bg: '#090706', bgCenter: [30, 21, 14], bgEdge: [7, 5, 5],
+    clayDark: [44, 38, 35], clayMid: [96, 85, 76], clayHi: [158, 142, 124],
+    goldDark: [164, 110, 28], gold: [248, 196, 74], goldHi: [255, 246, 202],
+    crackVoid: [16, 12, 11], table: [64, 49, 36], mist: [110, 92, 74],
+  },
+  silver: {
+    bg: '#06080d', bgCenter: [18, 24, 38], bgEdge: [5, 7, 12],
+    clayDark: [36, 42, 54], clayMid: [78, 90, 108], clayHi: [138, 154, 178],
+    goldDark: [108, 134, 168], gold: [204, 224, 248], goldHi: [248, 252, 255],
+    crackVoid: [10, 13, 20], table: [44, 52, 66], mist: [92, 108, 134],
+  },
+  vermilion: {
+    bg: '#0a0606', bgCenter: [32, 16, 15], bgEdge: [8, 5, 5],
+    clayDark: [44, 36, 36], clayMid: [92, 78, 74], clayHi: [148, 130, 122],
+    goldDark: [152, 42, 30], gold: [238, 86, 54], goldHi: [255, 204, 142],
+    crackVoid: [16, 9, 9], table: [60, 40, 36], mist: [112, 74, 68],
+  },
+  platinum: {
+    bg: '#080809', bgCenter: [24, 24, 28], bgEdge: [6, 6, 7],
+    clayDark: [38, 38, 42], clayMid: [82, 82, 88], clayHi: [138, 138, 146],
+    goldDark: [136, 140, 148], gold: [222, 226, 232], goldHi: [255, 255, 255],
+    crackVoid: [11, 11, 13], table: [50, 50, 56], mist: [104, 104, 114],
+  },
+  monochrome: {
+    bg: '#060606', bgCenter: [20, 20, 20], bgEdge: [4, 4, 4],
+    clayDark: [38, 38, 38], clayMid: [86, 86, 86], clayHi: [146, 146, 146],
+    goldDark: [150, 150, 150], gold: [226, 226, 226], goldHi: [255, 255, 255],
+    crackVoid: [10, 10, 10], table: [52, 52, 52], mist: [96, 96, 96],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.gold;
+document.body.style.background = PAL.bg;
+
+// ─── Breath Cadence Engine ───────────────────────────────────────────────────
+function sampleBreath(tSec) {
+  if (P_BREATH === 'off') return { val: 0.5, phase: 'still' };
+  if (P_BREATH === 'box') {
+    const u = tSec % 16;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale' };
+    if (u < 8) return { val: 1.0, phase: 'hold' };
+    if (u < 12) return { val: 1 - smoothstep(8, 12, u), phase: 'exhale' };
+    return { val: 0.0, phase: 'rest' };
+  }
+  if (P_BREATH === '478') {
+    const u = tSec % 19;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale' };
+    if (u < 11) return { val: 1.0, phase: 'hold' };
+    return { val: 1 - smoothstep(11, 19, u), phase: 'exhale' };
+  }
+  // Default: coherent 5.5s inhale / 5.5s exhale
+  const u = tSec % 11;
+  if (u < 5.5) return { val: 0.5 - 0.5 * Math.cos((u / 5.5) * Math.PI), phase: 'inhale' };
+  return { val: 0.5 + 0.5 * Math.cos(((u - 5.5) / 5.5) * Math.PI), phase: 'exhale' };
+}
+
+// ─── Vessel Silhouettes (normalized y in [-1 rim .. +1 foot]) ────────────────
+const VESSEL_LIST = ['moon_jar', 'tea_bowl', 'vase'];
+
+function vesselHalfWidth(ny, form) {
+  if (ny < -0.96 || ny > 0.96) return 0;
+  if (form === 'tea_bowl') {
+    // Wide grounded chawan tea bowl with subtle tapered foot ring
+    if (ny < -0.52) return 0;
+    const u = (ny + 0.52) / 1.48; // 0 rim .. 1 base
+    const curve = Math.pow(Math.sin(Math.min(1, u * 0.92 + 0.12) * Math.PI * 0.72), 0.55);
+    const foot = u > 0.84 ? lerp(0.56, 0.44, (u - 0.84) / 0.16) : 1.0;
+    return clamp((0.36 + 0.64 * curve) * (u > 0.84 ? foot / 0.56 : 1.0), 0.36, 1.0);
+  }
+  if (form === 'vase') {
+    // Graceful slender necked tsubo / tokuri vase
+    const neck = Math.exp(-Math.pow((ny + 0.62) / 0.24, 2)) * -0.44;
+    const lip = Math.exp(-Math.pow((ny + 0.95) / 0.08, 2)) * 0.16;
+    const belly = Math.sin(((ny + 0.96) / 1.92) * Math.PI);
+    return clamp(0.42 + 0.56 * Math.pow(belly, 0.68) + neck + lip, 0.20, 0.96);
+  }
+  // Default: Korean/Japanese dalhangari Moon Jar — generous luminous sphere with delicate rim
+  const neck = Math.exp(-Math.pow((ny + 0.80) / 0.17, 2)) * -0.18;
+  const lip = Math.exp(-Math.pow((ny + 0.95) / 0.08, 2)) * 0.11;
+  const belly = Math.sin(((ny + 0.96) / 1.92) * Math.PI);
+  return clamp(0.42 + 0.58 * Math.pow(belly, 0.64) + neck + lip, 0.28, 1.0);
+}
+
+function vesselTopNy(form) {
+  return form === 'tea_bowl' ? -0.52 : -0.96;
+}
+
+// ─── Procedural Branching Kintsugi Fault Tree ────────────────────────────────
+function buildCrackTree(seed, form) {
+  const cracks = [];
+  const topNy = vesselTopNy(form);
+  const originX = (hash(seed * 3.1) - 0.5) * 0.24;
+  const originY = lerp(topNy + 0.35, 0.42, hash(seed * 7.7));
+
+  function grow(x, y, ang, len, depth, delay) {
+    const pts = [{ x, y }];
+    let cx = x, cy = y, a = ang;
+    const steps = depth === 0 ? 20 : 14;
+    for (let i = 1; i <= steps; i++) {
+      const jitter = (hash(seed * 17 + depth * 41 + i * 9.3 + x * 19 + y * 23) - 0.5) * 0.52;
+      a += jitter;
+      cx += Math.cos(a) * (len / steps);
+      cy += Math.sin(a) * (len / steps);
+      const vr = vesselHalfWidth(cy, form);
+      if (vr <= 0 || Math.abs(cx) > vr * 0.95 || cy < topNy + 0.03 || cy > 0.93) break;
+      pts.push({ x: cx, y: cy });
+      if (depth < 2 && (i === 5 || i === 10 || i === 15) && hash(seed * 13 + i * 29 + depth * 11) > 0.34) {
+        const side = hash(seed * 5 + i * 31 + depth * 7) > 0.5 ? 1 : -1;
+        grow(
+          cx, cy,
+          a + side * (0.48 + hash(seed * 19 + i * 7) * 0.55),
+          len * (0.52 + hash(seed * 23 + i) * 0.18),
+          depth + 1,
+          delay + (i / steps) * 0.30
+        );
+      }
+    }
+    if (pts.length > 2) cracks.push({ pts, delay, depth });
+  }
+
+  // Four to five organic primary fault veins radiating from the heart of impact
+  const count = 4 + (hash(seed * 11) > 0.5 ? 1 : 0);
+  const baseAng = hash(seed * 19) * Math.PI * 2;
+  for (let k = 0; k < count; k++) {
+    const ang = baseAng + (k / count) * Math.PI * 2 + (hash(seed * 29 + k * 7) - 0.5) * 0.42;
+    grow(originX, originY, ang, 1.05 + hash(seed + k * 13) * 0.35, 0, k * 0.055);
+  }
+  return cracks;
+}
+
+// ─── Canvases & Grid State ───────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+const CLAY_RAMP = ' .:-=+*#%@';
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0);
+let bGold = new Float32Array(0);
+let bHeat = new Float32Array(0);
+let motes = [], mistWisps = [];
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.44, H * 0.44, Math.min(W, H) * 0.05, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  g.addColorStop(0, css(PAL.bgCenter, 1));
+  g.addColorStop(1, css(PAL.bgEdge, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function initAtmosphere() {
+  motes = [];
+  const mCount = clamp(Math.floor(W / 28), 24, 60);
+  for (let i = 0; i < mCount; i++) {
+    motes.push({
+      x: hash(i * 4.3) * W,
+      y: hash(i * 8.9) * H,
+      vy: 6 + hash(i * 2.7) * 11,
+      p: hash(i * 6.7) * Math.PI * 2,
+      sym: hash(i * 15.1) > 0.78 ? '✦' : hash(i * 11.3) > 0.52 ? '+' : '·',
+    });
+  }
+  mistWisps = [];
+  for (let i = 0; i < 16; i++) {
+    mistWisps.push({
+      x: hash(i * 5.7) * W,
+      y: H * (0.28 + hash(i * 9.1) * 0.52),
+      vx: (8 + hash(i * 3.3) * 10) * (i % 2 ? 1 : -1),
+      len: 10 + Math.floor(hash(i * 7.1) * 16),
+      p: hash(i * 13.7) * 6.28,
+    });
+  }
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const total = COLS * ROWS;
+  bMask = new Uint8Array(total);
+  bGold = new Float32Array(total);
+  bHeat = new Float32Array(total);
+  initAtmosphere();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Contemplative Cycle State ───────────────────────────────────────────────
+// Start right as the golden lacquer begins flowing so opening frames are immediately iconic.
+let cycleIndex = 0;
+let activeForm = P_VESSEL === 'cycle' ? VESSEL_LIST[0] : P_VESSEL;
+let activeCracks = buildCrackTree(17, activeForm);
+let tSec = P_CYCLE * 0.36;
+
+const PROMPTS_WHOLE = [
+  'what broke lets the gold enter',
+  'nothing to hide · nothing to erase',
+  'every scar belongs to the light',
+  'wholeness includes the fracture',
+];
+
+function advanceVessel(nextIdx) {
+  cycleIndex = nextIdx;
+  activeForm = P_VESSEL === 'cycle' ? VESSEL_LIST[cycleIndex % VESSEL_LIST.length] : P_VESSEL;
+  activeCracks = buildCrackTree(17 + cycleIndex * 31, activeForm);
+}
+
+function update(dt) {
+  tSec += dt;
+  const idx = Math.floor(tSec / P_CYCLE);
+  if (idx !== cycleIndex) advanceVessel(idx);
+
+  const cx = W * 0.5;
+  const spread = Math.min(W * 0.34, H * 0.42);
+  for (const m of motes) {
+    m.y -= m.vy * dt;
+    m.x += Math.sin(tSec * 0.85 + m.p) * 7 * dt;
+    if (m.y < -12) {
+      m.y = H * 0.84 + Math.random() * H * 0.14;
+      m.x = cx + (Math.random() - 0.5) * spread * 2.1;
+    }
+  }
+  for (const w of mistWisps) {
+    w.x += w.vx * dt;
+    if (w.x > W + 160) w.x = -160;
+    if (w.x < -160) w.x = W + 160;
+  }
+}
+
+// ─── Render 100% Pure-Text Stoneware + Molten Gold Braille Seams ─────────────
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  bMask.fill(0);
+  bGold.fill(0);
+  bHeat.fill(0);
+
+  const u = (tSec % P_CYCLE) / P_CYCLE; // 0..1 full meditative arc
+  // 0.00..0.06 emerge from mist | 0.06..0.28 fracture blooms | 0.26..0.64 gold flows
+  // 0.64..0.90 luminous whole breathing | 0.90..1.00 evening mist veil
+  const emerge = smoothstep(0.0, 0.07, u);
+  const dissolve = smoothstep(0.90, 0.99, u);
+  const vis = emerge * (1 - dissolve);
+  const mistLevel = Math.max(1 - emerge, dissolve);
+
+  const crackProg = smoothstep(0.05, 0.30, u);
+  const goldProg = smoothstep(0.24, 0.64, u);
+  const breath = sampleBreath(tSec);
+
+  const cx = W * 0.5;
+  const cy = H * 0.49;
+  const vaseH = H * (activeForm === 'tea_bowl' ? 0.64 : 0.66);
+  const vaseW = Math.min(W * 0.25, vaseH * (activeForm === 'tea_bowl' ? 0.64 : activeForm === 'vase' ? 0.44 : 0.52));
+
+  // Soft paper-lantern + molten-gold radiant aura (pure ambient glow)
+  const auraR = Math.max(vaseW, vaseH * 0.5) * 2.15;
+  const aura = ctx.createRadialGradient(cx, cy, vaseW * 0.12, cx, cy, auraR);
+  const goldPulse = 0.06 + goldProg * (0.14 + 0.09 * breath.val);
+  aura.addColorStop(0, css(PAL.gold, goldPulse * vis));
+  aura.addColorStop(0.45, css(PAL.goldDark, (0.04 + goldProg * 0.05) * vis));
+  aura.addColorStop(1, css(PAL.goldDark, 0));
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. Rasterize branching fractures & flowing gold lacquer into 2x4 Braille FIRST
+  //    so stoneware cells yield cleanly without dark cutout squares!
+  function setDot(px, py, goldAmt) {
+    if (px < 0 || px >= W || py < 0 || py >= H) return;
+    const sx = Math.floor((px / CW) * 2);
+    const sy = Math.floor((py / CH) * 4);
+    const c = sx >> 1;
+    const r = sy >> 2;
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+    const idx = r * COLS + c;
+    bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+    if (goldAmt > bGold[idx]) bGold[idx] = goldAmt;
+    // Warm neighboring ceramic cells with golden bounce light
+    if (goldAmt > 0.1) {
+      for (let dr = -1; dr <= 1; dr++) {
+        const nr = r + dr;
+        if (nr < 0 || nr >= ROWS) continue;
+        for (let dc = -2; dc <= 2; dc++) {
+          const nc = c + dc;
+          if (nc < 0 || nc >= COLS) continue;
+          const nIdx = nr * COLS + nc;
+          const fall = goldAmt / (1 + Math.abs(dc) * 0.8 + Math.abs(dr) * 1.1);
+          if (fall > bHeat[nIdx]) bHeat[nIdx] = fall;
+        }
+      }
+    }
+  }
+
+  for (const cr of activeCracks) {
+    const localCrack = clamp((crackProg - cr.delay) / 0.44, 0, 1);
+    const localGold = clamp((goldProg - cr.delay * 0.82) / 0.46, 0, 1);
+    if (localCrack <= 0) continue;
+    const segCount = (cr.pts.length - 1) * localCrack;
+    const goldSegs = (cr.pts.length - 1) * localGold;
+    for (let i = 0; i < cr.pts.length - 1 && i < segCount; i++) {
+      const fEnd = Math.min(1, segCount - i);
+      const p0 = cr.pts[i], p1 = cr.pts[i + 1];
+      const x0 = cx + p0.x * vaseW, y0 = cy + p0.y * vaseH * 0.5;
+      const x1 = cx + lerp(p0.x, p1.x, fEnd) * vaseW, y1 = cy + lerp(p0.y, p1.y, fEnd) * vaseH * 0.5;
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      const steps = Math.max(2, Math.ceil(dist / 1.4));
+      for (let s = 0; s <= steps; s++) {
+        const f = s / steps;
+        const pos = i + f * fEnd;
+        let gAmt = 0;
+        if (pos < goldSegs) {
+          // Bright incandescent tip right where liquid gold is actively flowing!
+          const distToTip = goldSegs - pos;
+          gAmt = distToTip < 1.3 && goldProg < 0.99 ? 1.0 : 0.68 + 0.30 * breath.val;
+        }
+        const px = lerp(x0, x1, f), py = lerp(y0, y1, f);
+        setDot(px, py, gAmt);
+        if (cr.depth === 0) setDot(px + CW * 0.24, py + CH * 0.10, gAmt);
+      }
+    }
+  }
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // 2. Grained wooden tokonoma altar surface & cast vessel shadow
+  const footY = cy + vaseH * 0.49;
+  const baseRow = Math.min(ROWS - 3, Math.floor(footY / CH));
+  for (let dr = 0; dr <= 2; dr++) {
+    const r = baseRow + dr;
+    if (r < 0 || r >= ROWS) continue;
+    const py = (r + 0.5) * CH;
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW;
+      const dx = Math.abs(px - cx) / (W * 0.44);
+      if (dx > 1) continue;
+      // Soft shadow cast rightward from left-hand lantern
+      const inShadow = dr === 0 && px > cx - vaseW * 0.5 && px < cx + vaseW * 1.15;
+      const g = dr === 0 ? (dx < 0.42 ? '=' : dx < 0.78 ? '-' : '.') : (hash(c * 13 + dr * 31) > 0.65 ? '-' : '·');
+      const alpha = (1 - dx) * (dr === 0 ? 0.72 : 0.28) * (inShadow ? 0.42 : 1.0);
+      ctx.fillStyle = css(PAL.table, alpha);
+      ctx.fillText(g, px, py);
+    }
+  }
+
+  // 3. Hand-thrown 3D-shaded dark stoneware ceramic vessel (yielding to Braille seams)
+  const topNy = vesselTopNy(activeForm);
+  const cMin = Math.max(0, Math.floor((cx - vaseW * 1.08) / CW));
+  const cMax = Math.min(COLS - 1, Math.ceil((cx + vaseW * 1.08) / CW));
+  const rMin = Math.max(0, Math.floor((cy + topNy * vaseH * 0.5 - CH) / CH));
+  const rMax = Math.min(ROWS - 1, Math.ceil((cy + vaseH * 0.50) / CH));
+
+  for (let r = rMin; r <= rMax; r++) {
+    const py = (r + 0.5) * CH;
+    const ny = (py - cy) / (vaseH * 0.5);
+    const vr = vesselHalfWidth(ny, activeForm);
+    if (vr <= 0) continue;
+    const off = r * COLS;
+    const isRim = ny < topNy + 0.08;
+    for (let c = cMin; c <= cMax; c++) {
+      if (bMask[off + c]) continue;
+      const px = (c + 0.5) * CW;
+      const nx = (px - cx) / (vaseW * vr);
+      if (Math.abs(nx) > 1.0) continue;
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx));
+      // Recessed dark interior opening right at top lip
+      if (isRim && Math.abs(nx) < 0.78) {
+        const inner = clamp(0.18 + (nx + 0.78) * 0.14, 0.12, 0.36);
+        ctx.fillStyle = css(PAL.clayDark, 0.82 * vis);
+        ctx.fillText(inner > 0.26 ? ':' : '.', px, py);
+        continue;
+      }
+      // Warm side paper-lantern lighting + wheel-thrown ridges + subtle ceramic glaze specularity
+      const ndl = clamp(nx * -0.58 + ny * -0.22 + nz * 0.78, 0.08, 1.0);
+      const spec = Math.pow(clamp(nx * -0.44 + ny * -0.34 + nz * 0.84, 0, 1), 6) * 0.34;
+      const ridge = Math.sin(ny * 46) * 0.045;
+      const heat = bHeat[off + c];
+      const lum = clamp(ndl * 0.74 + spec + ridge + heat * 0.12, 0.10, 0.98);
+      const g = CLAY_RAMP[Math.min(CLAY_RAMP.length - 1, Math.max(1, Math.floor(lum * CLAY_RAMP.length)))];
+      let col = mix(mix(PAL.clayDark, PAL.clayMid, lum), PAL.clayHi, Math.max(0, lum - 0.56) * 1.75);
+      if (heat > 0.05) col = mix(col, PAL.gold, heat * 0.38);
+      ctx.fillStyle = css(col, 0.95 * vis);
+      ctx.fillText(g, px, py);
+    }
+  }
+
+  // 4. Flush pure-text 2x4 Unicode Braille fracture & molten gold lacquer layer
+  for (let r = rMin; r <= rMax; r++) {
+    const off = r * COLS;
+    const py = (r + 0.5) * CH;
+    for (let c = cMin; c <= cMax; c++) {
+      const m = bMask[off + c];
+      if (!m) continue;
+      const gAmt = bGold[off + c];
+      const px = (c + 0.5) * CW;
+      const col = gAmt > 0.04
+        ? mix(PAL.gold, PAL.goldHi, clamp((gAmt - 0.68) * 2.8, 0, 1))
+        : PAL.crackVoid;
+      const alpha = (gAmt > 0.04 ? 0.99 : 0.94) * vis;
+      ctx.fillStyle = css(col, alpha);
+      ctx.fillText(String.fromCharCode(0x2800 + m), px, py);
+    }
+  }
+
+  // 5. Rising gold-leaf dust motes
+  for (const m of motes) {
+    const tw = 0.45 + 0.55 * Math.sin(tSec * 1.7 + m.p);
+    const a = (0.10 + goldProg * 0.52) * tw * vis;
+    if (a < 0.03) continue;
+    ctx.fillStyle = css(m.sym === '✦' ? PAL.goldHi : PAL.gold, a);
+    ctx.fillText(m.sym, m.x, m.y);
+  }
+
+  // 6. Soft drifting evening mist during transitions between vessels
+  if (mistLevel > 0.02) {
+    for (const w of mistWisps) {
+      for (let k = 0; k < w.len; k++) {
+        const edge = Math.sin((k / Math.max(1, w.len - 1)) * Math.PI);
+        const a = mistLevel * edge * 0.52;
+        if (a < 0.03) continue;
+        const g = edge > 0.65 ? '~' : edge > 0.35 ? '-' : '·';
+        ctx.fillStyle = css(PAL.mist, a);
+        ctx.fillText(g, w.x + k * CW * 1.4, w.y + Math.sin(tSec * 0.6 + w.p + k * 0.3) * 4);
+      }
+    }
+  }
+
+  // 7. Optional quiet contemplative whisper at bottom
+  if (P_PROMPTS) {
+    let caption;
+    if (mistLevel > 0.45) caption = 'returning to quiet clay';
+    else if (goldProg < 0.10) caption = 'holding the fracture without rushing';
+    else if (goldProg < 0.92) caption = 'filling the shadow with gold';
+    else {
+      const phrase = PROMPTS_WHOLE[cycleIndex % PROMPTS_WHOLE.length];
+      caption = P_BREATH === 'off' ? phrase : `${breath.phase} · ${phrase}`;
+    }
+    ctx.font = `400 ${Math.max(10, Math.round(FS * 0.82))}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.fillStyle = css(PAL.gold, 0.56 * Math.max(0.35, vis));
+    ctx.fillText(caption, cx, H - Math.max(18, CH * 1.6));
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

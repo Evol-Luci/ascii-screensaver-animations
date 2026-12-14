@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Still Mirror</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #05060a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Still Mirror — Shadow & Light (Jungian Self-Awareness & Integration).
+//
+// 100% pure text (ASCII + 2x4 Unicode Braille):
+// Across an obsidian mirror pool framed by swaying shore reeds and quiet hills,
+// a luminous sacred-geometry lotus breathes above the waterline while its
+// submerged Shadow Twin breathes beneath in twilight hues. Passing thought-drops
+// touch the glass, sending expanding Braille ripples that warp the reflection
+// before settling back into crystal stillness as Light and Shadow align.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL     = _params.get('palette') || 'obsidian';
+const P_BREATH  = _params.get('breathCadence') || 'coherent';
+const P_RIPPLES = clamp(parseFloat(_params.get('thoughtRipples') ?? '0.6'), 0, 1.5);
+const P_DRIFT   = clamp(parseFloat(_params.get('shadowDrift') ?? '0.7'), 0, 1.5);
+const P_PROMPTS = (_params.get('prompts') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Mirror Pool Palettes ────────────────────────────────────────────────────
+const PALETTES = {
+  obsidian: {
+    bg: '#05060a', skyTop: [7, 9, 18], skyHor: [18, 20, 32], poolBot: [5, 5, 11],
+    light: [248, 232, 188], lightHi: [255, 252, 240],
+    shadow: [142, 122, 236], shadowDeep: [64, 56, 138],
+    water: [84, 116, 158], reed: [58, 72, 92], hill: [24, 28, 42], star: [208, 222, 246],
+  },
+  twilight: {
+    bg: '#050810', skyTop: [6, 12, 26], skyHor: [18, 26, 44], poolBot: [7, 6, 16],
+    light: [188, 234, 255], lightHi: [244, 252, 255],
+    shadow: [222, 120, 184], shadowDeep: [112, 46, 98],
+    water: [78, 130, 168], reed: [48, 78, 98], hill: [20, 32, 48], star: [194, 228, 255],
+  },
+  ember: {
+    bg: '#090607', skyTop: [14, 9, 11], skyHor: [32, 18, 16], poolBot: [10, 5, 7],
+    light: [255, 214, 148], lightHi: [255, 248, 228],
+    shadow: [220, 88, 78], shadowDeep: [116, 36, 44],
+    water: [122, 86, 80], reed: [74, 52, 50], hill: [34, 22, 22], star: [240, 208, 190],
+  },
+  moss: {
+    bg: '#040807', skyTop: [7, 15, 14], skyHor: [18, 32, 28], poolBot: [4, 9, 10],
+    light: [212, 242, 208], lightHi: [246, 255, 244],
+    shadow: [88, 194, 186], shadowDeep: [34, 96, 104],
+    water: [72, 132, 122], reed: [52, 86, 74], hill: [18, 34, 30], star: [204, 236, 224],
+  },
+  monochrome: {
+    bg: '#050505', skyTop: [10, 10, 10], skyHor: [24, 24, 24], poolBot: [5, 5, 5],
+    light: [228, 228, 228], lightHi: [255, 255, 255],
+    shadow: [136, 136, 136], shadowDeep: [66, 66, 66],
+    water: [106, 106, 106], reed: [74, 74, 74], hill: [32, 32, 32], star: [206, 206, 206],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.obsidian;
+document.body.style.background = PAL.bg;
+
+// ─── Breath Cadence Engine ───────────────────────────────────────────────────
+function sampleBreath(tSec) {
+  if (P_BREATH === 'box') {
+    const u = tSec % 16;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale' };
+    if (u < 8) return { val: 1.0, phase: 'hold' };
+    if (u < 12) return { val: 1 - smoothstep(8, 12, u), phase: 'exhale' };
+    return { val: 0.0, phase: 'rest' };
+  }
+  if (P_BREATH === '478') {
+    const u = tSec % 19;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale' };
+    if (u < 11) return { val: 1.0, phase: 'hold' };
+    return { val: 1 - smoothstep(11, 19, u), phase: 'exhale' };
+  }
+  if (P_BREATH === 'free') {
+    const v = 0.5 + 0.5 * Math.sin(tSec * 0.48);
+    return { val: v, phase: Math.cos(tSec * 0.48) >= 0 ? 'inhale' : 'exhale' };
+  }
+  // Default: coherent 5.5s inhale / 5.5s exhale
+  const u = tSec % 11;
+  if (u < 5.5) return { val: 0.5 - 0.5 * Math.cos((u / 5.5) * Math.PI), phase: 'inhale' };
+  return { val: 0.5 + 0.5 * Math.cos(((u - 5.5) / 5.5) * Math.PI), phase: 'exhale' };
+}
+
+// ─── Canvases & Braille Grid ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0);
+let bCol = [];
+let bAlpha = new Float32Array(0);
+let bDirty = [];
+
+let stars = [], drops = [], ripples = [], reeds = [];
+
+function paintBackdrop() {
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, css(PAL.skyTop, 1));
+  g.addColorStop(0.49, css(PAL.skyHor, 1));
+  g.addColorStop(0.51, css(PAL.poolBot, 1));
+  g.addColorStop(1.0, css(PAL.poolBot, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function initScene() {
+  stars = [];
+  const sCount = clamp(Math.floor((W * H) / 14000), 36, 110);
+  for (let i = 0; i < sCount; i++) {
+    stars.push({
+      x: hash(i * 3.7) * W,
+      y: hash(i * 7.1) * (H * 0.44),
+      p: hash(i * 11.3) * 6.28,
+      spd: 0.9 + hash(i * 5.1) * 1.4,
+      sym: hash(i * 17.3) > 0.88 ? '+' : '.',
+    });
+  }
+  reeds = [];
+  const perSide = clamp(Math.floor(W / 120), 5, 11);
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < perSide; k++) {
+      reeds.push({
+        x: side < 0 ? 18 + k * 15 + hash(k * 7) * 6 : W - 18 - k * 15 - hash(k * 9) * 6,
+        h: 4 + Math.floor(hash(k * 13 + (side > 0 ? 5 : 1)) * 6),
+        p: hash(k * 19 + side) * 6.28,
+      });
+    }
+  }
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n);
+  bCol = new Array(n).fill(null);
+  bAlpha = new Float32Array(n);
+  bDirty = [];
+  initScene();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Simulation State ────────────────────────────────────────────────────────
+let tSec = 2.4;
+let dropTimer = 1.6;
+let wasAligned = false;
+
+// Seed one calm ripple on startup so the mirror water immediately feels alive
+ripples.push({ x: 0.50, y: 0.62, age: 0.8, strength: 1.0, resonance: false });
+
+function spawnThoughtDrop() {
+  const x = 0.24 + Math.random() * 0.52;
+  const targetY = 0.56 + Math.random() * 0.26;
+  drops.push({ x, y: 0.08 + Math.random() * 0.14, targetY, vy: 0.42 + Math.random() * 0.14 });
+}
+
+function update(dt) {
+  tSec += dt;
+
+  if (P_RIPPLES > 0.01) {
+    dropTimer -= dt * P_RIPPLES;
+    if (dropTimer <= 0) {
+      spawnThoughtDrop();
+      dropTimer = 3.2 + Math.random() * 3.8;
+    }
+  }
+
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.y += d.vy * dt;
+    if (d.y >= d.targetY) {
+      ripples.push({ x: d.x, y: d.targetY, age: 0, strength: 1.0, resonance: false });
+      drops.splice(i, 1);
+    }
+  }
+
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    ripples[i].age += dt;
+    if (ripples[i].age > 6.5) ripples.splice(i, 1);
+  }
+}
+
+// ─── Braille Helpers ─────────────────────────────────────────────────────────
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0;
+    bCol[idx] = null;
+    bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2);
+  const sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1;
+  const r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) {
+    bCol[idx] = col;
+    bAlpha[idx] = a;
+  }
+}
+
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    const m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS;
+    const r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+// ─── Render Split-World Obsidian Mirror Pool ─────────────────────────────────
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const cx = W * 0.5;
+  const horizonY = H * 0.49;
+  const breath = sampleBreath(tSec);
+
+  // Slow Jungian integration wave: Shadow Twin drifts out of phase and returns into alignment
+  const align = 0.5 + 0.5 * Math.sin(tSec * 0.22 - 0.5);
+  if (align > 0.96 && !wasAligned) {
+    wasAligned = true;
+    ripples.push({ x: 0.5, y: 0.53, age: 0, strength: 1.25, resonance: true });
+  } else if (align < 0.72) {
+    wasAligned = false;
+  }
+
+  const driftX = P_DRIFT * (1 - align) * Math.sin(tSec * 0.36) * Math.min(W * 0.11, 110);
+  const orbR = Math.min(H * 0.165, W * 0.13) * (0.90 + 0.13 * breath.val);
+  const aboveY = horizonY - orbR * 1.38;
+  const belowY = horizonY + orbR * 1.34;
+  const shadowColor = mix(PAL.shadow, PAL.light, align * 0.52);
+
+  // 1. Dual atmospheric glows: luminous gold-white above, deep twilight indigo below
+  const gTop = ctx.createRadialGradient(cx, aboveY, 4, cx, aboveY, orbR * 3.1);
+  gTop.addColorStop(0, css(PAL.light, 0.24 + 0.11 * breath.val));
+  gTop.addColorStop(0.55, css(PAL.light, 0.06));
+  gTop.addColorStop(1, css(PAL.light, 0));
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, W, horizonY);
+
+  const gBot = ctx.createRadialGradient(cx + driftX, belowY, 4, cx + driftX, belowY, orbR * 3.1);
+  gBot.addColorStop(0, css(shadowColor, 0.22 + 0.09 * breath.val));
+  gBot.addColorStop(0.55, css(PAL.shadowDeep, 0.07));
+  gBot.addColorStop(1, css(PAL.shadowDeep, 0));
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, horizonY, W, H - horizonY);
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Water-surface ripple shear function
+  function rippleOffset(px, py) {
+    const depthF = clamp((py - horizonY) / (H * 0.5), 0, 1);
+    let dx = Math.sin(py * 0.14 - tSec * 1.8) * (1.8 + depthF * 2.4);
+    for (const rp of ripples) {
+      const rpx = rp.x * W, rpy = rp.y * H;
+      const dist = Math.hypot((px - rpx) * 0.52, (py - rpy) * 1.85);
+      const waveR = rp.age * Math.min(W, H) * 0.14;
+      const band = Math.exp(-Math.pow((dist - waveR) / 18, 2)) * Math.exp(-rp.age * 0.45) * rp.strength;
+      dx += Math.sin((dist - waveR) * 0.38) * band * 16;
+    }
+    return dx;
+  }
+
+  // 2. Twinkling stars above & gently rippled star reflections below
+  for (const s of stars) {
+    const tw = 0.24 + 0.56 * (0.5 + 0.5 * Math.sin(tSec * s.spd + s.p));
+    ctx.fillStyle = css(PAL.star, tw * 0.80);
+    ctx.fillText(s.sym, s.x, s.y);
+    const ry = horizonY + (horizonY - s.y) * 0.92;
+    if (ry < H - CH * 2.2) {
+      const rx = s.x + rippleOffset(s.x, ry) * 0.65;
+      ctx.fillStyle = css(mix(PAL.water, PAL.star, 0.45), tw * 0.28);
+      ctx.fillText('·', rx, ry);
+    }
+  }
+
+  // 3. Faint silhouetted distant hills along the far horizon
+  const hRow = Math.floor(horizonY / CH);
+  for (let c = 0; c < COLS; c++) {
+    const nx = (c / COLS) * 2 - 1;
+    // Keep center sky clear around the lotus
+    const centerDip = smoothstep(0.18, 0.55, Math.abs(nx));
+    const ridgeH = Math.floor((Math.sin(nx * 4.5 + 0.6) * 0.5 + Math.cos(nx * 9.2) * 0.25 + 0.9) * 3.2 * centerDip);
+    for (let k = 1; k <= ridgeH; k++) {
+      const r = hRow - k;
+      if (r < 0) continue;
+      ctx.fillStyle = css(PAL.hill, 0.52 - k * 0.08);
+      ctx.fillText(k === ridgeH ? '^' : ':', (c + 0.5) * CW, (r + 0.5) * CH);
+    }
+  }
+
+  // 4. Sacred-Geometry Breathing Lotus Above & Submerged Shadow Twin Below (2x4 Braille!)
+  const segs = 168;
+  for (let pass = 0; pass < 2; pass++) {
+    const isShadow = pass === 1;
+    const ox = isShadow ? cx + driftX : cx;
+    const oy = isShadow ? belowY : aboveY;
+    const scaleY = isShadow ? 0.88 : 1.0;
+    const ringCol = isShadow ? shadowColor : PAL.light;
+    const innerCol = isShadow ? mix(PAL.shadow, PAL.lightHi, align * 0.42) : PAL.lightHi;
+    const rot = (isShadow ? -1 : 1) * tSec * 0.16;
+
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      // Outer breathing sanctuary circle
+      const rx = ox + Math.cos(a) * orbR;
+      const ry = oy + Math.sin(a) * orbR * scaleY;
+      if ((isShadow && ry > horizonY + 3) || (!isShadow && ry < horizonY - 3)) {
+        const wx = isShadow ? rx + rippleOffset(rx, ry) : rx;
+        setDot(wx, ry, ringCol, isShadow ? 0.74 : 0.92);
+      }
+
+      // 6-petal primary lotus curve
+      const petal1 = orbR * (0.44 + 0.36 * Math.abs(Math.cos(a * 3 + rot)));
+      const p1x = ox + Math.cos(a) * petal1;
+      const p1y = oy + Math.sin(a) * petal1 * scaleY;
+      if ((isShadow && p1y > horizonY + 3) || (!isShadow && p1y < horizonY - 3)) {
+        const wx = isShadow ? p1x + rippleOffset(p1x, p1y) : p1x;
+        setDot(wx, p1y, innerCol, isShadow ? 0.68 : 0.90);
+      }
+
+      // Delicate counter-rotating inner 12-petal bloom visible near peak inhale
+      if (breath.val > 0.15) {
+        const petal2 = orbR * (0.20 + 0.24 * breath.val * Math.abs(Math.sin(a * 6 - rot * 1.4)));
+        const p2x = ox + Math.cos(a) * petal2;
+        const p2y = oy + Math.sin(a) * petal2 * scaleY;
+        if ((isShadow && p2y > horizonY + 3) || (!isShadow && p2y < horizonY - 3)) {
+          const wx = isShadow ? p2x + rippleOffset(p2x, p2y) : p2x;
+          setDot(wx, p2y, isShadow ? PAL.shadow : PAL.light, (0.35 + 0.45 * breath.val) * (isShadow ? 0.72 : 0.86));
+        }
+      }
+    }
+  }
+
+  // 5. Concentric Thought-Ripples & Integration Resonance Rings on the Mirror Surface
+  for (const rp of ripples) {
+    const rad = rp.age * Math.min(W, H) * (rp.resonance ? 0.16 : 0.12);
+    const fade = Math.exp(-rp.age * (rp.resonance ? 0.42 : 0.52));
+    if (fade < 0.03) continue;
+    const rpx = rp.x * W, rpy = rp.y * H;
+    const rCol = rp.resonance ? mix(PAL.light, PAL.shadow, 0.35) : PAL.water;
+    const rSegs = 96;
+    for (let i = 0; i < rSegs; i++) {
+      const a = (i / rSegs) * Math.PI * 2;
+      const x = rpx + Math.cos(a) * rad * 1.85;
+      const y = rpy + Math.sin(a) * rad * 0.30;
+      if (y > horizonY + 3 && y < H - CH * 2.2) {
+        setDot(x, y, rCol, fade * (rp.resonance ? 0.92 : 0.82));
+      }
+    }
+  }
+
+  flushBraille();
+
+  // 6. Falling luminous thought-drops descending toward the mirror water
+  for (const d of drops) {
+    const px = d.x * W, py = d.y * H;
+    ctx.fillStyle = css(PAL.lightHi, 0.85);
+    ctx.fillText('·', px, py);
+    ctx.fillStyle = css(PAL.water, 0.42);
+    ctx.fillText('|', px, py - CH * 0.8);
+  }
+
+  // 7. Shimmering horizon waterline + Light & Shadow heart glyphs
+  for (let c = 0; c < COLS; c++) {
+    const px = (c + 0.5) * CW;
+    const distC = Math.abs(px - cx) / (W * 0.5);
+    const shim = 0.5 + 0.5 * Math.sin(c * 0.42 + tSec * 2.0);
+    const g = distC < 0.24 ? (shim > 0.48 ? '=' : '-') : (shim > 0.62 ? '~' : '·');
+    const col = mix(PAL.water, mix(PAL.light, shadowColor, 0.35), (1 - distC) * (0.45 + 0.35 * align));
+    ctx.fillStyle = css(col, 0.34 + (1 - distC) * 0.54);
+    ctx.fillText(g, px, (hRow + 0.5) * CH);
+  }
+
+  ctx.fillStyle = css(PAL.lightHi, 0.96);
+  ctx.fillText('✦', cx, aboveY);
+  const sCoreX = cx + driftX + rippleOffset(cx + driftX, belowY) * 0.45;
+  ctx.fillStyle = css(mix(PAL.shadow, PAL.lightHi, align * 0.72), 0.90);
+  ctx.fillText('◈', sCoreX, belowY);
+
+  // 8. Swaying shore reeds framing both sides + soft submerged reed reflections
+  for (const rd of reeds) {
+    for (let s = 0; s < rd.h; s++) {
+      const sway = Math.sin(tSec * 1.05 + rd.p + s * 0.38) * (s * 1.4);
+      const ch = s === rd.h - 1 ? ',' : (sway > 0.6 ? '/' : sway < -0.6 ? '\\' : '|');
+      ctx.fillStyle = css(PAL.reed, 0.54 + s * 0.04);
+      ctx.fillText(ch, rd.x + sway, horizonY - 8 - s * CH);
+      const ry = horizonY + 8 + s * CH * 0.8;
+      if (ry < H - CH * 2) {
+        ctx.fillStyle = css(PAL.reed, 0.20);
+        ctx.fillText(ch, rd.x + sway + rippleOffset(rd.x, ry) * 0.4, ry);
+      }
+    }
+  }
+
+  // 9. Optional quiet self-awareness & breath caption
+  if (P_PROMPTS) {
+    let cue;
+    if (align > 0.84) cue = `${breath.phase} · light and shadow meet in stillness`;
+    else if (ripples.some(r => r.age < 1.8 && !r.resonance)) cue = `${breath.phase} · watch the thought ripple and pass`;
+    else if (breath.phase === 'inhale') cue = 'inhale · notice what rests beneath the surface';
+    else if (breath.phase === 'hold') cue = 'hold · meet the reflection without judgment';
+    else cue = 'exhale · let the water return to glass';
+    ctx.font = `400 ${Math.max(10, Math.round(FS * 0.82))}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.fillStyle = css(mix(PAL.light, shadowColor, 0.25), 0.56);
+    ctx.fillText(cue, cx, H - Math.max(18, CH * 1.6));
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

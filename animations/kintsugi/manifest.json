@@ -1,0 +1,83 @@
+{
+  "id": "kintsugi",
+  "name": "Kintsugi",
+  "description": "Shadow work and quiet restoration in pure text: hand-thrown dark stoneware vessels gently fracture and mend with flowing molten gold lacquer in Unicode Braille, breathing in sync with a selectable meditation cadence as gold-leaf motes drift upward.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall pace of the ceramic mending and floating gold motes.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Ceramic glaze and precious metal lacquer finish.",
+      "defaultValue": "gold",
+      "options": [
+        "gold",
+        "silver",
+        "vermilion",
+        "platinum",
+        "monochrome"
+      ]
+    },
+    {
+      "key": "vessel",
+      "type": "select",
+      "label": "Vessel Form",
+      "description": "Japanese stoneware silhouette — cycle through all forms or hold one.",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "moon_jar",
+        "tea_bowl",
+        "vase"
+      ]
+    },
+    {
+      "key": "breathCadence",
+      "type": "select",
+      "label": "Breath Cadence",
+      "description": "Guided breathing rhythm pulsing through the luminous gold seams.",
+      "defaultValue": "coherent",
+      "options": [
+        "coherent",
+        "box",
+        "478",
+        "off"
+      ]
+    },
+    {
+      "key": "cycleTime",
+      "type": "range",
+      "label": "Cycle Time",
+      "description": "Seconds per full fracture, golden repair, and stillness cycle.",
+      "defaultValue": 48,
+      "min": 20,
+      "max": 120,
+      "step": 4,
+      "integer": true
+    },
+    {
+      "key": "prompts",
+      "type": "select",
+      "label": "Quiet Prompts",
+      "description": "Display gentle shadow-work and breath captions along the bottom margin.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}
