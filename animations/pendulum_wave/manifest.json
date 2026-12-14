@@ -1,15 +1,16 @@
 {
   "id": "pendulum_wave",
   "name": "Pendulum Wave",
-  "description": "A physics simulation of uncoupled pendulums with progressively shorter periods. Watch as they swing in and out of phase, creating mesmerizing travelling waves that periodically snap back into perfect, satisfying synchronization.",
+  "description": "A kinetic museum physics sculpture in pure text: uncoupled pendulums with graduated periods swing through travelling sine waves, double helices, and synchronized alignments. Switch between 3D Braille brass gantry with selectable viewing angles and classic 2D view.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
       "key": "speed",
       "type": "range",
       "label": "Speed",
+      "description": "Overall tempo of pendulum oscillation and phase evolution.",
       "defaultValue": 0.25,
       "min": 0.05,
       "max": 1,
@@ -20,18 +21,46 @@
       "key": "palette",
       "type": "select",
       "label": "Palette",
+      "description": "Pendulum bob illumination and brass gantry colour theme.",
       "defaultValue": "spectrum",
       "options": [
         "spectrum",
         "warm",
         "cool",
+        "brass",
         "mono"
+      ]
+    },
+    {
+      "key": "viewMode",
+      "type": "select",
+      "label": "View Mode",
+      "description": "Choose 3D perspective brass gantry sculpture or classic flat 2D view.",
+      "defaultValue": "3d",
+      "options": [
+        "3d",
+        "2d"
+      ]
+    },
+    {
+      "key": "viewAngle",
+      "type": "select",
+      "label": "3D Viewing Angle",
+      "description": "Camera angle in 3D mode: 3/4 gallery, down-the-barrel, broadside, overhead, or slow orbit.",
+      "defaultValue": "three_quarter",
+      "options": [
+        "three_quarter",
+        "end_on",
+        "side",
+        "overhead",
+        "orbit"
       ]
     },
     {
       "key": "pendulumCount",
       "type": "range",
       "label": "Pendulum Count",
+      "description": "Number of graduated pendulums suspended along the beam.",
       "defaultValue": 18,
       "min": 8,
       "max": 24,
@@ -42,6 +71,7 @@
       "key": "cycleTime",
       "type": "range",
       "label": "Cycle Time",
+      "description": "Seconds before all pendulums realign into a single synchronized wave.",
       "defaultValue": 8,
       "min": 4,
       "max": 16,
@@ -52,11 +82,23 @@
       "key": "swingAngle",
       "type": "range",
       "label": "Swing Angle",
-      "defaultValue": 0.4,
+      "description": "Maximum swing amplitude in radians.",
+      "defaultValue": 0.55,
       "min": 0.1,
       "max": 0.8,
       "step": 0.05,
       "integer": false
+    },
+    {
+      "key": "showRibbon",
+      "type": "select",
+      "label": "Phase Wave Ribbon",
+      "description": "Connect neighboring bobs with a glowing Braille phase-interference curve.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
     }
   ]
 }

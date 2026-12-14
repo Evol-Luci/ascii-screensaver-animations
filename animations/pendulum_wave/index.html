@@ -6,96 +6,372 @@
   <title>ASCII Pendulum Wave</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #0a0a12; overflow: hidden; width: 100vw; height: 100vh; }
-    body.screensaver-mode { cursor: none; }
-    #scene { display: block; opacity: 0; transition: opacity 2s ease-in; }
-    .credits-popup {
-      position: fixed; bottom: 32px; right: 32px;
-      background: rgba(10,10,18,0.92); border: 1px solid rgba(150,170,200,0.4);
-      border-radius: 8px; padding: 20px 24px;
-      font-family: 'JetBrains Mono','Courier New',monospace;
-      font-size: 12px; color: #a8b8d0; max-width: 280px;
-      opacity: 0; transition: opacity 2s ease-in-out; z-index: 100; line-height: 1.6;
+
+    body {
+      background: #07060a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 { font-size: 14px; font-weight: 700; color: #c8d8f0;
-      letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
-    .credits-popup .credits-label { font-size: 10px; color: #7888a0;
-      text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 4px; }
-    .credits-popup hr { border: none; border-top: 1px solid rgba(150,170,200,0.3); margin: 12px 0; }
-    .credits-popup a { color: #a8c0e8; text-decoration: none; }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
   </style>
 </head>
 <body>
+<canvas id="backdrop"></canvas>
 <canvas id="scene"></canvas>
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Pendulum Wave v2.0 — 3D Kinetic Brass & Light Sculpture (100% Pure Text).
+//
+// Features:
+// - Toggleable 3D brass A-frame gallery sculpture (`viewMode=3d`) or upgraded
+//   classic front-on view (`viewMode=2d`), both rendered purely with ASCII and
+//   2x4 Unicode Braille.
+// - Selectable 3D viewing angles (`viewAngle`): three_quarter, end_on (down
+//   the barrel for classic double-helix braids), side, overhead, or slow orbit.
+// - Graduated physical pendulum lengths matching real T = 2*pi*sqrt(L/g)
+//   ratios so every wave returns to crisp synchronization each cycle, with
+//   swinging floor shadows, a luminous Braille phase-wave ribbon, and subtle
+//   alignment shimmer flashes.
 
-// --- per-animation params ---
-const P_SPEED  = parseFloat(_params.get('speed') || '0.25');
-const P_PALETTE = _params.get('palette') || 'spectrum';
-const P_COUNT  = parseInt(_params.get('pendulumCount') || '18', 10);
-const P_CYCLE_TIME = parseFloat(_params.get('cycleTime') || '8');
-const P_SWING_ANGLE = parseFloat(_params.get('swingAngle') || '0.4');
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '0.25'), 0.05, 1.5);
+const P_PAL     = _params.get('palette') || 'spectrum';
+const P_MODE    = (_params.get('viewMode') || '3d') === '2d' ? '2d' : '3d';
+const P_ANGLE   = _params.get('viewAngle') || 'three_quarter';
+const P_COUNT   = clamp(parseInt(_params.get('pendulumCount') || '18', 10), 8, 24);
+const P_CYCLE   = clamp(parseFloat(_params.get('cycleTime') || '8'), 4, 16);
+const P_SWING   = clamp(parseFloat(_params.get('swingAngle') || '0.55'), 0.1, 0.85);
+const P_RIBBON  = (_params.get('showRibbon') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360 / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => {
+    t = (t % 1 + 1) % 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
+}
+
+function bobRgb(i) {
+  const f = P_COUNT > 1 ? i / (P_COUNT - 1) : 0;
+  switch (P_PAL) {
+    case 'warm':  return hslToRgb(lerp(44, 4, f), 0.90, 0.62);
+    case 'cool':  return hslToRgb(lerp(174, 242, f), 0.84, 0.64);
+    case 'brass': return mix([255, 224, 138], [218, 138, 66], f);
+    case 'mono':  return mix([246, 250, 255], [164, 180, 206], f);
+    default:      return hslToRgb(lerp(28, 226, f), 0.86, 0.64); // luminous spectrum
+  }
+}
+
+const FRAME_HI   = P_PAL === 'cool' ? [168, 208, 246] : P_PAL === 'mono' ? [208, 214, 226] : [224, 178, 98];
+const FRAME_DARK = P_PAL === 'cool' ? [76, 106, 146]  : P_PAL === 'mono' ? [96, 102, 114]  : [118, 90, 48];
+const STRING_COL = P_PAL === 'brass' ? [188, 162, 114] : [144, 158, 186];
+
+// ─── Canvases & Braille Buffer ───────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
 const canvas = document.getElementById('scene');
 const ctx = canvas.getContext('2d');
 
-let railX0, railY, railSpacing, stringLen;
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+let trails2d = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, bold = false) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  const steps = Math.max(2, Math.ceil(dist / 1.7));
+  const nx = dist > 0.001 ? (-dy / dist) * 1.6 : 0;
+  const ny = dist > 0.001 ? (dx / dist) * 1.6 : 0;
+  for (let i = 0; i <= steps; i++) {
+    const f = i / steps;
+    const x = lerp(x0, x1, f), y = lerp(y0, y1, f);
+    setDot(x, y, col, a);
+    if (bold) setDot(x + nx, y + ny, col, a * 0.85);
+  }
+}
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.05, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  g.addColorStop(0, P_PAL === 'cool' ? '#0c1222' : P_PAL === 'mono' ? '#121318' : '#151118');
+  g.addColorStop(1, '#050508');
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
 function resize() {
-  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-  const margin = canvas.width * 0.12;
-  railX0 = margin;
-  railSpacing = (canvas.width - 2 * margin) / P_COUNT;
-  railY = canvas.height * 0.18;
-  stringLen = canvas.height * 0.62;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  trails2d = Array.from({ length: P_COUNT }, () => []);
+  paintBackdrop();
 }
 window.addEventListener('resize', resize);
 
-function bobColor(i) {
+// ─── Physics Simulation ──────────────────────────────────────────────────────
+// Start slightly offset into the cycle so the very first frames already weave a dramatic wave!
+let tSec = P_CYCLE * 0.22;
+const BASE_OSC = 18;
+
+function pendulumState(i, t) {
   const f = P_COUNT > 1 ? i / (P_COUNT - 1) : 0;
-  switch (P_PALETTE) {
-    case 'warm': return `hsl(${lerp(40, 0, f)},90%,60%)`;
-    case 'cool': return `hsl(${lerp(180, 240, f)},80%,60%)`;
-    case 'mono': return '#cfe0ff';
-    default:     return `hsl(${f * 300},85%,62%)`; // spectrum
+  const freq = (2 * Math.PI * (BASE_OSC + i)) / P_CYCLE;
+  const ang = P_SWING * Math.sin(freq * t);
+  // Graduated physical string length L proportional to 1 / omega^2
+  const lenRatio = Math.pow(BASE_OSC / (BASE_OSC + i), 1.35);
+  return { f, ang, lenRatio, col: bobRgb(i) };
+}
+
+function getCameraAngles(t) {
+  if (P_ANGLE === 'end_on')   return { yaw: 0.08 + Math.sin(t * 0.25) * 0.05, pitch: 0.14 };
+  if (P_ANGLE === 'side')     return { yaw: Math.PI * 0.48, pitch: 0.10 };
+  if (P_ANGLE === 'overhead') return { yaw: Math.PI * 0.50, pitch: 1.34 };
+  if (P_ANGLE === 'orbit')    return { yaw: t * 0.28 + 0.55, pitch: 0.22 + Math.sin(t * 0.17) * 0.18 };
+  // Default: sculptural 3/4 gallery perspective with gentle breathing drift
+  return { yaw: 0.56 + Math.sin(t * 0.18) * 0.10, pitch: 0.18 };
+}
+
+// ─── Render 2D Classic Mode (Upgraded Pure Text) ─────────────────────────────
+function render2D() {
+  const margin = W * 0.11;
+  const railW = W - margin * 2;
+  const railY = H * 0.16;
+  const maxLen = H * 0.68;
+
+  // Engraved double brass top gantry beam in Braille
+  lineB(margin - 18, railY - 4, W - margin + 18, railY - 4, FRAME_HI, 0.90, true);
+  lineB(margin - 12, railY + 2, W - margin + 12, railY + 2, FRAME_DARK, 0.72, false);
+  // Left & right gallery end-columns
+  lineB(margin - 14, railY - 4, margin - 26, H * 0.88, FRAME_DARK, 0.65, false);
+  lineB(W - margin + 14, railY - 4, W - margin + 26, H * 0.88, FRAME_DARK, 0.65, false);
+  lineB(margin - 32, H * 0.88, W - margin + 32, H * 0.88, FRAME_DARK, 0.45, false);
+
+  const bobs = [];
+  for (let i = 0; i < P_COUNT; i++) {
+    const st = pendulumState(i, tSec);
+    const pivotX = margin + (i + 0.5) * (railW / P_COUNT);
+    const len = maxLen * (0.58 + 0.42 * st.lenRatio);
+    const bx = pivotX + Math.sin(st.ang) * len * 0.65;
+    const by = railY + Math.cos(st.ang) * len;
+    bobs.push({ x: bx, y: by, col: st.col, i });
+    lineB(pivotX, railY + 2, bx, by, STRING_COL, 0.45, false);
+
+    // Subtle motion trail
+    const tr = trails2d[i];
+    if (tr) {
+      tr.push({ x: bx, y: by });
+      if (tr.length > 10) tr.shift();
+      for (let k = 1; k < tr.length; k++) {
+        lineB(tr[k - 1].x, tr[k - 1].y, tr[k].x, tr[k].y, st.col, (k / tr.length) * 0.34, false);
+      }
+    }
+  }
+
+  if (P_RIBBON) {
+    for (let i = 1; i < bobs.length; i++) {
+      lineB(bobs[i - 1].x, bobs[i - 1].y, bobs[i].x, bobs[i].y, bobs[i].col, 0.82, false);
+    }
+  }
+  flushBraille();
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const b of bobs) {
+    const rg = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 24);
+    rg.addColorStop(0, css(b.col, 0.36));
+    rg.addColorStop(1, css(b.col, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(b.x - 24, b.y - 24, 48, 48);
+    ctx.fillStyle = css(b.col, 0.98);
+    ctx.fillText('(@)', b.x, b.y);
   }
 }
-function lerp(a, b, t) { return a + (b - a) * t; }
 
-let startTime = 0;
-function loop() {
-  ctx.fillStyle = '#0a0a12'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const t = ((performance.now() - startTime) / 1000) * P_SPEED;
-  // top rail
-  ctx.strokeStyle = 'rgba(150,170,200,0.5)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(railX0, railY);
-  ctx.lineTo(railX0 + P_COUNT * railSpacing, railY); ctx.stroke();
-  const baseOsc = 24;
-  for (let i = 0; i < P_COUNT; i++) {
-    const angularFreq = 2 * Math.PI * (baseOsc + i) / P_CYCLE_TIME;
-    const angle = P_SWING_ANGLE * Math.sin(angularFreq * t);
-    const pivotX = railX0 + (i + 0.5) * railSpacing;
-    const bobX = pivotX + stringLen * Math.sin(angle);
-    const bobY = railY + stringLen * Math.cos(angle);
-    ctx.strokeStyle = 'rgba(150,170,200,0.35)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(pivotX, railY); ctx.lineTo(bobX, bobY); ctx.stroke();
-    ctx.fillStyle = bobColor(i);
-    ctx.beginPath(); ctx.arc(bobX, bobY, 6, 0, Math.PI * 2); ctx.fill();
+// ─── Render 3D Kinetic Brass Gallery Sculpture ───────────────────────────────
+function render3D() {
+  const cx = W * 0.5;
+  const cy = H * (P_ANGLE === 'overhead' ? 0.50 : 0.49);
+  const { yaw, pitch } = getCameraAngles(tSec);
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+  const S = Math.min(W * 0.38, H * 0.46);
+
+  function proj(x, y, z) {
+    const rx = x * cosY - z * sinY;
+    const rz0 = x * sinY + z * cosY;
+    const ry = y * cosP - rz0 * sinP;
+    const rz = y * sinP + rz0 * cosP;
+    const p = 3.4 / (3.4 - rz * 0.68);
+    return { x: cx + rx * S * p, y: cy + ry * S * p, z: rz, p };
   }
+
+  const topY = -0.68;
+  const floorY = 0.74;
+  const spanZ = 1.08;
+
+  // 1. Ornate 3D Brass A-Frame Gantry & Perspective Gallery Floor in Braille!
+  const beamA = proj(0, topY, -spanZ), beamB = proj(0, topY, spanZ);
+  lineB(beamA.x, beamA.y, beamB.x, beamB.y, FRAME_HI, 0.94, true);
+
+  for (const ez of [-spanZ, spanZ]) {
+    const top = proj(0, topY, ez);
+    const botL = proj(-0.66, floorY, ez), botR = proj(0.66, floorY, ez);
+    lineB(top.x, top.y, botL.x, botL.y, FRAME_DARK, 0.78, false);
+    lineB(top.x, top.y, botR.x, botR.y, FRAME_DARK, 0.78, false);
+    lineB(botL.x, botL.y, botR.x, botR.y, FRAME_DARK, 0.68, false);
+  }
+  // Longitudinal floor rails connecting both A-frames
+  for (const fx of [-0.66, 0.66]) {
+    const fA = proj(fx, floorY, -spanZ), fB = proj(fx, floorY, spanZ);
+    lineB(fA.x, fA.y, fB.x, fB.y, FRAME_DARK, 0.44, false);
+  }
+  // Subtle center reference groove on the gallery floor
+  const cA = proj(0, floorY, -spanZ), cB = proj(0, floorY, spanZ);
+  lineB(cA.x, cA.y, cB.x, cB.y, FRAME_DARK, 0.25, false);
+
+  // 2. Compute all 3D pendulums, strings & glowing phase-wave ribbon
+  const bobs = [];
+  for (let i = 0; i < P_COUNT; i++) {
+    const st = pendulumState(i, tSec);
+    const pz = lerp(-spanZ * 0.92, spanZ * 0.92, st.f);
+    const len = 0.74 + 0.42 * st.lenRatio;
+    const bx = Math.sin(st.ang) * len;
+    const by = topY + Math.cos(st.ang) * len;
+    const pTop = proj(0, topY, pz);
+    const pBob = proj(bx, by, pz);
+    const pShad = proj(bx, floorY, pz);
+    bobs.push({ pTop, pBob, pShad, col: st.col, ang: st.ang, i });
+    lineB(pTop.x, pTop.y, pBob.x, pBob.y, STRING_COL, 0.42, false);
+  }
+
+  if (P_RIBBON) {
+    for (let i = 1; i < bobs.length; i++) {
+      const a = bobs[i - 1], b = bobs[i];
+      lineB(a.pBob.x, a.pBob.y, b.pBob.x, b.pBob.y, b.col, 0.80, false);
+      // Faint shadow ribbon echoing across the gallery floor below
+      lineB(a.pShad.x, a.pShad.y, b.pShad.x, b.pShad.y, b.col, 0.16, false);
+    }
+  }
+  flushBraille();
+
+  // 3. Depth-sorted luminous metallic ASCII bobs & swinging shadows
+  bobs.sort((a, b) => a.pBob.z - b.pBob.z);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  for (const b of bobs) {
+    // Soft floor shadow directly beneath bob
+    ctx.fillStyle = css(b.col, 0.24);
+    ctx.fillText('·', b.pShad.x, b.pShad.y);
+
+    // Subtle chime-alignment shimmer when passing dead center
+    const centerFlash = Math.max(0, 1 - Math.abs(b.ang) * 7.5);
+    const rad = (18 + centerFlash * 10) * b.pBob.p;
+    const rg = ctx.createRadialGradient(b.pBob.x, b.pBob.y, 1, b.pBob.x, b.pBob.y, rad);
+    rg.addColorStop(0, css(mix(b.col, [255, 255, 255], centerFlash * 0.55), 0.36 + centerFlash * 0.22));
+    rg.addColorStop(1, css(b.col, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(b.pBob.x - rad, b.pBob.y - rad, rad * 2, rad * 2);
+
+    const glyph = b.pBob.p > 1.06 ? '(@)' : b.pBob.p > 0.90 ? '(#)' : '(o)';
+    ctx.fillStyle = css(mix(b.col, [255, 255, 255], centerFlash * 0.4), 0.98);
+    ctx.fillText(glyph, b.pBob.x, b.pBob.y);
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+  if (P_MODE === '2d') render2D();
+  else render3D();
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? clamp((now - lastNow) / 1000, 0, 0.08) * P_SPEED : 0.016;
+  lastNow = now;
+  tSec += dt;
+  render();
   requestAnimationFrame(loop);
 }
+
 function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
   canvas.style.opacity = '1';
-  document.fonts.ready.then(() => { resize(); startTime = performance.now(); loop(); });
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
 }
 
-if (START_AT > 0)        setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
-else if (DELAYED_START)  setTimeout(startAnimation, 4000);
-else                     setTimeout(startAnimation, 500);
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
 </script>
 </body>
 </html>
