@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "animations": [
     {
       "id": "dna",
@@ -3089,6 +3089,269 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/orrery/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/orrery/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/orrery/preview.gif"
+      ]
+    },
+    {
+      "id": "kintsugi",
+      "name": "Kintsugi",
+      "description": "Shadow work and quiet restoration in pure text: hand-thrown dark stoneware vessels gently fracture and mend with flowing molten gold lacquer in Unicode Braille, breathing in sync with a selectable meditation cadence as gold-leaf motes drift upward.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/kintsugi/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall pace of the ceramic mending and floating gold motes.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Ceramic glaze and precious metal lacquer finish.",
+          "defaultValue": "gold",
+          "options": [
+            "gold",
+            "silver",
+            "vermilion",
+            "platinum",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "vessel",
+          "type": "select",
+          "label": "Vessel Form",
+          "description": "Japanese stoneware silhouette \u2014 cycle through all forms or hold one.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "moon_jar",
+            "tea_bowl",
+            "vase"
+          ]
+        },
+        {
+          "key": "breathCadence",
+          "type": "select",
+          "label": "Breath Cadence",
+          "description": "Guided breathing rhythm pulsing through the luminous gold seams.",
+          "defaultValue": "coherent",
+          "options": [
+            "coherent",
+            "box",
+            "478",
+            "off"
+          ]
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "description": "Seconds per full fracture, golden repair, and stillness cycle.",
+          "defaultValue": 48,
+          "min": 20,
+          "max": 120,
+          "step": 4,
+          "integer": true
+        },
+        {
+          "key": "prompts",
+          "type": "select",
+          "label": "Quiet Prompts",
+          "description": "Display gentle shadow-work and breath captions along the bottom margin.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/kintsugi/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/kintsugi/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/kintsugi/preview.gif"
+      ]
+    },
+    {
+      "id": "singing_bowl",
+      "name": "Singing Bowl",
+      "description": "Somatic meditation and breathwork in pure text: a hand-hammered bronze Tibetan singing bowl in Unicode Braille with a gliding striker mallet, blooming with standing-wave ASCII cymatic water geometry and radiating harmonic overtone rings synced to your breath.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/singing_bowl/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall pace of the striker orbit, water cymatics, and overtone rings.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Bronze patina and temple candlelight colour palette.",
+          "defaultValue": "bronze",
+          "options": [
+            "bronze",
+            "jade",
+            "indigo",
+            "rose_gold",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "breathCadence",
+          "type": "select",
+          "label": "Breath Cadence",
+          "description": "Guided breathing rhythm driving the water resonance and harmonic stillness.",
+          "defaultValue": "coherent",
+          "options": [
+            "coherent",
+            "box",
+            "478",
+            "free"
+          ]
+        },
+        {
+          "key": "harmonics",
+          "type": "select",
+          "label": "Harmonic Symmetry",
+          "description": "Cymatic standing-wave fold symmetry \u2014 cycle smoothly or hold one mode.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "4",
+            "6",
+            "8",
+            "12"
+          ]
+        },
+        {
+          "key": "overtoneRings",
+          "type": "select",
+          "label": "Overtone Rings",
+          "description": "Radiate faint concentric sound-wave rings outward from the bronze rim.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "prompts",
+          "type": "select",
+          "label": "Quiet Prompts",
+          "description": "Display gentle breath and listening captions along the bottom margin.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/singing_bowl/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/singing_bowl/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/singing_bowl/preview.gif"
+      ]
+    },
+    {
+      "id": "still_mirror",
+      "name": "Still Mirror",
+      "description": "Jungian shadow work and quiet self-awareness in pure text: a breathing sacred-geometry lotus floats above an obsidian mirror pool while its twilight Shadow Twin drifts beneath the waterline, warping under passing thought-ripples before aligning back into stillness.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/still_mirror/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall tempo of ripples, breath rhythm, and shadow alignment.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Mirror pool atmosphere and light-vs-shadow colour contrast.",
+          "defaultValue": "obsidian",
+          "options": [
+            "obsidian",
+            "twilight",
+            "ember",
+            "moss",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "breathCadence",
+          "type": "select",
+          "label": "Breath Cadence",
+          "description": "Guided breathing rhythm expanding the lotus and shadow reflection.",
+          "defaultValue": "coherent",
+          "options": [
+            "coherent",
+            "box",
+            "478",
+            "free"
+          ]
+        },
+        {
+          "key": "thoughtRipples",
+          "type": "range",
+          "label": "Thought Ripples",
+          "description": "How frequently falling thought-drops disturb the mirror pool (0 for pure glass).",
+          "defaultValue": 0.6,
+          "min": 0,
+          "max": 1.5,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "shadowDrift",
+          "type": "range",
+          "label": "Shadow Drift",
+          "description": "How widely the submerged Shadow Twin wanders before re-integrating with the light.",
+          "defaultValue": 0.7,
+          "min": 0,
+          "max": 1.5,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "prompts",
+          "type": "select",
+          "label": "Quiet Prompts",
+          "description": "Display gentle self-awareness and breath captions along the bottom margin.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/still_mirror/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/still_mirror/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/still_mirror/preview.gif"
       ]
     }
   ]
