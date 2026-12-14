@@ -3353,6 +3353,299 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/still_mirror/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/still_mirror/preview.gif"
       ]
+    },
+    {
+      "id": "bioluminescent_tide",
+      "name": "Bioluminescent Tide",
+      "description": "A midnight crescent cove in pure text: dark ocean swells roll ashore and ignite in electric dinoflagellate cyan glow along breaking crests, weaving Braille foam lace and leaving slowly fading neon-blue trails across wet dark sand beneath mirrored stars.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bioluminescent_tide/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall tempo of incoming ocean swells and shimmering plankton sparks.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Bioluminescent plankton and midnight shoreline glow palette.",
+          "defaultValue": "cyan",
+          "options": [
+            "cyan",
+            "emerald",
+            "violet",
+            "moonlit",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "wavePace",
+          "type": "range",
+          "label": "Wave Pace",
+          "description": "How frequently breaking swells wash up the crescent beach.",
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Bioluminescence",
+          "description": "Brightness and persistence of the glowing surf and wet-sand trails.",
+          "defaultValue": 1,
+          "min": 0.3,
+          "max": 1.6,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "starlight",
+          "type": "select",
+          "label": "Starry Sky & Headland",
+          "description": "Show the night sky constellations, crescent moon, and wet-sand reflections.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bioluminescent_tide/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bioluminescent_tide/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/bioluminescent_tide/preview.gif"
+      ]
+    },
+    {
+      "id": "cathedral_rose",
+      "name": "Cathedral Rose",
+      "description": "Gothic stained glass in pure text: a monumental rose window of fine 2x4 Unicode Braille stone tracery glows with jewel-toned ASCII glass panes as a slow sun arc casts shifting diagonal shafts of colored light through floating cathedral dust motes.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cathedral_rose/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Speed of the sweeping sunbeam arc, floating dust, and glass shimmer.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Stained-glass jewel tones and cathedral lighting atmosphere.",
+          "defaultValue": "cathedral",
+          "options": [
+            "cathedral",
+            "dawn",
+            "moonlight",
+            "emerald",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "tracery",
+          "type": "select",
+          "label": "Tracery Style",
+          "description": "Architectural stonework pattern: Gothic radial, Flamboyant curves, or Kaleidoscope.",
+          "defaultValue": "gothic",
+          "options": [
+            "gothic",
+            "flamboyant",
+            "kaleidoscope"
+          ]
+        },
+        {
+          "key": "sunbeams",
+          "type": "select",
+          "label": "Volumetric Sunbeams",
+          "description": "Cast shifting diagonal shafts of colored stained-glass light across the nave.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "dustMotes",
+          "type": "range",
+          "label": "Incense Dust",
+          "description": "Density of slow dust motes sparkling inside the colored shafts of light.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.2,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cathedral_rose/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cathedral_rose/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/cathedral_rose/preview.gif"
+      ]
+    },
+    {
+      "id": "lantern_festival",
+      "name": "Lantern Festival",
+      "description": "Yi Peng night valley in pure text: warm paper sky lanterns ignite and launch in living waves from a temple riverbank, curving upward in shifting mountain breezes across three parallax planes while floating lotus river lanterns and reflections shimmer below.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lantern_festival/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall ascent pace of sky lanterns, river drift, and valley breezes.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Festival sky and paper-lantern firelight colour palette.",
+          "defaultValue": "festival",
+          "options": [
+            "festival",
+            "harvest",
+            "sakura",
+            "moonlit",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "lanternCount",
+          "type": "range",
+          "label": "Lantern Density",
+          "description": "How many sky and river lanterns fill the valley night.",
+          "defaultValue": 48,
+          "min": 18,
+          "max": 85,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "wind",
+          "type": "range",
+          "label": "Valley Breeze",
+          "description": "Strength and direction of the thermal breeze curving the lantern stream.",
+          "defaultValue": 0.4,
+          "min": -1.5,
+          "max": 1.5,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "riverReflection",
+          "type": "select",
+          "label": "River & Krathongs",
+          "description": "Render shimmering water reflections and floating lotus river lanterns.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lantern_festival/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lantern_festival/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lantern_festival/preview.gif"
+      ]
+    },
+    {
+      "id": "rainy_alley",
+      "name": "Rainy Alley",
+      "description": "A living midnight neon alleyway in pure text: flickering vertical signs, swaying paper lanterns, and sagging Braille utility wires overlook rain-slicked cobblestones where pedestrians with umbrellas stroll past, distant headlights sweep the mist, steam rises, and puddles ripple.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall speed of rainfall, gusts, steam, and passing street life.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Midnight city neon and lantern lighting palette.",
+          "defaultValue": "tokyo",
+          "options": [
+            "tokyo",
+            "kyoto",
+            "blade",
+            "amber",
+            "monochrome"
+          ]
+        },
+        {
+          "key": "rainDensity",
+          "type": "range",
+          "label": "Rain Density",
+          "description": "Intensity of falling rain streaks and splashing puddle rings.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "flicker",
+          "type": "select",
+          "label": "Neon Flicker",
+          "description": "Occasional authentic ballast flicker on older neon alley signs.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "steam",
+          "type": "select",
+          "label": "Street Steam & Traffic",
+          "description": "Show rising sidewalk vent steam, umbrella pedestrians, and passing headlights.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/preview.gif"
+      ]
     }
   ]
 }
