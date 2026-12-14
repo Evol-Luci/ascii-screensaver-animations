@@ -1,0 +1,69 @@
+{
+  "id": "cathedral_rose",
+  "name": "Cathedral Rose",
+  "description": "Gothic stained glass in pure text: a monumental rose window of fine 2x4 Unicode Braille stone tracery glows with jewel-toned ASCII glass panes as a slow sun arc casts shifting diagonal shafts of colored light through floating cathedral dust motes.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Speed of the sweeping sunbeam arc, floating dust, and glass shimmer.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Stained-glass jewel tones and cathedral lighting atmosphere.",
+      "defaultValue": "cathedral",
+      "options": [
+        "cathedral",
+        "dawn",
+        "moonlight",
+        "emerald",
+        "monochrome"
+      ]
+    },
+    {
+      "key": "tracery",
+      "type": "select",
+      "label": "Tracery Style",
+      "description": "Architectural stonework pattern: Gothic radial, Flamboyant curves, or Kaleidoscope.",
+      "defaultValue": "gothic",
+      "options": [
+        "gothic",
+        "flamboyant",
+        "kaleidoscope"
+      ]
+    },
+    {
+      "key": "sunbeams",
+      "type": "select",
+      "label": "Volumetric Sunbeams",
+      "description": "Cast shifting diagonal shafts of colored stained-glass light across the nave.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "dustMotes",
+      "type": "range",
+      "label": "Incense Dust",
+      "description": "Density of slow dust motes sparkling inside the colored shafts of light.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.2,
+      "integer": false
+    }
+  ]
+}

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Bioluminescent Tide</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #03060f;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Bioluminescent Tide — Midnight Glowing Cove (100% Pure Text: ASCII + Braille).
+//
+// Looking along a hushed crescent cove under a starry night sky:
+// - Dark swells roll smoothly from the distant horizon, lighting up along
+//   their crests as agitation triggers electric dinoflagellate luminescence.
+// - Each breaking shoreline wave weaves crisp 2x4 Unicode Braille foam lace
+//   and deposits a glowing wet-sand bioluminescent memory buffer that slowly
+//   fades back into dark wet sand as the tide recedes.
+// - Subtle headland silhouettes, a crescent moon, mirrored constellations on
+//   the tide flats, and nocturnal sea-spray sparkles complete the cove.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL   = _params.get('palette') || 'cyan';
+const P_PACE  = clamp(parseFloat(_params.get('wavePace') ?? '1'), 0.4, 2);
+const P_GLOW  = clamp(parseFloat(_params.get('glowIntensity') ?? '1'), 0.3, 1.6);
+const P_STARS = (_params.get('starlight') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Bioluminescent Palettes ─────────────────────────────────────────────────
+const PALETTES = {
+  cyan: {
+    bg: '#03060f', skyTop: [3, 6, 16], skyHor: [8, 18, 36], seaDeep: [5, 14, 30], sand: [3, 6, 12],
+    bioDark: [18, 108, 218], bio: [44, 214, 255], bioHi: [214, 255, 255],
+    swell: [24, 62, 112], cliff: [14, 22, 38], star: [192, 226, 255], moon: [224, 242, 255],
+  },
+  emerald: {
+    bg: '#030a0a', skyTop: [3, 10, 12], skyHor: [9, 28, 28], seaDeep: [5, 22, 24], sand: [3, 8, 9],
+    bioDark: [16, 134, 128], bio: [48, 242, 194], bioHi: [216, 255, 242],
+    swell: [20, 74, 72], cliff: [12, 28, 28], star: [194, 244, 232], moon: [226, 255, 244],
+  },
+  violet: {
+    bg: '#06040f', skyTop: [6, 5, 18], skyHor: [18, 14, 42], seaDeep: [10, 10, 32], sand: [5, 4, 12],
+    bioDark: [108, 56, 226], bio: [168, 118, 255], bioHi: [236, 226, 255],
+    swell: [42, 36, 98], cliff: [18, 16, 36], star: [218, 204, 255], moon: [238, 232, 255],
+  },
+  moonlit: {
+    bg: '#04060c', skyTop: [4, 7, 15], skyHor: [16, 24, 42], seaDeep: [9, 16, 32], sand: [4, 6, 11],
+    bioDark: [78, 126, 188], bio: [158, 212, 255], bioHi: [244, 252, 255],
+    swell: [36, 56, 88], cliff: [18, 24, 38], star: [216, 230, 255], moon: [255, 248, 224],
+  },
+  monochrome: {
+    bg: '#050505', skyTop: [6, 6, 6], skyHor: [20, 20, 20], seaDeep: [10, 10, 10], sand: [4, 4, 4],
+    bioDark: [96, 96, 96], bio: [198, 198, 198], bioHi: [255, 255, 255],
+    swell: [48, 48, 48], cliff: [24, 24, 24], star: [210, 210, 210], moon: [244, 244, 244],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.cyan;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Buffers ──────────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+let sandGlow = new Float32Array(0); // persistent wet-sand bioluminescence buffer!
+let stars = [], spray = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+function paintBackdrop() {
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, css(PAL.skyTop, 1));
+  g.addColorStop(0.28, css(PAL.skyHor, 1));
+  g.addColorStop(0.30, css(PAL.seaDeep, 1));
+  g.addColorStop(0.78, css(PAL.sand, 1));
+  g.addColorStop(1.0, css(PAL.sand, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function initScene() {
+  stars = [];
+  const count = clamp(Math.floor((W * H) / 14000), 34, 95);
+  for (let i = 0; i < count; i++) {
+    stars.push({
+      x: hash(i * 3.9) * W,
+      y: hash(i * 7.3) * (H * 0.27),
+      p: hash(i * 11.1) * 6.28,
+      spd: 0.9 + hash(i * 5.3) * 1.6,
+      sym: hash(i * 19.1) > 0.86 ? '+' : '.',
+    });
+  }
+  spray = [];
+  for (let i = 0; i < 24; i++) {
+    spray.push({ x: Math.random(), y: 0.65 + Math.random() * 0.25, vx: (Math.random() - 0.5) * 0.03, vy: -0.02 - Math.random() * 0.04, p: Math.random() * 6.28 });
+  }
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  sandGlow = new Float32Array(n);
+  initScene();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Wave Kinematics & Bioluminescent Wet-Sand Memory ────────────────────────
+let tSec = 1.6;
+
+function shoreEdgeY(nx, t) {
+  const waveT = t * 0.55 * P_PACE;
+  // Asymmetric swash: swift surge up the cove, slow glassy retreat!
+  const surge = Math.sin(waveT) + 0.25 * Math.sin(waveT * 2 - 0.6);
+  const secondary = Math.sin(waveT * 0.62 + 2.1) * 0.35;
+  const baseY = H * 0.72 + (surge * 0.72 + secondary) * H * 0.11;
+  const coveArc = Math.sin(nx * Math.PI) * H * 0.12;
+  const organic = Math.sin(nx * 10 + t * 0.85) * 8 + Math.cos(nx * 19 - t * 1.2) * 4;
+  return baseY - coveArc - organic;
+}
+
+function update(dt) {
+  tSec += dt;
+  // Decay bioluminescent wet-sand afterglow slowly like real dinoflagellates
+  const decay = Math.exp(-dt * (0.45 / Math.max(0.5, P_GLOW)));
+  for (let i = 0; i < sandGlow.length; i++) {
+    if (sandGlow[i] > 0.005) sandGlow[i] *= decay;
+    else sandGlow[i] = 0;
+  }
+
+  for (const sp of spray) {
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    if (sp.y < 0.48 || sp.x < 0 || sp.x > 1) {
+      sp.x = Math.random();
+      sp.y = 0.62 + Math.random() * 0.20;
+    }
+  }
+}
+
+// ─── Render Midnight Bioluminescent Cove ─────────────────────────────────────
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const horizonY = H * 0.28;
+  const hRow = Math.floor(horizonY / CH);
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  // 1. Night Sky Stars, Crescent Moon & Distant Cove Headlands
+  if (P_STARS) {
+    for (const s of stars) {
+      const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * s.spd + s.p));
+      ctx.fillStyle = css(PAL.star, tw * 0.82);
+      ctx.fillText(s.sym, s.x, s.y);
+    }
+    // Delicate ASCII crescent moon hanging over the right headland
+    const mx = W * 0.82, my = H * 0.12;
+    const mg = ctx.createRadialGradient(mx, my, 2, mx, my, 46);
+    mg.addColorStop(0, css(PAL.moon, 0.22));
+    mg.addColorStop(1, css(PAL.moon, 0));
+    ctx.fillStyle = mg;
+    ctx.fillRect(mx - 46, my - 46, 92, 92);
+    const moonArt = [' .-" ', '(_   ', '  `-"'];
+    moonArt.forEach((line, i) => {
+      ctx.fillStyle = css(PAL.moon, 0.90);
+      ctx.fillText(line, mx, my + (i - 1) * CH * 0.88);
+    });
+
+    // Subtle shadowed headlands hugging the left & right horizon
+    for (let c = 0; c < COLS; c++) {
+      const nx = c / COLS;
+      const edge = Math.max(0, 1 - nx * 4.2) + Math.max(0, (nx - 0.78) * 4.5);
+      if (edge <= 0.05) continue;
+      const ch = Math.floor(edge * 3.8 + Math.sin(nx * 24) * 0.6);
+      for (let k = 1; k <= ch; k++) {
+        ctx.fillStyle = css(PAL.cliff, 0.85);
+        ctx.fillText(k === ch ? '^' : ':', (c + 0.5) * CW, (hRow - k + 0.5) * CH);
+      }
+    }
+  }
+
+  // 2. Soft Electric-Blue Bioluminescent Surf Glow Strip along the cove curve
+  const midShoreY = shoreEdgeY(0.5, tSec);
+  const sg = ctx.createRadialGradient(W * 0.5, midShoreY, 10, W * 0.5, midShoreY, W * 0.52);
+  sg.addColorStop(0, css(PAL.bio, 0.18 * P_GLOW));
+  sg.addColorStop(0.55, css(PAL.bioDark, 0.08 * P_GLOW));
+  sg.addColorStop(1, css(PAL.bioDark, 0));
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, horizonY, W, H - horizonY);
+
+  // 3. Ocean Swells, Glowing Breaking Surf Crests & Fading Wet-Sand Bioluminescence!
+  for (let r = hRow; r < ROWS; r++) {
+    const py = (r + 0.5) * CH;
+    const seaDepth = clamp((py - horizonY) / (H - horizonY), 0, 1);
+    const off = r * COLS;
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW;
+      const nx = (c + 0.5) / COLS;
+      const edgeY = shoreEdgeY(nx, tSec);
+      const distEdge = py - edgeY;
+
+      if (distEdge < -CH * 0.8) {
+        // Open midnight cove water with rolling bioluminescent swell crests!
+        const perspY = Math.pow(Math.max(0.02, seaDepth), 0.62) * 34;
+        const swell = Math.sin(perspY - tSec * 2.4 * P_PACE + Math.sin(nx * 6.5) * 1.4);
+        const crestThresh = 0.70 - seaDepth * 0.12;
+        if (swell > crestThresh) {
+          const gVal = clamp((swell - crestThresh) / (1 - crestThresh), 0, 1) * P_GLOW;
+          const col = mix(PAL.bioDark, PAL.bioHi, clamp(gVal * 0.85, 0, 1));
+          const ch = gVal > 0.72 ? '=' : gVal > 0.38 ? '~' : '-';
+          ctx.fillStyle = css(col, clamp(0.28 + gVal * 0.64, 0, 0.96));
+          ctx.fillText(ch, px, py);
+        } else if ((c + r) % 3 === 0) {
+          ctx.fillStyle = css(PAL.swell, 0.22 + seaDepth * 0.24);
+          ctx.fillText(seaDepth < 0.25 ? '-' : '~', px, py);
+        }
+      } else if (Math.abs(distEdge) <= CH * 1.35) {
+        // Electric breaking surf crest — excites the sand glow buffer underneath!
+        const crest = 1 - Math.abs(distEdge) / (CH * 1.35);
+        const spark = 0.5 + 0.5 * Math.sin(c * 1.7 + r * 3.3 + tSec * 8.5);
+        const lum = clamp((crest * 0.78 + spark * 0.30) * P_GLOW, 0, 1);
+        sandGlow[off + c] = Math.max(sandGlow[off + c], lum * 0.95);
+        const col = mix(PAL.bio, PAL.bioHi, clamp(lum * 0.85, 0, 1));
+        const ch = lum > 0.82 ? (spark > 0.72 ? '✦' : '#') : lum > 0.52 ? '*' : '+';
+        ctx.fillStyle = css(col, clamp(0.55 + lum * 0.45, 0, 1));
+        ctx.fillText(ch, px, py);
+      } else {
+        // Dark wet sand below the breaking edge — glows softly from recent swash!
+        const mem = sandGlow[off + c];
+        if (mem > 0.06) {
+          const grain = hash(c * 19.3 + r * 37.1);
+          if (grain < mem * 1.35) {
+            const col = mix(PAL.bioDark, PAL.bioHi, clamp(mem * 0.75, 0, 1));
+            const ch = mem > 0.65 ? '+' : mem > 0.35 ? ':' : '·';
+            ctx.fillStyle = css(col, clamp(mem * 0.88, 0, 0.92));
+            ctx.fillText(ch, px, py);
+          }
+        } else if (P_STARS && hash(c * 23 + r * 41) > 0.988) {
+          // Tiny star reflection glinting on the glassy wet sand flats
+          ctx.fillStyle = css(PAL.star, 0.25 + 0.25 * Math.sin(tSec * 2 + c));
+          ctx.fillText('·', px, py);
+        }
+      }
+    }
+  }
+
+  // 4. Crisp 2x4 Unicode Braille Surf Foam Lace along the curved breaking edge!
+  const segs = Math.min(240, Math.floor(W / 3));
+  for (let i = 0; i <= segs; i++) {
+    const nx = i / segs;
+    const x = nx * W;
+    const y = shoreEdgeY(nx, tSec);
+    setDot(x, y, PAL.bioHi, clamp(0.92 * P_GLOW, 0.35, 1));
+    setDot(x, y + 3.5 + Math.sin(nx * 28 + tSec * 3) * 2, PAL.bio, clamp(0.75 * P_GLOW, 0.25, 0.95));
+    // Secondary trailing foam ribbon slightly seawards
+    if (i % 2 === 0) {
+      setDot(x, y - 8 + Math.cos(nx * 22 - tSec * 2.2) * 3, PAL.bioDark, clamp(0.55 * P_GLOW, 0.2, 0.8));
+    }
+  }
+  flushBraille();
+
+  // 5. Nocturnal bioluminescent sea-spray sparks drifting gently on the shore breeze
+  for (const sp of spray) {
+    const a = (0.20 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 3.2 + sp.p))) * P_GLOW;
+    ctx.fillStyle = css(PAL.bioHi, clamp(a, 0, 0.9));
+    ctx.fillText('·', sp.x * W, sp.y * H);
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

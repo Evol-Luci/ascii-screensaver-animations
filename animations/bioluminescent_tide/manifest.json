@@ -1,0 +1,68 @@
+{
+  "id": "bioluminescent_tide",
+  "name": "Bioluminescent Tide",
+  "description": "A midnight crescent cove in pure text: dark ocean swells roll ashore and ignite in electric dinoflagellate cyan glow along breaking crests, weaving Braille foam lace and leaving slowly fading neon-blue trails across wet dark sand beneath mirrored stars.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall tempo of incoming ocean swells and shimmering plankton sparks.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Bioluminescent plankton and midnight shoreline glow palette.",
+      "defaultValue": "cyan",
+      "options": [
+        "cyan",
+        "emerald",
+        "violet",
+        "moonlit",
+        "monochrome"
+      ]
+    },
+    {
+      "key": "wavePace",
+      "type": "range",
+      "label": "Wave Pace",
+      "description": "How frequently breaking swells wash up the crescent beach.",
+      "defaultValue": 1,
+      "min": 0.4,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Bioluminescence",
+      "description": "Brightness and persistence of the glowing surf and wet-sand trails.",
+      "defaultValue": 1,
+      "min": 0.3,
+      "max": 1.6,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "starlight",
+      "type": "select",
+      "label": "Starry Sky & Headland",
+      "description": "Show the night sky constellations, crescent moon, and wet-sand reflections.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}

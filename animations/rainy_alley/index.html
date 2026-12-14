@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Rainy Alley</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #06070d;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Rainy Alley — Midnight Neon Alleyway & Wet Reflections (100% Pure Text).
+//
+// Dynamic living city scene in 1-point perspective (ASCII + 2x4 Braille):
+// - Receding building facades with warm apartment windows (softly toggling on
+//   and off), recessed ramen doorway, sagging overhead utility wires, and
+//   gently swaying paper chochin lanterns.
+// - Glowing vertical neon signs ([RAMEN], [24H], [CAFE], [BAR], [OPEN]) with
+//   authentic fluorescent ballast flicker and vivid shimmering wet-street
+//   reflections across the dark cobblestones.
+// - Living street events: solitary pedestrians carrying curved Braille
+//   umbrellas strolling down the alley with wet reflections beneath them,
+//   distant car headlights/taillights sweeping across the misty alley mouth,
+//   curling street-grate steam tinted by neon, shifting rain squall gusts,
+//   and live concentric Braille puddle splash ripples.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL     = _params.get('palette') || 'tokyo';
+const P_RAIN    = clamp(parseFloat(_params.get('rainDensity') ?? '1'), 0.2, 2);
+const P_FLICKER = (_params.get('flicker') ?? '1') !== '0';
+const P_STEAM   = (_params.get('steam') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Midnight City Palettes ──────────────────────────────────────────────────
+const PALETTES = {
+  tokyo: {
+    bg: '#06070d', skyTop: [7, 9, 20], alleyFog: [18, 22, 38], street: [6, 8, 15],
+    wall: [72, 86, 118], wire: [86, 102, 134], rain: [152, 196, 240], ripple: [132, 212, 255],
+    sign1: [255, 76, 132], sign2: [64, 232, 255], sign3: [255, 194, 72], sign4: [190, 96, 255],
+    lantern: [255, 112, 68], lanternCore: [255, 228, 154], winLit: [255, 212, 132],
+    headlight: [236, 246, 255], taillight: [255, 68, 72], steam: [176, 198, 230],
+  },
+  kyoto: {
+    bg: '#080607', skyTop: [12, 9, 12], alleyFog: [28, 19, 18], street: [8, 6, 7],
+    wall: [96, 78, 72], wire: [108, 92, 86], rain: [194, 184, 176], ripple: [224, 188, 146],
+    sign1: [255, 118, 68], sign2: [255, 206, 112], sign3: [236, 86, 74], sign4: [255, 168, 94],
+    lantern: [255, 86, 56], lanternCore: [255, 236, 166], winLit: [255, 214, 136],
+    headlight: [255, 238, 206], taillight: [236, 62, 58], steam: [216, 198, 184],
+  },
+  blade: {
+    bg: '#05080e', skyTop: [6, 12, 24], alleyFog: [14, 30, 48], street: [4, 7, 14],
+    wall: [58, 92, 122], wire: [72, 112, 144], rain: [132, 214, 242], ripple: [82, 238, 255],
+    sign1: [0, 236, 255], sign2: [255, 126, 48], sign3: [255, 64, 148], sign4: [84, 255, 192],
+    lantern: [255, 134, 52], lanternCore: [255, 234, 168], winLit: [176, 238, 255],
+    headlight: [212, 252, 255], taillight: [255, 76, 62], steam: [142, 208, 232],
+  },
+  amber: {
+    bg: '#090705', skyTop: [14, 10, 7], alleyFog: [34, 23, 14], street: [8, 6, 4],
+    wall: [104, 82, 58], wire: [118, 94, 68], rain: [212, 186, 152], ripple: [242, 196, 124],
+    sign1: [255, 184, 68], sign2: [255, 132, 58], sign3: [255, 224, 136], sign4: [234, 154, 74],
+    lantern: [255, 138, 54], lanternCore: [255, 242, 184], winLit: [255, 218, 132],
+    headlight: [255, 244, 210], taillight: [242, 82, 54], steam: [224, 196, 164],
+  },
+  monochrome: {
+    bg: '#060606', skyTop: [10, 10, 10], alleyFog: [26, 26, 26], street: [6, 6, 6],
+    wall: [84, 84, 84], wire: [98, 98, 98], rain: [174, 174, 174], ripple: [204, 204, 204],
+    sign1: [244, 244, 244], sign2: [198, 198, 198], sign3: [232, 232, 232], sign4: [184, 184, 184],
+    lantern: [220, 220, 220], lanternCore: [255, 255, 255], winLit: [226, 226, 226],
+    headlight: [252, 252, 252], taillight: [168, 168, 168], steam: [192, 192, 192],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.tokyo;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Braille Buffer ───────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.8));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+// ─── Dynamic Street Entities ─────────────────────────────────────────────────
+let rain = [], puddles = [], steamPuffs = [], windows = [];
+let walker = { active: true, depth: 0.42, dir: -1, lane: -0.18, step: 0, cooldown: 0 };
+let car = { active: false, x: -0.2, dir: 1, isTail: false, cooldown: 5.5 };
+let tSec = 0, puddleTimer = 0.25, steamTimer = 0.2;
+
+function initScene() {
+  rain = [];
+  const rCount = clamp(Math.floor((W / 10) * P_RAIN), 40, 260);
+  for (let i = 0; i < rCount; i++) {
+    rain.push({
+      x: Math.random(),
+      y: Math.random(),
+      spd: 0.72 + Math.random() * 0.75,
+      depth: Math.random(),
+    });
+  }
+  puddles = [
+    { x: 0.34, y: 0.80, age: 0.3 },
+    { x: 0.62, y: 0.76, age: 0.9 },
+    { x: 0.48, y: 0.88, age: 0.5 },
+  ];
+  steamPuffs = [];
+  for (let i = 0; i < 14; i++) {
+    steamPuffs.push({ x: 0.27 + rand(-0.02, 0.02), y: 0.66 - i * 0.016, age: i * 0.25, p: rand(0, 6.28) });
+  }
+  windows = [];
+  for (const side of [-1, 1]) {
+    for (let col = 0; col < 3; col++) {
+      for (let fl = 0; fl < 3; fl++) {
+        windows.push({
+          side,
+          depth: 0.24 + col * 0.24,
+          floor: fl,
+          lit: hash(side * 17 + col * 11 + fl * 5) > 0.38,
+          timer: rand(6, 22),
+        });
+      }
+    }
+  }
+}
+
+function paintBackdrop() {
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, css(PAL.skyTop, 1));
+  g.addColorStop(0.56, css(PAL.alleyFog, 1));
+  g.addColorStop(0.62, css(PAL.street, 1));
+  g.addColorStop(1.0, css(PAL.street, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  initScene();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Update Living Alley Simulation ──────────────────────────────────────────
+function update(dt) {
+  tSec += dt;
+  const gust = Math.sin(tSec * 0.35) * 0.08 + Math.sin(tSec * 0.9) * 0.03;
+
+  for (const r of rain) {
+    r.y += r.spd * dt;
+    r.x += (-0.11 + gust) * r.spd * dt;
+    if (r.y > 1) { r.y -= 1; r.x = Math.random(); }
+    if (r.x < 0) r.x += 1;
+    if (r.x > 1) r.x -= 1;
+  }
+
+  puddleTimer -= dt * P_RAIN;
+  if (puddleTimer <= 0 && puddles.length < 18) {
+    puddles.push({ x: rand(0.20, 0.80), y: rand(0.66, 0.94), age: 0 });
+    puddleTimer = rand(0.18, 0.45);
+  }
+  for (let i = puddles.length - 1; i >= 0; i--) {
+    puddles[i].age += dt;
+    if (puddles[i].age > 1.7) puddles.splice(i, 1);
+  }
+
+  // Apartment windows quietly toggling on/off
+  for (const w of windows) {
+    w.timer -= dt;
+    if (w.timer <= 0) {
+      w.lit = !w.lit;
+      w.timer = rand(10, 32);
+    }
+  }
+
+  if (P_STEAM) {
+    // Rising sidewalk vent steam
+    steamTimer -= dt;
+    if (steamTimer <= 0 && steamPuffs.length < 22) {
+      steamPuffs.push({ x: 0.27 + rand(-0.015, 0.015), y: 0.67, age: 0, p: rand(0, 6.28) });
+      steamTimer = 0.28;
+    }
+    for (let i = steamPuffs.length - 1; i >= 0; i--) {
+      const s = steamPuffs[i];
+      s.age += dt;
+      s.y -= 0.055 * dt;
+      s.x += (0.012 + Math.sin(tSec * 1.6 + s.p) * 0.012) * dt;
+      if (s.age > 3.6) steamPuffs.splice(i, 1);
+    }
+
+    // Solitary umbrella pedestrian walking along the alley!
+    if (walker.active) {
+      walker.depth += walker.dir * 0.048 * dt;
+      walker.step += dt * 4.6;
+      if (walker.depth < 0.06 || walker.depth > 1.05) {
+        walker.active = false;
+        walker.cooldown = rand(8, 16);
+      }
+    } else {
+      walker.cooldown -= dt;
+      if (walker.cooldown <= 0) {
+        walker.active = true;
+        walker.dir = Math.random() < 0.5 ? -1 : 1;
+        walker.depth = walker.dir < 0 ? 0.98 : 0.08;
+        walker.lane = rand(-0.28, 0.28);
+      }
+    }
+
+    // Distant passing car sweeping headlights/taillights across the alley mouth!
+    if (car.active) {
+      car.x += car.dir * 0.65 * dt;
+      if (car.x < -0.35 || car.x > 1.35) {
+        car.active = false;
+        car.cooldown = rand(11, 20);
+      }
+    } else {
+      car.cooldown -= dt;
+      if (car.cooldown <= 0) {
+        car.active = true;
+        car.dir = Math.random() < 0.5 ? 1 : -1;
+        car.x = car.dir > 0 ? -0.25 : 1.25;
+        car.isTail = Math.random() < 0.45;
+      }
+    }
+  }
+}
+
+// ─── Render Living Rainy Neon Alleyway ───────────────────────────────────────
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const vpX = W * 0.50;
+  const vpY = H * 0.46;
+  const streetY = H * 0.61;
+  const mouthHalfW = Math.max(48, W * 0.09);
+
+  // 0. Distant passing car headlight/taillight mist sweep at the alley mouth
+  if (P_STEAM && car.active) {
+    const beamX = lerp(vpX - mouthHalfW * 2.2, vpX + mouthHalfW * 2.2, clamp(car.x, 0, 1));
+    const col = car.isTail ? PAL.taillight : PAL.headlight;
+    const beamR = Math.min(W, H) * 0.34;
+    const cg = ctx.createRadialGradient(beamX, streetY - 12, 4, beamX, streetY - 12, beamR);
+    cg.addColorStop(0, css(col, 0.28));
+    cg.addColorStop(0.5, css(col, 0.08));
+    cg.addColorStop(1, css(col, 0));
+    ctx.fillStyle = cg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 1. 1-Point Perspective Alley Architecture, Roof Eaves, Wires & Puddles in Braille!
+  const leftMouthX = vpX - mouthHalfW;
+  const rightMouthX = vpX + mouthHalfW;
+  // Perspective rooflines, alley curbs & vertical building seams
+  lineB(0, 0, leftMouthX, vpY - H * 0.08, PAL.wall, 0.78);
+  lineB(W, 0, rightMouthX, vpY - H * 0.08, PAL.wall, 0.78);
+  lineB(0, H, leftMouthX, streetY, PAL.wall, 0.85);
+  lineB(W, H, rightMouthX, streetY, PAL.wall, 0.85);
+  lineB(leftMouthX, vpY - H * 0.08, leftMouthX, streetY, PAL.wall, 0.55);
+  lineB(rightMouthX, vpY - H * 0.08, rightMouthX, streetY, PAL.wall, 0.55);
+
+  for (const d of [0.22, 0.46, 0.72]) {
+    const lx = lerp(leftMouthX, 0, d), rx = lerp(rightMouthX, W, d);
+    const yt = lerp(vpY - H * 0.08, 0, d), yb = lerp(streetY, H, d);
+    lineB(lx, yt, lx, yb, PAL.wall, 0.46 + d * 0.22);
+    lineB(rx, yt, rx, yb, PAL.wall, 0.46 + d * 0.22);
+  }
+
+  // Sagging overhead utility wires swaying gently in the rain wind
+  const wireSway = Math.sin(tSec * 1.4) * 3.5;
+  for (const [fDepth, sag] of [[0.24, 18], [0.46, 26], [0.70, 34]]) {
+    const xL = lerp(leftMouthX, 0, fDepth), xR = lerp(rightMouthX, W, fDepth);
+    const yEnd = lerp(vpY - H * 0.04, H * 0.06, fDepth);
+    for (let i = 0; i <= 56; i++) {
+      const f = i / 56;
+      const sx = lerp(xL, xR, f);
+      const sy = yEnd + Math.sin(f * Math.PI) * (sag + wireSway * fDepth);
+      setDot(sx, sy, PAL.wire, 0.58);
+    }
+  }
+
+  // Concentric splashing raindrop ripples on the wet cobblestone street
+  for (const pd of puddles) {
+    const px = pd.x * W, py = pd.y * H;
+    const depth = clamp((py - streetY) / (H - streetY), 0.1, 1);
+    const rad = pd.age * (22 + depth * 28);
+    const fade = Math.max(0, 1 - pd.age / 1.7);
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      setDot(px + Math.cos(a) * rad * 1.9, py + Math.sin(a) * rad * 0.30, PAL.ripple, fade * 0.72);
+    }
+  }
+
+  // Solitary umbrella pedestrian walking along the alley (curved Braille umbrella + coat!)
+  let walkX = 0, walkFeetY = 0, walkScale = 0;
+  if (P_STEAM && walker.active) {
+    const d = walker.depth; // 0.06 far .. 1.0 near
+    walkScale = 0.24 + d * 0.85;
+    walkX = vpX + walker.lane * lerp(mouthHalfW * 0.9, W * 0.42, d);
+    walkFeetY = lerp(streetY + 4, H * 0.96, d);
+    const bob = Math.abs(Math.sin(walker.step)) * 2.5 * walkScale;
+    const figH = H * 0.19 * walkScale;
+    const umbY = walkFeetY - figH - bob;
+    const umbR = 26 * walkScale;
+    const umbCol = mix(PAL.sign2, PAL.headlight, 0.65);
+    // Bold curved umbrella canopy dome in Braille (double-thick rim so silhouette pops!)
+    for (let i = 0; i <= 32; i++) {
+      const a = Math.PI + (i / 32) * Math.PI;
+      const ux = walkX + Math.cos(a) * umbR;
+      const uy = umbY + Math.sin(a) * umbR * 0.56;
+      setDot(ux, uy, umbCol, 0.96);
+      setDot(ux, uy + 2.0, PAL.sign2, 0.72);
+    }
+    lineB(walkX - umbR, umbY, walkX + umbR, umbY, umbCol, 0.78);
+    // Umbrella shaft + clear trenchcoat silhouette & striding legs
+    lineB(walkX, umbY, walkX, umbY + figH * 0.36, PAL.headlight, 0.78);
+    const shY = umbY + figH * 0.24;
+    const hemY = umbY + figH * 0.72;
+    lineB(walkX - 7 * walkScale, shY, walkX + 7 * walkScale, shY, PAL.wall, 0.90);
+    lineB(walkX - 7 * walkScale, shY, walkX - 9 * walkScale, hemY, PAL.wall, 0.90);
+    lineB(walkX + 7 * walkScale, shY, walkX + 9 * walkScale, hemY, PAL.wall, 0.90);
+    lineB(walkX - 9 * walkScale, hemY, walkX + 9 * walkScale, hemY, PAL.wall, 0.85);
+    const stride = Math.sin(walker.step) * 6 * walkScale;
+    lineB(walkX - 3 * walkScale, hemY, walkX - 4 * walkScale - stride, walkFeetY, PAL.headlight, 0.78);
+    lineB(walkX + 3 * walkScale, hemY, walkX + 4 * walkScale + stride, walkFeetY, PAL.headlight, 0.78);
+  }
+
+  flushBraille();
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  // 2. Warm apartment windows tucked cleanly along outer upper facades (never colliding with neon signs!)
+  for (const w of windows) {
+    const wx = w.side < 0
+      ? lerp(leftMouthX - 24, W * 0.06, w.depth)
+      : lerp(rightMouthX + 24, W * 0.94, w.depth);
+    const wy = lerp(vpY - 36, H * 0.09, w.depth) + w.floor * CH * (1.35 + w.depth * 0.8);
+    if (wy > H * 0.30) continue;
+    ctx.fillStyle = css(w.lit ? PAL.winLit : PAL.wall, w.lit ? 0.62 : 0.22);
+    ctx.fillText(w.lit ? '[##]' : '[..]', wx, wy);
+  }
+
+  // 3. Glowing Vertical Neon Alley Signs + Vivid Shimmering Wet-Street Reflections!
+  const signs = [
+    { x: W * 0.19, y: H * 0.34, txt: ['R','A','M','E','N'], col: PAL.sign1, flickSeed: 0 },
+    { x: W * 0.33, y: H * 0.43, txt: ['2','4','H'], col: PAL.sign2, flickSeed: 1 },
+    { x: W * 0.81, y: H * 0.31, txt: ['C','A','F','E'], col: PAL.sign3, flickSeed: 0 },
+    { x: W * 0.67, y: H * 0.42, txt: ['B','A','R'], col: PAL.sign4, flickSeed: 2 },
+    { x: W * 0.41, y: H * 0.48, txt: ['O','P','E','N'], col: PAL.sign3, flickSeed: 0 },
+  ];
+
+  for (const s of signs) {
+    let flick = 1.0;
+    if (P_FLICKER && s.flickSeed > 0) {
+      const burst = Math.sin(tSec * (s.flickSeed === 1 ? 1.1 : 0.7) + s.flickSeed * 3.1);
+      if (burst > 0.88) flick = Math.sin(tSec * 42 + s.flickSeed) > 0 ? 1.0 : 0.24;
+    }
+    const gr = Math.min(W, H) * 0.13;
+    const rg = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, gr);
+    rg.addColorStop(0, css(s.col, 0.28 * flick));
+    rg.addColorStop(1, css(s.col, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(s.x - gr, s.y - gr, gr * 2, gr * 2);
+
+    ctx.fillStyle = css(s.col, 0.96 * flick);
+    for (let i = 0; i < s.txt.length; i++) {
+      ctx.fillText(`[${s.txt[i]}]`, s.x, s.y + (i - (s.txt.length - 1) * 0.5) * CH);
+    }
+
+    // Vivid vertical neon reflection shimmering across the wet cobblestones!
+    const startRow = Math.floor(streetY / CH);
+    for (let r = startRow; r < ROWS; r++) {
+      const py = (r + 0.5) * CH;
+      const depth = (py - streetY) / Math.max(1, H - streetY);
+      const sway = Math.sin(r * 0.85 + tSec * 4.8 + s.x * 0.03) * (3 + depth * 8);
+      const glyph = (r + Math.floor(tSec * 4.5)) % 2 === 0 ? '==' : '~~';
+      const alpha = (0.48 - depth * 0.30) * flick;
+      if (alpha > 0.05) {
+        ctx.fillStyle = css(s.col, alpha);
+        ctx.fillText(glyph, s.x + sway, py);
+      }
+    }
+  }
+
+  // 4. Gently Swaying Paper Chochin Lanterns Outside the Noodle Shop
+  for (const [lxFrac, lyFrac, phase] of [[0.26, 0.51, 0], [0.74, 0.50, 2.2]]) {
+    const sway = Math.sin(tSec * 1.9 + phase) * 5;
+    const lx = W * lxFrac + sway, ly = H * lyFrac;
+    const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 42);
+    lg.addColorStop(0, css(PAL.lantern, 0.34));
+    lg.addColorStop(1, css(PAL.lantern, 0));
+    ctx.fillStyle = lg;
+    ctx.fillRect(lx - 42, ly - 42, 84, 84);
+    ctx.fillStyle = css(PAL.lantern, 0.95);
+    ctx.fillText('(#)', lx, ly - CH * 0.45);
+    ctx.fillStyle = css(PAL.lanternCore, 0.98);
+    ctx.fillText('(@)', lx, ly + CH * 0.45);
+  }
+
+  // 5. Wet street reflection beneath the strolling umbrella pedestrian
+  if (P_STEAM && walker.active && walkFeetY < H - CH) {
+    for (let k = 1; k <= 4; k++) {
+      const ry = walkFeetY + k * CH * 0.8;
+      if (ry >= H) break;
+      const sway = Math.sin(tSec * 5 + k) * 3;
+      ctx.fillStyle = css(PAL.sign2, 0.24 - k * 0.045);
+      ctx.fillText('~~~', walkX + sway, ry);
+    }
+  }
+
+  // 6. Curling sidewalk vent steam tinted by the warm ramen neon
+  if (P_STEAM) {
+    for (const s of steamPuffs) {
+      const fade = Math.sin(clamp(s.age / 3.6, 0, 1) * Math.PI);
+      const col = mix(PAL.steam, PAL.sign1, 0.30);
+      ctx.fillStyle = css(col, fade * 0.38);
+      ctx.fillText(s.age < 1.2 ? '(' : s.age < 2.4 ? '~' : '·', s.x * W, s.y * H);
+    }
+  }
+
+  // 7. Slanted Midnight Rain Streaks across the entire alley
+  const gust = Math.sin(tSec * 0.35) * 0.08;
+  const rainGlyph = gust < -0.04 ? '/' : gust > 0.04 ? '|' : '/';
+  for (const r of rain) {
+    ctx.fillStyle = css(PAL.rain, 0.22 + r.depth * 0.36);
+    ctx.fillText(rainGlyph, r.x * W, r.y * H);
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

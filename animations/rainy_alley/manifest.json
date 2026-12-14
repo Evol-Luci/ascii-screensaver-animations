@@ -1,0 +1,68 @@
+{
+  "id": "rainy_alley",
+  "name": "Rainy Alley",
+  "description": "A living midnight neon alleyway in pure text: flickering vertical signs, swaying paper lanterns, and sagging Braille utility wires overlook rain-slicked cobblestones where pedestrians with umbrellas stroll past, distant headlights sweep the mist, steam rises, and puddles ripple.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall speed of rainfall, gusts, steam, and passing street life.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Midnight city neon and lantern lighting palette.",
+      "defaultValue": "tokyo",
+      "options": [
+        "tokyo",
+        "kyoto",
+        "blade",
+        "amber",
+        "monochrome"
+      ]
+    },
+    {
+      "key": "rainDensity",
+      "type": "range",
+      "label": "Rain Density",
+      "description": "Intensity of falling rain streaks and splashing puddle rings.",
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "flicker",
+      "type": "select",
+      "label": "Neon Flicker",
+      "description": "Occasional authentic ballast flicker on older neon alley signs.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "steam",
+      "type": "select",
+      "label": "Street Steam & Traffic",
+      "description": "Show rising sidewalk vent steam, umbrella pedestrians, and passing headlights.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}

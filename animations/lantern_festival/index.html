@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Lantern Festival</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #050817;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Lantern Festival — Yi Peng River Valley Night (100% Pure Text: ASCII + Braille).
+//
+// Dynamic living festival scene:
+// - Tiered riverside pagoda pavilion with warm lantern-lit eaves, mountain
+//   ridges, wooden release dock, and swaying shore reeds.
+// - Active thermal launch waves: lanterns ignite along the riverbank with an
+//   incandescent burner flare, catch shifting valley breeze gusts that curve
+//   the entire ascending stream like a living golden river, and rise across
+//   three 3D parallax depth planes (detailed woven-paper ASCII lanterns shedding
+//   tiny sparks up front, Braille-outlined lanterns mid-air, ember swarms aloft).
+// - Floating krathong lotus lanterns drift horizontally across the dark river
+//   below alongside shimmering reflections of every sky lantern and fireflies.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL     = _params.get('palette') || 'festival';
+const P_COUNT   = clamp(parseInt(_params.get('lanternCount') || '48', 10), 18, 85);
+const P_WIND    = clamp(parseFloat(_params.get('wind') ?? '0.4'), -1.5, 1.5);
+const P_RIVER   = (_params.get('riverReflection') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Festival Palettes ───────────────────────────────────────────────────────
+const PALETTES = {
+  festival: {
+    bg: '#050817', skyTop: [5, 8, 24], skyHor: [24, 22, 46], riverTop: [10, 12, 26], riverBot: [4, 6, 15],
+    core: [255, 248, 212], paper: [255, 186, 78], rim: [228, 112, 44], spark: [255, 224, 128],
+    hillFar: [20, 24, 46], hillNear: [14, 17, 32], pagoda: [36, 32, 48], pagodaLit: [255, 198, 92],
+    water: [76, 94, 138], star: [206, 224, 255], firefly: [212, 255, 148],
+  },
+  harvest: {
+    bg: '#090608', skyTop: [12, 7, 16], skyHor: [38, 20, 22], riverTop: [16, 10, 14], riverBot: [7, 5, 8],
+    core: [255, 244, 204], paper: [255, 152, 62], rim: [212, 72, 42], spark: [255, 206, 116],
+    hillFar: [32, 18, 26], hillNear: [22, 13, 18], pagoda: [44, 28, 30], pagodaLit: [255, 176, 86],
+    water: [112, 76, 84], star: [242, 214, 196], firefly: [255, 224, 128],
+  },
+  sakura: {
+    bg: '#090610', skyTop: [12, 8, 24], skyHor: [34, 20, 44], riverTop: [15, 10, 24], riverBot: [6, 4, 12],
+    core: [255, 244, 248], paper: [255, 158, 198], rim: [226, 94, 148], spark: [255, 218, 176],
+    hillFar: [30, 20, 44], hillNear: [20, 13, 30], pagoda: [42, 28, 52], pagodaLit: [255, 196, 164],
+    water: [118, 86, 134], star: [238, 212, 255], firefly: [255, 196, 228],
+  },
+  moonlit: {
+    bg: '#040810', skyTop: [4, 10, 22], skyHor: [16, 30, 52], riverTop: [8, 16, 30], riverBot: [3, 6, 14],
+    core: [244, 252, 255], paper: [168, 228, 255], rim: [92, 168, 226], spark: [226, 248, 255],
+    hillFar: [16, 28, 46], hillNear: [10, 18, 32], pagoda: [26, 42, 62], pagodaLit: [198, 240, 255],
+    water: [72, 118, 156], star: [204, 232, 255], firefly: [154, 255, 232],
+  },
+  monochrome: {
+    bg: '#060606', skyTop: [8, 8, 8], skyHor: [24, 24, 24], riverTop: [12, 12, 12], riverBot: [5, 5, 5],
+    core: [255, 255, 255], paper: [212, 212, 212], rim: [148, 148, 148], spark: [236, 236, 236],
+    hillFar: [28, 28, 28], hillNear: [18, 18, 18], pagoda: [40, 40, 40], pagodaLit: [232, 232, 232],
+    water: [88, 88, 88], star: [210, 210, 210], firefly: [232, 232, 232],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.festival;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Braille Buffer ───────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.8));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+// ─── Dynamic Festival Entities ───────────────────────────────────────────────
+let stars = [], lanterns = [], krathongs = [], sparks = [], fireflies = [];
+let tSec = 0, launchCooldown = 1.2;
+const LAUNCH_ZONES = [0.22, 0.44, 0.62, 0.78];
+
+function makeLantern(initial, forcedZone) {
+  const z = Math.pow(Math.random(), 1.15); // weighted gently toward rich sky swarm + crisp hero foreground
+  const zoneX = forcedZone !== undefined
+    ? forcedZone + rand(-0.04, 0.04)
+    : (Math.random() < 0.72 ? LAUNCH_ZONES[Math.floor(Math.random() * LAUNCH_ZONES.length)] + rand(-0.14, 0.14) : rand(0.06, 0.94));
+  return {
+    x: clamp(zoneX, 0.04, 0.96),
+    y: initial ? rand(-0.05, 0.96) : rand(0.95, 1.03), // normalized in [0 top .. 1 riverbank]
+    z,
+    rise: 0.022 + z * 0.055 + rand(0, 0.015),
+    swayP: rand(0, Math.PI * 2),
+    swayF: 0.55 + rand(0, 0.65),
+    flickP: rand(0, Math.PI * 2),
+    ignite: initial ? 0 : 1.0, // bright orange-white flare right as burner catches at riverbank!
+    warmTint: rand(-0.12, 0.14),
+  };
+}
+
+function initScene() {
+  const riverY = P_RIVER ? H * 0.74 : H * 0.90;
+  stars = [];
+  const sCount = clamp(Math.floor((W * riverY) / 9000), 40, 120);
+  for (let i = 0; i < sCount; i++) {
+    stars.push({
+      x: hash(i * 3.7) * W,
+      y: hash(i * 6.9) * riverY * 0.80,
+      p: hash(i * 11.3) * 6.28,
+      spd: 0.8 + hash(i * 4.3) * 1.5,
+      sym: hash(i * 17.1) > 0.88 ? '✦' : hash(i * 13.7) > 0.72 ? '+' : '.',
+    });
+  }
+
+  lanterns = [];
+  for (let i = 0; i < P_COUNT; i++) lanterns.push(makeLantern(true));
+  lanterns.sort((a, b) => a.z - b.z);
+
+  krathongs = [];
+  const kCount = clamp(Math.floor(W / 130), 6, 12);
+  for (let i = 0; i < kCount; i++) {
+    krathongs.push({
+      x: rand(0.05, 0.95),
+      depth: rand(0.14, 0.86), // 0 near far bank .. 1 foreground river
+      spd: (0.010 + rand(0, 0.012)) * (P_WIND >= 0 ? 1 : -1),
+      p: rand(0, 6.28),
+    });
+  }
+
+  fireflies = [];
+  for (let i = 0; i < 16; i++) {
+    fireflies.push({
+      x: rand(0.04, 0.96),
+      y: rand(0.70, 0.92),
+      vx: rand(-0.018, 0.018),
+      vy: rand(-0.010, 0.010),
+      p: rand(0, 6.28),
+    });
+  }
+  sparks = [];
+}
+
+function paintBackdrop() {
+  const riverFrac = P_RIVER ? 0.74 : 0.90;
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.0, css(PAL.skyTop, 1));
+  g.addColorStop(riverFrac - 0.02, css(PAL.skyHor, 1));
+  g.addColorStop(riverFrac, css(PAL.riverTop, 1));
+  g.addColorStop(1.0, css(PAL.riverBot, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  initScene();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Update Simulation (Launch Waves, Thermal Gusts, Sparks, Krathongs) ──────
+function update(dt) {
+  tSec += dt;
+  // Living valley wind gust curving the entire lantern ribbon together
+  const gust = P_WIND * 0.032 + Math.sin(tSec * 0.28) * 0.018 + Math.sin(tSec * 0.71) * 0.008;
+
+  // Periodic celebratory launch burst from one of the riverbank release points
+  launchCooldown -= dt;
+  if (launchCooldown <= 0) {
+    launchCooldown = rand(2.6, 5.2);
+    const zone = LAUNCH_ZONES[Math.floor(Math.random() * LAUNCH_ZONES.length)];
+    // Recycle the highest off-screen or oldest top lantern into a fresh glowing launch!
+    let cand = null;
+    for (const l of lanterns) {
+      if (l.y < 0.08 && (!cand || l.y < cand.y)) cand = l;
+    }
+    if (cand) {
+      cand.x = clamp(zone + rand(-0.04, 0.04), 0.06, 0.94);
+      cand.y = rand(0.96, 1.02);
+      cand.ignite = 1.0;
+    }
+  }
+
+  for (const l of lanterns) {
+    const heightBoost = 1 + (1 - l.y) * 0.45; // thermal wind stronger higher up
+    l.y -= l.rise * dt * (l.ignite > 0.2 ? 0.65 : 1.0);
+    l.x += (gust * heightBoost * (0.45 + l.z * 0.75) + Math.sin(tSec * l.swayF + l.swayP) * 0.007) * dt;
+    if (l.ignite > 0) l.ignite = Math.max(0, l.ignite - dt * 0.48);
+
+    // Occasional falling embers from foreground lanterns
+    if (l.z > 0.66 && l.y > 0.05 && l.y < 0.92 && Math.random() < dt * 0.9 && sparks.length < 48) {
+      sparks.push({ x: l.x, y: l.y + 0.025, vx: gust * 0.4 + rand(-0.008, 0.008), vy: rand(0.04, 0.08), life: 1.0 });
+    }
+
+    if (l.y < -0.10 || l.x < -0.08 || l.x > 1.08) {
+      const fresh = makeLantern(false);
+      l.x = fresh.x; l.y = fresh.y; l.rise = fresh.rise; l.ignite = 1.0;
+    }
+  }
+
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.life -= dt * 0.95;
+    if (s.life <= 0) sparks.splice(i, 1);
+  }
+
+  for (const k of krathongs) {
+    k.x += (k.spd * (0.6 + k.depth * 0.8) + Math.sin(tSec * 0.5 + k.p) * 0.002) * dt;
+    if (k.x > 1.05) k.x = -0.05;
+    if (k.x < -0.05) k.x = 1.05;
+  }
+
+  for (const f of fireflies) {
+    f.x += (f.vx + Math.sin(tSec * 1.1 + f.p) * 0.012) * dt;
+    f.y += (f.vy + Math.cos(tSec * 0.9 + f.p) * 0.008) * dt;
+    if (f.x < 0.03 || f.x > 0.97) f.vx *= -1;
+    if (f.y < 0.66 || f.y > 0.94) f.vy *= -1;
+  }
+}
+
+// ─── Render Yi Peng Valley, Pagoda, Parallax Lanterns & River Reflections ────
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const riverY = P_RIVER ? H * 0.74 : H * 0.90;
+  const rRow = Math.floor(riverY / CH);
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  // 1. Twinkling night sky stars
+  for (const s of stars) {
+    const tw = 0.24 + 0.56 * (0.5 + 0.5 * Math.sin(tSec * s.spd + s.p));
+    ctx.fillStyle = css(PAL.star, tw * 0.80);
+    ctx.fillText(s.sym, s.x, s.y);
+  }
+
+  // 2. Layered valley mountain ridges + riverside tiered pagoda pavilion
+  for (let c = 0; c < COLS; c++) {
+    const nx = c / COLS;
+    const farH = Math.floor((Math.sin(nx * 5.2 + 0.4) * 0.5 + Math.cos(nx * 10.4) * 0.25 + 1.05) * 4.5);
+    const nearH = Math.floor((Math.sin(nx * 7.8 + 2.3) * 0.45 + 0.65) * 2.4);
+    for (let k = 1; k <= farH; k++) {
+      const r = rRow - k;
+      if (r < 0) continue;
+      const isNear = k <= nearH;
+      ctx.fillStyle = css(isNear ? PAL.hillNear : PAL.hillFar, isNear ? 0.92 : 0.72);
+      ctx.fillText(k === farH ? '^' : ':', (c + 0.5) * CW, (r + 0.5) * CH);
+    }
+  }
+
+  // Tiered temple pagoda on the far left promontory (crisp moonlit Braille eaves + warm glowing windows!)
+  const pagX = W * 0.11;
+  const pagBaseY = riverY - CH * 0.5;
+  const pagRim = mix(PAL.pagodaLit, PAL.star, 0.35);
+  const tiers = [
+    { w: 66, h: 18, y: 0 },
+    { w: 50, h: 16, y: 18 },
+    { w: 36, h: 14, y: 34 },
+  ];
+  for (const tr of tiers) {
+    const yBot = pagBaseY - tr.y;
+    const yTop = yBot - tr.h;
+    // Upturned pagoda eaves catching golden lantern glow
+    lineB(pagX - tr.w * 0.68, yTop + 4, pagX, yTop - 4, pagRim, 0.88);
+    lineB(pagX + tr.w * 0.68, yTop + 4, pagX, yTop - 4, pagRim, 0.88);
+    lineB(pagX - tr.w * 0.62, yTop + 6, pagX + tr.w * 0.62, yTop + 6, PAL.pagoda, 0.78);
+    lineB(pagX - tr.w * 0.44, yBot, pagX - tr.w * 0.44, yTop + 4, pagRim, 0.68);
+    lineB(pagX + tr.w * 0.44, yBot, pagX + tr.w * 0.44, yTop + 4, pagRim, 0.68);
+  }
+  lineB(pagX, pagBaseY - 52, pagX, pagBaseY - 70, PAL.pagodaLit, 0.94); // golden spire
+  // Wooden release pier extending slightly from right bank
+  const pierX0 = W * 0.72, pierX1 = W * 0.94;
+  lineB(pierX0, riverY - 2, pierX1, riverY - 2, pagRim, 0.68);
+  for (let px = pierX0 + 12; px < pierX1; px += 28) {
+    lineB(px, riverY - 2, px, riverY + 14, pagRim, 0.55);
+  }
+
+  // 3. Draw mid-plane Braille lanterns into Braille buffer before flushing
+  for (const l of lanterns) {
+    if (l.z <= 0.32 || l.z > 0.70) continue;
+    const px = l.x * W, py = l.y * riverY;
+    const flick = 0.84 + 0.16 * Math.sin(tSec * 6.2 + l.flickP);
+    const rw = 5.5 + l.z * 5.5, rh = 7.5 + l.z * 7.0;
+    const col = mix(PAL.paper, PAL.core, l.ignite * 0.7);
+    // Oval sky-lantern contour in crisp Braille
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      setDot(px + Math.cos(a) * rw, py + Math.sin(a) * rh, col, 0.88 * flick);
+    }
+  }
+  flushBraille();
+
+  // Warm lit pagoda temple windows + soft glow
+  const pgGlow = ctx.createRadialGradient(pagX, pagBaseY - 20, 4, pagX, pagBaseY - 20, 68);
+  pgGlow.addColorStop(0, css(PAL.pagodaLit, 0.24));
+  pgGlow.addColorStop(1, css(PAL.pagodaLit, 0));
+  ctx.fillStyle = pgGlow;
+  ctx.fillRect(pagX - 68, pagBaseY - 88, 136, 136);
+  for (const ty of [8, 22, 34]) {
+    ctx.fillStyle = css(PAL.pagodaLit, 0.86);
+    ctx.fillText('::', pagX, pagBaseY - ty);
+  }
+
+  // 4. Parallax Sky Lanterns (back-to-front) + River Reflections!
+  for (const l of lanterns) {
+    const px = l.x * W;
+    const py = l.y * riverY;
+    const flick = 0.82 + 0.18 * Math.sin(tSec * 6.4 + l.flickP);
+    const flare = 1 + l.ignite * 0.75;
+    const glowR = (10 + l.z * 38) * flare;
+
+    // Warm paper firelight halo
+    const rg = ctx.createRadialGradient(px, py, 1, px, py, glowR);
+    rg.addColorStop(0, css(mix(PAL.paper, PAL.core, 0.5 + l.ignite * 0.45), (0.24 + l.z * 0.30) * flick));
+    rg.addColorStop(0.45, css(PAL.rim, (0.09 + l.z * 0.12) * flick));
+    rg.addColorStop(1, css(PAL.rim, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(px - glowR, py - glowR, glowR * 2, glowR * 2);
+
+    if (l.z > 0.70) {
+      // Hero foreground woven-paper ASCII sky lantern!
+      const cRim = mix(PAL.rim, PAL.paper, 0.35 + l.ignite * 0.4);
+      const cPaper = mix(PAL.paper, PAL.core, l.ignite * 0.55);
+      const art = [
+        { s: ' .---. ', col: cRim },
+        { s: '/=#@#=\\', col: cPaper },
+        { s: '|##@##|', col: PAL.core },
+        { s: '\\=#*#=/', col: cPaper },
+        { s: ' `---` ', col: cRim },
+      ];
+      for (let ri = 0; ri < art.length; ri++) {
+        ctx.fillStyle = css(art[ri].col, 0.96 * flick);
+        ctx.fillText(art[ri].s, px, py + (ri - 2) * CH * 0.84);
+      }
+      // Bright flame wick right at the open bottom mouth
+      ctx.fillStyle = css(PAL.core, 0.98 * flick);
+      ctx.fillText('✦', px, py + CH * 1.45);
+    } else if (l.z > 0.32) {
+      // Mid-ground lantern inner flame inside Braille shell
+      ctx.fillStyle = css(mix(PAL.core, PAL.paper, 0.25), 0.94 * flick);
+      ctx.fillText(l.ignite > 0.25 ? '✦' : '@', px, py + 1);
+    } else {
+      // Distant ascending golden ember river
+      const col = mix(PAL.paper, PAL.core, l.z * 1.5 + l.ignite * 0.5);
+      ctx.fillStyle = css(col, (0.48 + l.z * 1.1) * flick);
+      ctx.fillText(l.z > 0.18 ? '*' : l.z > 0.08 ? '+' : '·', px, py);
+    }
+
+    // Shimmering vertical reflection across the dark valley river!
+    if (P_RIVER && py < riverY && py > riverY * 0.10) {
+      const distUp = (riverY - py) / riverY;
+      const ry = riverY + 8 + distUp * (H - riverY - 14) * 0.82;
+      const rx = px + Math.sin(ry * 0.22 + tSec * 2.8 + l.swayP) * (4 + distUp * 8);
+      const ra = (0.14 + l.z * 0.34) * (1 - distUp * 0.55) * flick;
+      if (ra > 0.04 && ry < H - 4) {
+        ctx.fillStyle = css(PAL.paper, ra);
+        ctx.fillText(l.z > 0.65 ? '≈≈≈' : l.z > 0.32 ? '≈≈' : '~', rx, ry);
+      }
+    }
+  }
+
+  // 5. Falling tiny golden burner sparks
+  for (const s of sparks) {
+    ctx.fillStyle = css(PAL.spark, s.life * 0.88);
+    ctx.fillText(s.life > 0.5 ? '·' : '.', s.x * W, s.y * riverY);
+  }
+
+  // 6. Riverbank waterline shimmer & Floating Krathong Lotus River Lanterns!
+  if (P_RIVER) {
+    for (let c = 0; c < COLS; c++) {
+      const shim = 0.5 + 0.5 * Math.sin(c * 0.4 + tSec * 2.2);
+      ctx.fillStyle = css(PAL.water, 0.22 + shim * 0.28);
+      ctx.fillText(shim > 0.55 ? '~' : '-', (c + 0.5) * CW, riverY);
+    }
+    krathongs.sort((a, b) => a.depth - b.depth);
+    for (const k of krathongs) {
+      const kx = k.x * W;
+      const ky = lerp(riverY + CH * 1.2, H - CH * 1.6, k.depth);
+      const bob = Math.sin(tSec * 2.1 + k.p) * 2.2;
+      const flick = 0.84 + 0.16 * Math.sin(tSec * 7.2 + k.p);
+      const kr = 12 + k.depth * 18;
+      const kg = ctx.createRadialGradient(kx, ky + bob, 1, kx, ky + bob, kr);
+      kg.addColorStop(0, css(PAL.paper, 0.32 * flick));
+      kg.addColorStop(1, css(PAL.rim, 0));
+      ctx.fillStyle = kg;
+      ctx.fillRect(kx - kr, ky + bob - kr, kr * 2, kr * 2);
+      ctx.fillStyle = css(PAL.core, 0.94 * flick);
+      ctx.fillText(k.depth > 0.52 ? '\\_✦_/' : '~✦~', kx, ky + bob);
+    }
+  }
+
+  // 7. Soft hovering riverside fireflies
+  for (const f of fireflies) {
+    const pulse = Math.pow(0.5 + 0.5 * Math.sin(tSec * 2.4 + f.p), 3);
+    if (pulse < 0.12) continue;
+    ctx.fillStyle = css(PAL.firefly, pulse * 0.85);
+    ctx.fillText('·', f.x * W, f.y * H);
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
