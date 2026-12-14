@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Cathedral Rose</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #07050a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Cathedral Rose — Gothic Stained Glass & Volumetric Sunbeams (100% Pure Text).
+//
+// Inside a hushed dark stone cathedral nave:
+// - A monumental Gothic Rose Window crafted in ultra-fine 2x4 Unicode Braille
+//   stone tracery (radial spokes, trefoil lancets, gothic pointed arch frame,
+//   or swirling flamboyant / kaleidoscope geometry) encloses jewel-toned ASCII
+//   stained-glass panes.
+// - A slow sun/moon arc sweeps behind the window, brightening panes in a warm
+//   moving band and casting diagonal volumetric shafts of colored light across
+//   the nave where floating incense dust motes ignite as they drift through.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL     = _params.get('palette') || 'cathedral';
+const P_TRACERY = _params.get('tracery') || 'gothic';
+const P_BEAMS   = (_params.get('sunbeams') ?? '1') !== '0';
+const P_DUST    = clamp(parseFloat(_params.get('dustMotes') ?? '1'), 0, 2);
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Stained-Glass Palettes ──────────────────────────────────────────────────
+const PALETTES = {
+  cathedral: {
+    bg: '#07050a', bgCenter: [22, 15, 28], bgEdge: [6, 4, 9],
+    stone: [224, 212, 194], stoneDark: [96, 86, 80], dust: [255, 240, 202],
+    jewels: [[238, 66, 94], [62, 148, 255], [252, 194, 68], [68, 214, 156], [186, 96, 255]],
+  },
+  dawn: {
+    bg: '#0a0606', bgCenter: [34, 18, 16], bgEdge: [8, 5, 6],
+    stone: [238, 216, 196], stoneDark: [112, 86, 74], dust: [255, 232, 186],
+    jewels: [[255, 118, 72], [255, 196, 78], [238, 78, 128], [255, 158, 118], [198, 92, 168]],
+  },
+  moonlight: {
+    bg: '#040710', bgCenter: [14, 24, 46], bgEdge: [3, 6, 14],
+    stone: [204, 222, 246], stoneDark: [72, 92, 126], dust: [216, 238, 255],
+    jewels: [[76, 168, 255], [148, 224, 255], [134, 116, 252], [96, 232, 216], [196, 224, 255]],
+  },
+  emerald: {
+    bg: '#040a07', bgCenter: [12, 28, 20], bgEdge: [3, 7, 5],
+    stone: [212, 228, 206], stoneDark: [74, 102, 84], dust: [228, 252, 206],
+    jewels: [[64, 224, 148], [156, 236, 94], [48, 184, 178], [244, 206, 86], [96, 246, 196]],
+  },
+  monochrome: {
+    bg: '#060606', bgCenter: [22, 22, 22], bgEdge: [4, 4, 4],
+    stone: [242, 242, 242], stoneDark: [96, 96, 96], dust: [238, 238, 238],
+    jewels: [[228, 228, 228], [164, 164, 164], [248, 248, 248], [132, 132, 132], [198, 198, 198]],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.cathedral;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Braille Buffer ───────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+let motes = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.7));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function circleB(cx, cy, rad, col, a, segs = 120) {
+  for (let i = 0; i <= segs; i++) {
+    const ang = (i / segs) * Math.PI * 2;
+    setDot(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad, col, a);
+  }
+}
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.44, Math.min(W, H) * 0.08, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  g.addColorStop(0, css(PAL.bgCenter, 1));
+  g.addColorStop(1, css(PAL.bgEdge, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function initMotes() {
+  motes = [];
+  const count = clamp(Math.floor((W / 16) * P_DUST), 0, 140);
+  for (let i = 0; i < count; i++) {
+    motes.push({
+      x: hash(i * 4.3) * W,
+      y: hash(i * 8.9) * H,
+      vy: 4 + hash(i * 3.1) * 9,
+      p: hash(i * 11.7) * 6.28,
+    });
+  }
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  initMotes();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Simulation & Render ─────────────────────────────────────────────────────
+let tSec = 1.4;
+
+function update(dt) {
+  tSec += dt;
+  for (const m of motes) {
+    m.y -= m.vy * dt;
+    m.x += Math.sin(tSec * 0.7 + m.p) * 5 * dt;
+    if (m.y < -8) { m.y = H + 8; m.x = Math.random() * W; }
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const cx = W * 0.5;
+  const cy = H * 0.45;
+  const R = Math.min(H * 0.39, W * 0.30);
+  const sunShift = Math.sin(tSec * 0.24) * 0.58;
+  const rot = P_TRACERY === 'kaleidoscope' ? tSec * 0.14 : tSec * 0.025;
+  const J = PAL.jewels;
+
+  // 1. Diagonal Volumetric Stained-Glass Sunbeams sweeping across the dark nave
+  if (P_BEAMS) {
+    for (let b = 0; b < 5; b++) {
+      const f = (b - 2) * 0.38;
+      const bx = cx + f * R;
+      const col = J[b % J.length];
+      const slant = sunShift * R * 1.35;
+      const beamW = R * 0.16;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(bx - beamW * 0.7, cy);
+      ctx.lineTo(bx + beamW * 0.7, cy);
+      ctx.lineTo(bx + beamW * 1.9 + slant, H);
+      ctx.lineTo(bx - beamW * 1.9 + slant, H);
+      ctx.closePath();
+      const bg = ctx.createLinearGradient(bx, cy, bx + slant, H);
+      bg.addColorStop(0, css(col, 0.14));
+      bg.addColorStop(0.55, css(col, 0.06));
+      bg.addColorStop(1, css(col, 0));
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Soft cathedral rose window backlight halo
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.12, cx, cy, R * 1.48);
+  halo.addColorStop(0, css(J[2], 0.16));
+  halo.addColorStop(0.55, css(J[1], 0.08));
+  halo.addColorStop(1, css(J[1], 0));
+  ctx.fillStyle = halo;
+  ctx.fillRect(cx - R * 1.5, cy - R * 1.5, R * 3.0, R * 3.0);
+
+  // 2. Construct Gothic Stone Tracery in 2x4 Braille FIRST so glass panes yield cleanly!
+  // Outer pointed cathedral nave arch framing the circular rose window
+  const archW = R * 1.32;
+  for (const side of [-1, 1]) {
+    lineB(cx + side * archW, H, cx + side * archW, cy + R * 0.1, PAL.stoneDark, 0.45);
+    for (let i = 0; i <= 48; i++) {
+      const f = i / 48;
+      const px = lerp(cx + side * archW, cx, f);
+      const py = cy + R * 0.1 - Math.sin(f * Math.PI * 0.5) * R * 1.32;
+      setDot(px, py, PAL.stoneDark, 0.52);
+    }
+  }
+
+  // Concentric rose-window stone rings
+  circleB(cx, cy, R * 1.02, PAL.stone, 0.94, 180);
+  circleB(cx, cy, R * 0.95, PAL.stone, 0.90, 180);
+  circleB(cx, cy, R * 0.64, PAL.stone, 0.86, 144);
+  circleB(cx, cy, R * 0.27, PAL.stone, 0.86, 96);
+  circleB(cx, cy, R * 0.11, PAL.stone, 0.80, 48);
+
+  const spokes = 12;
+  for (let s = 0; s < spokes; s++) {
+    const a = (s / spokes) * Math.PI * 2 + rot;
+    if (P_TRACERY === 'flamboyant') {
+      // S-curved flamboyant Gothic stone ribs!
+      for (let k = 0; k <= 28; k++) {
+        const f = k / 28;
+        const rr = lerp(0.11, 0.95, f);
+        const swirl = a + Math.sin(f * Math.PI * 2) * 0.24;
+        setDot(cx + Math.cos(swirl) * R * rr, cy + Math.sin(swirl) * R * rr, PAL.stone, 0.86);
+      }
+    } else {
+      lineB(cx + Math.cos(a) * R * 0.27, cy + Math.sin(a) * R * 0.27, cx + Math.cos(a) * R * 0.95, cy + Math.sin(a) * R * 0.95, PAL.stone, 0.86);
+    }
+
+    // Twelve outer trefoil medallions & pointed gothic lancet arches!
+    const am = a + Math.PI / spokes;
+    circleB(cx + Math.cos(am) * R * 0.79, cy + Math.sin(am) * R * 0.79, R * 0.105, PAL.stone, 0.82, 32);
+    circleB(cx + Math.cos(am) * R * 0.45, cy + Math.sin(am) * R * 0.45, R * 0.085, PAL.stone, 0.76, 28);
+  }
+
+  // 3. Jewel-Toned Stained-Glass ASCII Panes (yielding seamlessly to Braille tracery!)
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const cMin = Math.max(0, Math.floor((cx - R * 0.96) / CW));
+  const cMax = Math.min(COLS - 1, Math.ceil((cx + R * 0.96) / CW));
+  const rMin = Math.max(0, Math.floor((cy - R * 0.96) / CH));
+  const rMax = Math.min(ROWS - 1, Math.ceil((cy + R * 0.96) / CH));
+
+  for (let r = rMin; r <= rMax; r++) {
+    const py = (r + 0.5) * CH;
+    const off = r * COLS;
+    for (let c = cMin; c <= cMax; c++) {
+      if (bMask[off + c]) continue;
+      const px = (c + 0.5) * CW;
+      const dx = (px - cx) / R, dy = (py - cy) / R;
+      const rad = Math.hypot(dx, dy);
+      if (rad > 0.95) continue;
+      const ang = Math.atan2(dy, dx) - rot;
+      const normA = ((ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const sec = Math.floor((normA / (Math.PI * 2)) * 12);
+      const ring = rad < 0.27 ? 0 : rad < 0.64 ? 1 : 2;
+
+      let colorIdx;
+      if (P_TRACERY === 'kaleidoscope') {
+        const wave = Math.floor((Math.sin(rad * 9 - tSec * 0.9) + Math.cos(normA * 6 + tSec * 0.6) + 2) * 1.4);
+        colorIdx = Math.abs(sec + ring + wave) % J.length;
+      } else {
+        colorIdx = (sec + ring * 2) % J.length;
+      }
+      const baseCol = J[colorIdx];
+      // Sweeping sunlight transmission brightens glass as the sun passes behind!
+      const sunHit = clamp(1 - Math.abs(dx - sunShift * 0.95) * 0.85, 0.25, 1.0);
+      const col = mix(baseCol, [255, 252, 240], Math.max(0, sunHit - 0.72) * 1.2);
+      const glyph = rad < 0.11 ? '@' : rad < 0.27 ? '#' : Math.abs(Math.sin(normA * 6)) > 0.55 ? '#' : '%';
+      ctx.fillStyle = css(col, (0.48 + 0.50 * sunHit) * (1 - rad * 0.14));
+      ctx.fillText(glyph, px, py);
+    }
+  }
+
+  // 4. Flush 2x4 Braille Stone Tracery cleanly over the frame
+  flushBraille();
+
+  // Central golden rosette medallion sparkle
+  ctx.fillStyle = css(PAL.dust, 0.95);
+  ctx.fillText('✦', cx, cy);
+
+  // 5. Floating Incense Dust Motes sparkling brightly when passing through sunbeams!
+  for (const m of motes) {
+    const beamX = cx + ((m.y - cy) / Math.max(1, H - cy)) * sunShift * R * 1.35;
+    const inBeam = P_BEAMS && m.y > cy - R * 0.3 && Math.abs(m.x - beamX) < R * 0.92;
+    const tw = 0.45 + 0.55 * Math.sin(tSec * 2.2 + m.p);
+    const a = (inBeam ? 0.68 : 0.18) * tw;
+    const col = inBeam ? mix(PAL.dust, J[Math.floor(Math.abs(m.x) * 0.02) % J.length], 0.35) : PAL.dust;
+    ctx.fillStyle = css(col, a);
+    ctx.fillText(inBeam && tw > 0.85 ? '+' : '·', m.x, m.y);
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
