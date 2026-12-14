@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Singing Bowl</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080604;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Singing Bowl — Resonance & Cymatic Breath (Deep Meditation & Relaxation).
+//
+// 100% pure text (ASCII Faraday water cymatics + 2x4 Unicode Braille bronze):
+// Viewed from a quiet tilted-overhead angle, a hand-hammered Himalayan bronze
+// singing bowl rests on a meditation cushion while a wooden striker slowly
+// glides around its rim. Standing-wave cymatic interference patterns blossom
+// across the dark sacred water in exact sync with a chosen breath cadence,
+// radiating faint concentric harmonic overtone rings into the temple stillness.
+
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED    = clamp(parseFloat(_params.get('speed') || '1'), 0.25, 3);
+const P_PAL      = _params.get('palette') || 'bronze';
+const P_BREATH   = _params.get('breathCadence') || 'coherent';
+const P_HARMONIC = _params.get('harmonics') || 'cycle';
+const P_RINGS    = (_params.get('overtoneRings') ?? '1') !== '0';
+const P_PROMPTS  = (_params.get('prompts') ?? '1') !== '0';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+
+// ─── Temple & Bronze Palettes ────────────────────────────────────────────────
+const PALETTES = {
+  bronze: {
+    bg: '#080604', bgCenter: [28, 20, 11], bgEdge: [6, 5, 4],
+    rimDark: [118, 82, 36], rim: [216, 164, 78], rimHi: [255, 236, 168],
+    belly: [86, 58, 26], cushion: [78, 38, 36],
+    waterDark: [34, 26, 16], water: [184, 146, 86], waterHi: [255, 240, 192],
+    sound: [232, 180, 96], dust: [222, 196, 144],
+  },
+  jade: {
+    bg: '#040908', bgCenter: [12, 28, 24], bgEdge: [3, 7, 7],
+    rimDark: [68, 108, 90], rim: [152, 204, 168], rimHi: [228, 252, 236],
+    belly: [46, 78, 66], cushion: [40, 62, 58],
+    waterDark: [16, 40, 36], water: [86, 194, 168], waterHi: [212, 255, 244],
+    sound: [120, 226, 198], dust: [184, 238, 222],
+  },
+  indigo: {
+    bg: '#05060f', bgCenter: [16, 20, 44], bgEdge: [4, 5, 13],
+    rimDark: [72, 84, 144], rim: [146, 168, 238], rimHi: [228, 238, 255],
+    belly: [46, 54, 98], cushion: [52, 42, 86],
+    waterDark: [18, 24, 50], water: [118, 152, 242], waterHi: [228, 242, 255],
+    sound: [154, 178, 250], dust: [194, 212, 250],
+  },
+  rose_gold: {
+    bg: '#0a0607', bgCenter: [32, 18, 20], bgEdge: [8, 5, 6],
+    rimDark: [128, 74, 72], rim: [226, 148, 136], rimHi: [255, 226, 214],
+    belly: [92, 52, 54], cushion: [78, 42, 52],
+    waterDark: [36, 22, 26], water: [204, 138, 134], waterHi: [255, 236, 226],
+    sound: [238, 166, 156], dust: [242, 206, 198],
+  },
+  monochrome: {
+    bg: '#060606', bgCenter: [22, 22, 22], bgEdge: [4, 4, 4],
+    rimDark: [94, 94, 94], rim: [186, 186, 186], rimHi: [252, 252, 252],
+    belly: [66, 66, 66], cushion: [50, 50, 50],
+    waterDark: [28, 28, 28], water: [152, 152, 152], waterHi: [248, 248, 248],
+    sound: [192, 192, 192], dust: [204, 204, 204],
+  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.bronze;
+document.body.style.background = PAL.bg;
+
+// ─── Breath Cadence Engine ───────────────────────────────────────────────────
+function sampleBreath(tSec) {
+  if (P_BREATH === 'box') {
+    const u = tSec % 16;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale', holdAmt: 0, startPulse: u < 0.25 };
+    if (u < 8) return { val: 1.0, phase: 'hold', holdAmt: 1, startPulse: false };
+    if (u < 12) return { val: 1 - smoothstep(8, 12, u), phase: 'exhale', holdAmt: 0, startPulse: false };
+    return { val: 0.0, phase: 'rest', holdAmt: 0.6, startPulse: false };
+  }
+  if (P_BREATH === '478') {
+    const u = tSec % 19;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale', holdAmt: 0, startPulse: u < 0.25 };
+    if (u < 11) return { val: 1.0, phase: 'hold', holdAmt: 1, startPulse: false };
+    return { val: 1 - smoothstep(11, 19, u), phase: 'exhale', holdAmt: 0, startPulse: false };
+  }
+  if (P_BREATH === 'free') {
+    const v = 0.5 + 0.5 * Math.sin(tSec * 0.52);
+    return { val: v, phase: Math.cos(tSec * 0.52) >= 0 ? 'inhale' : 'exhale', holdAmt: 0, startPulse: false };
+  }
+  // Default: coherent 5.5s inhale / 5.5s exhale
+  const u = tSec % 11;
+  if (u < 5.5) return { val: 0.5 - 0.5 * Math.cos((u / 5.5) * Math.PI), phase: 'inhale', holdAmt: 0, startPulse: u < 0.25 };
+  return { val: 0.5 + 0.5 * Math.cos(((u - 5.5) / 5.5) * Math.PI), phase: 'exhale', holdAmt: 0, startPulse: false };
+}
+
+// ─── Canvases & Braille Grid ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+const WAVE_RAMP = ' ·:-=+*#%@';
+const HARMONIC_MODES = [6, 8, 12, 4];
+
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0);
+let bCol = [];
+let bAlpha = new Float32Array(0);
+let bDirty = [];
+let dust = [];
+let soundRings = [{ age: 0.6 }, { age: 2.8 }];
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.05, W * 0.5, H * 0.5, Math.max(W, H) * 0.76);
+  g.addColorStop(0, css(PAL.bgCenter, 1));
+  g.addColorStop(1, css(PAL.bgEdge, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function initDust() {
+  dust = [];
+  const count = clamp(Math.floor(W / 34), 20, 48);
+  for (let i = 0; i < count; i++) {
+    dust.push({
+      x: hash(i * 4.7) * W,
+      y: hash(i * 8.3) * H,
+      vx: (hash(i * 3.1) - 0.5) * 7,
+      vy: -3 - hash(i * 5.9) * 6,
+      p: hash(i * 11.7) * 6.28,
+    });
+  }
+}
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n);
+  bCol = new Array(n).fill(null);
+  bAlpha = new Float32Array(n);
+  bDirty = [];
+  initDust();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ─── Simulation State ────────────────────────────────────────────────────────
+let tSec = 1.8;
+let ringTimer = 2.4;
+let strikeGlow = 0.65;
+let lastStartPulse = false;
+
+function update(dt) {
+  tSec += dt;
+  strikeGlow = Math.max(0.28, strikeGlow - dt * 0.14);
+
+  const b = sampleBreath(tSec);
+  if (b.startPulse && !lastStartPulse) {
+    strikeGlow = 1.0;
+    if (P_RINGS) soundRings.push({ age: 0, major: true });
+  }
+  lastStartPulse = b.startPulse;
+
+  if (P_RINGS) {
+    ringTimer -= dt;
+    if (ringTimer <= 0) {
+      soundRings.push({ age: 0, major: false });
+      ringTimer = 3.2;
+    }
+  }
+  for (let i = soundRings.length - 1; i >= 0; i--) {
+    soundRings[i].age += dt;
+    if (soundRings[i].age > 6.2) soundRings.splice(i, 1);
+  }
+  for (const d of dust) {
+    d.x += (d.vx + Math.sin(tSec * 0.7 + d.p) * 3) * dt;
+    d.y += d.vy * dt;
+    if (d.y < -10) { d.y = H + 10; d.x = Math.random() * W; }
+    if (d.x < -10) d.x = W + 10;
+    if (d.x > W + 10) d.x = -10;
+  }
+}
+
+// ─── Braille Helpers ─────────────────────────────────────────────────────────
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0;
+    bCol[idx] = null;
+    bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2);
+  const sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1;
+  const r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) {
+    bCol[idx] = col;
+    bAlpha[idx] = a;
+  }
+}
+
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    const m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS;
+    const r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+// ─── Render Bronze Singing Bowl & Faraday Water Cymatics ─────────────────────
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const cx = W * 0.5;
+  const cy = H * 0.47;
+  const bowlR = Math.min(H * 0.34, W * 0.27);
+  const aspectY = 0.84; // peaceful tilted-overhead perspective into the water
+  const breath = sampleBreath(tSec);
+  const energy = clamp(strikeGlow * 0.42 + breath.val * 0.58 + 0.22, 0.26, 1.0);
+
+  // Harmonic symmetry fold count (smoothly morphs across 6 -> 8 -> 12 -> 4 when cycling)
+  let nA, nB, blend = 0;
+  if (P_HARMONIC === 'cycle') {
+    const slot = (tSec / 22) % HARMONIC_MODES.length;
+    const i0 = Math.floor(slot);
+    const i1 = (i0 + 1) % HARMONIC_MODES.length;
+    const frac = slot - i0;
+    nA = HARMONIC_MODES[i0];
+    nB = HARMONIC_MODES[i1];
+    blend = smoothstep(0.76, 1.0, frac);
+  } else {
+    nA = nB = clamp(parseInt(P_HARMONIC, 10) || 6, 4, 12);
+  }
+
+  // 1. Soft candlelight resonance glow behind the bronze bowl
+  const rg = ctx.createRadialGradient(cx, cy, bowlR * 0.10, cx, cy, bowlR * 2.15);
+  rg.addColorStop(0, css(PAL.rim, 0.14 + 0.11 * energy));
+  rg.addColorStop(0.50, css(PAL.rimDark, 0.07));
+  rg.addColorStop(1, css(PAL.rimDark, 0));
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // 2. Temple candlelight dust floating lazily in the outer margins
+  for (const d of dust) {
+    const dx = (d.x - cx) / bowlR;
+    const dy = (d.y - cy) / (bowlR * aspectY);
+    if (dx * dx + dy * dy < 1.25) continue;
+    const a = 0.16 + 0.30 * (0.5 + 0.5 * Math.sin(tSec * 1.4 + d.p));
+    ctx.fillStyle = css(PAL.dust, a);
+    ctx.fillText('·', d.x, d.y);
+  }
+
+  // 3. Standing-Wave Faraday / Bessel Water Cymatics inside the bowl (pure ASCII!)
+  const strikerAng = tSec * 0.42;
+  const wavePhase = tSec * (breath.holdAmt > 0.5 ? 0.45 : 1.75);
+  const cMin = Math.max(0, Math.floor((cx - bowlR * 0.94) / CW));
+  const cMax = Math.min(COLS - 1, Math.ceil((cx + bowlR * 0.94) / CW));
+  const rMin = Math.max(0, Math.floor((cy - bowlR * aspectY * 0.94) / CH));
+  const rMax = Math.min(ROWS - 1, Math.ceil((cy + bowlR * aspectY * 0.94) / CH));
+
+  function evalMode(rad, ang, fold) {
+    const kR = 9.5 + breath.val * 4.2;
+    const r1 = Math.cos(rad * kR - wavePhase);
+    const a1 = Math.cos(fold * (ang - strikerAng * 0.22));
+    const r2 = Math.sin(rad * (kR * 1.55) + wavePhase * 0.68);
+    const a2 = Math.cos(Math.max(2, fold * 0.5) * ang + tSec * 0.22);
+    const ring0 = Math.cos(rad * 6.4 - wavePhase * 0.72);
+    return 0.56 * r1 * (0.38 + 0.62 * a1) + 0.30 * r2 * a2 + 0.18 * ring0;
+  }
+
+  for (let r = rMin; r <= rMax; r++) {
+    const py = (r + 0.5) * CH;
+    const ny = (py - cy) / (bowlR * aspectY);
+    for (let c = cMin; c <= cMax; c++) {
+      const px = (c + 0.5) * CW;
+      const nx = (px - cx) / bowlR;
+      const rad = Math.hypot(nx, ny);
+      if (rad > 0.89) continue;
+      const ang = Math.atan2(ny, nx);
+      const mVal = blend > 0.001
+        ? lerp(evalMode(rad, ang, nA), evalMode(rad, ang, nB), blend)
+        : evalMode(rad, ang, nA);
+      const val = mVal * energy;
+      const edgeFade = 1 - Math.pow(rad / 0.91, 4);
+      const intensity = clamp((val * 0.68 + 0.52) * edgeFade, 0.04, 0.99);
+      const idx = Math.min(WAVE_RAMP.length - 1, Math.floor(intensity * WAVE_RAMP.length));
+      if (idx === 0) continue;
+      const isSparkle = intensity > 0.93 && breath.val > 0.55;
+      const ch = isSparkle ? '✦' : WAVE_RAMP[idx];
+      const col = mix(mix(PAL.waterDark, PAL.water, intensity), PAL.waterHi, Math.max(0, intensity - 0.54) * 2.2);
+      ctx.fillStyle = css(col, 0.48 + intensity * 0.52);
+      ctx.fillText(ch, px, py);
+    }
+  }
+
+  // 4. Audible Concentric Overtone Rings radiating outward from the rim (2x4 Braille!)
+  if (P_RINGS) {
+    for (const sr of soundRings) {
+      const rr = bowlR * (1.08 + sr.age * 0.20);
+      const fade = Math.exp(-sr.age * (sr.major ? 0.44 : 0.58)) * energy;
+      if (fade < 0.035) continue;
+      const segs = 160;
+      const activeFold = blend > 0.5 ? nB : nA;
+      for (let i = 0; i < segs; i++) {
+        if (!sr.major && i % 2 === 1) continue;
+        const a = (i / segs) * Math.PI * 2;
+        const wob = Math.sin(a * activeFold + tSec * 1.8) * (sr.major ? 3.2 : 1.8) * fade;
+        const x = cx + Math.cos(a) * (rr + wob);
+        const y = cy + Math.sin(a) * (rr + wob) * aspectY;
+        if (y < H - CH * 2.0) setDot(x, y, PAL.sound, fade * (sr.major ? 0.85 : 0.64));
+      }
+    }
+  }
+
+  // 5. Curved Outer Bronze Belly & Woven Silk Meditation Cushion beneath the lower arc
+  const bellySegs = 96;
+  for (let i = 0; i <= bellySegs; i++) {
+    const a = lerp(0.08, Math.PI - 0.08, i / bellySegs);
+    const sinA = Math.sin(a);
+    // Curved bowl wall curving down beneath the front rim
+    const wallY = cy + sinA * bowlR * aspectY + sinA * bowlR * 0.22;
+    const wallX = cx + Math.cos(a) * bowlR * 0.96;
+    setDot(wallX, wallY, PAL.belly, 0.58 * sinA);
+    // Soft woven silk cushion arc cradling the bowl base
+    const cushX = cx + Math.cos(a) * bowlR * 0.80;
+    const cushY = cy + sinA * bowlR * aspectY + sinA * bowlR * 0.30;
+    if (i % 2 === 0) setDot(cushX, cushY, PAL.cushion, 0.52 * sinA);
+  }
+
+  // 6. Sculpted Hand-Hammered Triple-Lipped Bronze Rim (with orbiting striker shimmer)
+  const rimSegs = 192;
+  for (const [rm, baseCol, baseA] of [
+    [1.045, PAL.rimDark, 0.86],
+    [0.990, PAL.rim, 0.96],
+    [0.935, PAL.rimHi, 0.84],
+  ]) {
+    for (let i = 0; i <= rimSegs; i++) {
+      const a = (i / rimSegs) * Math.PI * 2;
+      // Hammered bronze subtle artisanal texture + striker specular sheen
+      const dAng = Math.cos(a - strikerAng);
+      const hammer = 0.92 + 0.08 * Math.sin(a * 28);
+      const glint = Math.pow(Math.max(0, dAng), 4) * strikeGlow;
+      const col = mix(baseCol, PAL.rimHi, clamp(glint * 0.95, 0, 1));
+      const x = cx + Math.cos(a) * bowlR * rm;
+      const y = cy + Math.sin(a) * bowlR * rm * aspectY;
+      setDot(x, y, col, baseA * hammer * (0.74 + 0.26 * Math.max(0, dAng)));
+    }
+  }
+
+  // 7. Suede-Wrapped Wooden Striker Mallet Gliding Around the Outer Rim
+  const sx0 = cx + Math.cos(strikerAng) * bowlR * 1.05;
+  const sy0 = cy + Math.sin(strikerAng) * bowlR * 1.05 * aspectY;
+  const sx1 = cx + Math.cos(strikerAng) * bowlR * 1.54;
+  const sy1 = cy + Math.sin(strikerAng) * bowlR * 1.54 * aspectY - bowlR * 0.14;
+  const perpX = -Math.sin(strikerAng) * 1.8;
+  const perpY = Math.cos(strikerAng) * 1.2;
+  for (let s = 0; s <= 36; s++) {
+    const f = s / 36;
+    const x = lerp(sx0, sx1, f), y = lerp(sy0, sy1, f);
+    const tipCol = f < 0.24 ? PAL.rimHi : PAL.rim;
+    setDot(x, y, tipCol, 0.96);
+    setDot(x + perpX, y + perpY, f < 0.24 ? PAL.rim : PAL.rimDark, 0.84);
+    if (f < 0.22) setDot(x - perpX, y - perpY, PAL.rim, 0.78);
+  }
+
+  flushBraille();
+
+  // 8. Optional quiet breath & listening prompt at bottom
+  if (P_PROMPTS) {
+    let cue;
+    if (breath.phase === 'inhale') cue = 'inhale · let the tone rise';
+    else if (breath.phase === 'hold') cue = 'hold · listen inside the stillness';
+    else if (breath.phase === 'rest') cue = 'rest · empty and resonant';
+    else cue = 'exhale · dissolve into the overtone';
+    ctx.font = `400 ${Math.max(10, Math.round(FS * 0.82))}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.fillStyle = css(PAL.rimHi, 0.56);
+    ctx.fillText(cue, cx, H - Math.max(18, CH * 1.6));
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.08, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

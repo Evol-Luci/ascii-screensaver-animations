@@ -1,0 +1,84 @@
+{
+  "id": "singing_bowl",
+  "name": "Singing Bowl",
+  "description": "Somatic meditation and breathwork in pure text: a hand-hammered bronze Tibetan singing bowl in Unicode Braille with a gliding striker mallet, blooming with standing-wave ASCII cymatic water geometry and radiating harmonic overtone rings synced to your breath.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall pace of the striker orbit, water cymatics, and overtone rings.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Bronze patina and temple candlelight colour palette.",
+      "defaultValue": "bronze",
+      "options": [
+        "bronze",
+        "jade",
+        "indigo",
+        "rose_gold",
+        "monochrome"
+      ]
+    },
+    {
+      "key": "breathCadence",
+      "type": "select",
+      "label": "Breath Cadence",
+      "description": "Guided breathing rhythm driving the water resonance and harmonic stillness.",
+      "defaultValue": "coherent",
+      "options": [
+        "coherent",
+        "box",
+        "478",
+        "free"
+      ]
+    },
+    {
+      "key": "harmonics",
+      "type": "select",
+      "label": "Harmonic Symmetry",
+      "description": "Cymatic standing-wave fold symmetry — cycle smoothly or hold one mode.",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "4",
+        "6",
+        "8",
+        "12"
+      ]
+    },
+    {
+      "key": "overtoneRings",
+      "type": "select",
+      "label": "Overtone Rings",
+      "description": "Radiate faint concentric sound-wave rings outward from the bronze rim.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "prompts",
+      "type": "select",
+      "label": "Quiet Prompts",
+      "description": "Display gentle breath and listening captions along the bottom margin.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}
