@@ -324,73 +324,6 @@
       ]
     },
     {
-      "id": "attractor",
-      "name": "Attractor",
-      "description": "A mesmerizing visualization of a particle tracing a real strange-attractor equation. It features Lorenz butterfly and R\u00f6ssler ribbon patterns rendered as speed-weighted ASCII glyphs, viewed through a slowly rotating 3D camera to create a deep sense of mathematical complexity.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "cycleTime",
-          "type": "range",
-          "label": "Cycle Time",
-          "defaultValue": 30,
-          "min": 10,
-          "max": 60,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "trailLength",
-          "type": "range",
-          "label": "Trail Length",
-          "defaultValue": 800,
-          "min": 200,
-          "max": 2000,
-          "step": 50,
-          "integer": true
-        },
-        {
-          "key": "rotationSpeed",
-          "type": "range",
-          "label": "Rotation Speed",
-          "defaultValue": 0.1,
-          "min": 0,
-          "max": 0.5,
-          "step": 0.01,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "ice",
-          "options": [
-            "ice",
-            "ember",
-            "spectrum",
-            "mono"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/preview.gif"
-      ]
-    },
-    {
       "id": "blackhole",
       "name": "Black Hole",
       "description": "A stunning depiction of a black hole's accretion disk and event horizon. The animation includes a customizable jet toggle, adjustable disk size, and inclination controls, allowing you to view the gravitational lensing effects from various angles and intensities.",
@@ -1024,171 +957,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/preview.gif"
-      ]
-    },
-    {
-      "id": "oscilloscope",
-      "name": "Oscilloscope",
-      "description": "A simulation of a CRT lab instrument left running forever in a forgotten workshop. It renders a glowing phosphor Lissajous trace with adjustable decay, authentic scanlines, and a warm cathode-ray bloom effect.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "complexity",
-          "type": "range",
-          "label": "Complexity",
-          "defaultValue": 3,
-          "min": 1,
-          "max": 6,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "phosphorDecay",
-          "type": "range",
-          "label": "Phosphor Decay",
-          "defaultValue": 0.92,
-          "min": 0.8,
-          "max": 0.99,
-          "step": 0.01,
-          "integer": false
-        },
-        {
-          "key": "noise",
-          "type": "range",
-          "label": "Noise",
-          "defaultValue": 0.2,
-          "min": 0,
-          "max": 1,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "phosphor",
-          "options": [
-            "phosphor",
-            "amber",
-            "blue"
-          ]
-        },
-        {
-          "key": "shapeSet",
-          "type": "select",
-          "label": "Shape Set",
-          "defaultValue": "all",
-          "options": [
-            "all",
-            "curves",
-            "geometric",
-            "waveforms"
-          ]
-        },
-        {
-          "key": "cyclePeriod",
-          "type": "range",
-          "label": "Cycle Period",
-          "defaultValue": 14,
-          "min": 4,
-          "max": 40,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "morphTime",
-          "type": "range",
-          "label": "Morph Time",
-          "defaultValue": 1.5,
-          "min": 0.3,
-          "max": 5,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/preview.gif"
-      ]
-    },
-    {
-      "id": "pendulum_wave",
-      "name": "Pendulum Wave",
-      "description": "A physics simulation of uncoupled pendulums with progressively shorter periods. Watch as they swing in and out of phase, creating mesmerizing travelling waves that periodically snap back into perfect, satisfying synchronization.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 0.25,
-          "min": 0.05,
-          "max": 1,
-          "step": 0.025,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "spectrum",
-          "options": [
-            "spectrum",
-            "warm",
-            "cool",
-            "mono"
-          ]
-        },
-        {
-          "key": "pendulumCount",
-          "type": "range",
-          "label": "Pendulum Count",
-          "defaultValue": 18,
-          "min": 8,
-          "max": 24,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "cycleTime",
-          "type": "range",
-          "label": "Cycle Time",
-          "defaultValue": 8,
-          "min": 4,
-          "max": 16,
-          "step": 0.5,
-          "integer": false
-        },
-        {
-          "key": "swingAngle",
-          "type": "range",
-          "label": "Swing Angle",
-          "defaultValue": 0.4,
-          "min": 0.1,
-          "max": 0.8,
-          "step": 0.05,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/preview.gif"
       ]
     },
     {
@@ -3645,6 +3413,333 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/rainy_alley/preview.gif"
+      ]
+    },
+    {
+      "id": "attractor",
+      "name": "Attractor",
+      "description": "Chaos Observatory in pure text: six iconic 3D strange attractors (Lorenz, R\u00f6ssler, Aizawa, Thomas, Dadras, Halvorsen) integrated via RK4 and rendered as continuous, depth-shaded glowing 2x4 Braille ribbons with racing twin manifolds and live telemetry.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Flow speed of the twin particles racing along the attractor manifold.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Manifold ribbon colour gradient.",
+          "defaultValue": "ice",
+          "options": [
+            "ice",
+            "ember",
+            "spectrum",
+            "aurora",
+            "mono"
+          ]
+        },
+        {
+          "key": "system",
+          "type": "select",
+          "label": "Attractor System",
+          "description": "Cycle smoothly through all six strange attractors or pin a single equation.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "lorenz",
+            "rossler",
+            "aizawa",
+            "thomas",
+            "dadras",
+            "halvorsen"
+          ]
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "description": "Seconds spent orbiting each strange attractor before transitioning.",
+          "defaultValue": 28,
+          "min": 10,
+          "max": 60,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "trailLength",
+          "type": "range",
+          "label": "Trail Length",
+          "description": "Number of integrated trajectory steps tracing the 3D manifold.",
+          "defaultValue": 1400,
+          "min": 400,
+          "max": 2400,
+          "step": 100,
+          "integer": true
+        },
+        {
+          "key": "rotationSpeed",
+          "type": "range",
+          "label": "Rotation Speed",
+          "description": "Camera orbit speed around the 3D phase space.",
+          "defaultValue": 0.18,
+          "min": 0,
+          "max": 0.6,
+          "step": 0.02,
+          "integer": false
+        },
+        {
+          "key": "showHud",
+          "type": "select",
+          "label": "Equation Telemetry",
+          "description": "Display the active strange attractor title, parameters, and 3D coordinate axes.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/attractor/preview.gif"
+      ]
+    },
+    {
+      "id": "oscilloscope",
+      "name": "Oscilloscope",
+      "description": "A vintage Tektronix XY CRT phosphor lab instrument in pure text: engraved ASCII graticule, high-density 2x4 Braille electron beam with white-hot slow-cusp physics, phosphor persistence, morphing Lissajous, harmonograph, and rose traces, and live frequency telemetry.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Phase sweep rate and electron beam traversal speed.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "complexity",
+          "type": "range",
+          "label": "Complexity",
+          "description": "Harmonic lobe density and frequency ratio order.",
+          "defaultValue": 3,
+          "min": 1,
+          "max": 6,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "phosphorDecay",
+          "type": "range",
+          "label": "Phosphor Decay",
+          "description": "CRT phosphor afterglow persistence behind the moving electron beam.",
+          "defaultValue": 0.92,
+          "min": 0.8,
+          "max": 0.99,
+          "step": 0.01,
+          "integer": false
+        },
+        {
+          "key": "noise",
+          "type": "range",
+          "label": "Signal Noise",
+          "description": "Subtle analog thermal jitter on the CRT electron beam.",
+          "defaultValue": 0.2,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "CRT phosphor tube tint (P31 green, amber, P11 blue, or crimson).",
+          "defaultValue": "phosphor",
+          "options": [
+            "phosphor",
+            "amber",
+            "blue",
+            "crimson"
+          ]
+        },
+        {
+          "key": "shapeSet",
+          "type": "select",
+          "label": "Shape Set",
+          "description": "Family of XY oscilloscope figures to cycle through.",
+          "defaultValue": "all",
+          "options": [
+            "all",
+            "curves",
+            "geometric",
+            "waveforms"
+          ]
+        },
+        {
+          "key": "cyclePeriod",
+          "type": "range",
+          "label": "Cycle Period",
+          "description": "Seconds held on each XY figure before morphing smoothly to the next.",
+          "defaultValue": 14,
+          "min": 4,
+          "max": 40,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "morphTime",
+          "type": "range",
+          "label": "Morph Time",
+          "description": "Seconds spent smoothly morphing between consecutive traces.",
+          "defaultValue": 1.5,
+          "min": 0.3,
+          "max": 5,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "showGraticule",
+          "type": "select",
+          "label": "CRT Graticule & HUD",
+          "description": "Show the engraved ASCII measurement grid and live XY telemetry readout.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/oscilloscope/preview.gif"
+      ]
+    },
+    {
+      "id": "pendulum_wave",
+      "name": "Pendulum Wave",
+      "description": "A kinetic museum physics sculpture in pure text: uncoupled pendulums with graduated periods swing through travelling sine waves, double helices, and synchronized alignments. Switch between 3D Braille brass gantry with selectable viewing angles and classic 2D view.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall tempo of pendulum oscillation and phase evolution.",
+          "defaultValue": 0.25,
+          "min": 0.05,
+          "max": 1,
+          "step": 0.025,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Pendulum bob illumination and brass gantry colour theme.",
+          "defaultValue": "spectrum",
+          "options": [
+            "spectrum",
+            "warm",
+            "cool",
+            "brass",
+            "mono"
+          ]
+        },
+        {
+          "key": "viewMode",
+          "type": "select",
+          "label": "View Mode",
+          "description": "Choose 3D perspective brass gantry sculpture or classic flat 2D view.",
+          "defaultValue": "3d",
+          "options": [
+            "3d",
+            "2d"
+          ]
+        },
+        {
+          "key": "viewAngle",
+          "type": "select",
+          "label": "3D Viewing Angle",
+          "description": "Camera angle in 3D mode: 3/4 gallery, down-the-barrel, broadside, overhead, or slow orbit.",
+          "defaultValue": "three_quarter",
+          "options": [
+            "three_quarter",
+            "end_on",
+            "side",
+            "overhead",
+            "orbit"
+          ]
+        },
+        {
+          "key": "pendulumCount",
+          "type": "range",
+          "label": "Pendulum Count",
+          "description": "Number of graduated pendulums suspended along the beam.",
+          "defaultValue": 18,
+          "min": 8,
+          "max": 24,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "description": "Seconds before all pendulums realign into a single synchronized wave.",
+          "defaultValue": 8,
+          "min": 4,
+          "max": 16,
+          "step": 0.5,
+          "integer": false
+        },
+        {
+          "key": "swingAngle",
+          "type": "range",
+          "label": "Swing Angle",
+          "description": "Maximum swing amplitude in radians.",
+          "defaultValue": 0.55,
+          "min": 0.1,
+          "max": 0.8,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "showRibbon",
+          "type": "select",
+          "label": "Phase Wave Ribbon",
+          "description": "Connect neighboring bobs with a glowing Braille phase-interference curve.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pendulum_wave/preview.gif"
       ]
     }
   ]
