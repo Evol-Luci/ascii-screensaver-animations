@@ -6,220 +6,391 @@
   <title>ASCII Attractor</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #0a0a12; overflow: hidden; width: 100vw; height: 100vh; }
-    body.screensaver-mode { cursor: none; }
-    #scene { display: block; opacity: 0; transition: opacity 2s ease-in; }
-    .credits-popup {
-      position: fixed; bottom: 32px; right: 32px;
-      background: rgba(10,10,18,0.92); border: 1px solid rgba(150,170,200,0.4);
-      border-radius: 8px; padding: 20px 24px;
-      font-family: 'JetBrains Mono','Courier New',monospace;
-      font-size: 12px; color: #a8b8d0; max-width: 280px;
-      opacity: 0; transition: opacity 2s ease-in-out; z-index: 100; line-height: 1.6;
+
+    body {
+      background: #040710;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 { font-size: 14px; font-weight: 700; color: #c8d8f0;
-      letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
-    .credits-popup .credits-label { font-size: 10px; color: #7888a0;
-      text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 4px; }
-    .credits-popup hr { border: none; border-top: 1px solid rgba(150,170,200,0.3); margin: 12px 0; }
-    .credits-popup a { color: #a8c0e8; text-decoration: none; }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      opacity: 0;
+      transition: opacity 2.0s ease-in;
+    }
   </style>
 </head>
 <body>
+<canvas id="backdrop"></canvas>
 <canvas id="scene"></canvas>
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Attractor v2.0 — Chaos Observatory (6 Strange Attractors in 3D Braille).
+//
+// 100% pure text (2x4 Unicode Braille 3D manifold ribbons + ASCII telemetry):
+// - Integrates six iconic dynamical systems using 4th-order Runge-Kutta (RK4):
+//   Lorenz, Rössler, Aizawa, Thomas, Dadras, and Halvorsen.
+// - Renders continuous depth-cued glowing 3D Braille ribbons with twin radiant
+//   manifold heads racing along the trajectory, subtle 3D coordinate axes,
+//   smooth cross-fade transitions between systems, and crisp math telemetry.
 
-// Per-animation params
-const P_SPEED          = parseFloat(_params.get('speed')         || '1.0');
-const P_CYCLE_TIME     = parseFloat(_params.get('cycleTime')     || '30');
-const P_TRAIL_LENGTH   = parseInt(_params.get('trailLength')     || '800', 10);
-const P_ROTATION_SPEED = parseFloat(_params.get('rotationSpeed') || '0.1');
-const P_PALETTE        = _params.get('palette')                  || 'ice';
-const P_SYSTEM         = _params.get('system') || '';   // optional pin (Task 2 uses for ?system=)
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-const config = {
-  speed: P_SPEED,
-  cycleTime: P_CYCLE_TIME,
-  trailLength: P_TRAIL_LENGTH,
-  rotationSpeed: P_ROTATION_SPEED,
-  palette: P_PALETTE,
-};
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+const P_SPEED   = clamp(parseFloat(_params.get('speed') || '1'), 0.2, 4);
+const P_PAL     = _params.get('palette') || 'ice';
+const P_SYS     = _params.get('system') || 'cycle';
+const P_CYCLE   = clamp(parseFloat(_params.get('cycleTime') || '28'), 10, 60);
+const P_TRAIL   = clamp(parseInt(_params.get('trailLength') || '1400', 10), 400, 2400);
+const P_ROT     = clamp(parseFloat(_params.get('rotationSpeed') ?? '0.18'), 0, 0.6);
+const P_HUD     = (_params.get('showHud') ?? '1') !== '0';
 
-const canvas = document.getElementById('scene');
-const ctx = canvas.getContext('2d');
-let width, height, cx, cy, viewScale, scale;
-
-// --- Attractor systems ---
-// Each: deriv(x,y,z)->{dx,dy,dz}; seed point; center (subtracted before projection);
-// spread (half-extent used to normalize to ~unit); spdRef (speed mapped to glyph-ramp top).
-const SYSTEMS = {
-  lorenz: {
-    deriv(x, y, z) {
-      const s = 10, r = 28, b = 8 / 3;
-      return { dx: s * (y - x), dy: x * (r - z) - y, dz: x * y - b * z };
-    },
-    seed: { x: 0.1, y: 0, z: 0 },
-    center: { x: 0, y: 0, z: 25 },
-    spread: 30,
-    spdRef: 120,
-  },
-  rossler: {
-    deriv(x, y, z) {
-      const a = 0.2, b = 0.2, c = 5.7;
-      return { dx: -(y + z), dy: x + a * y, dz: b + z * (x - c) };
-    },
-    seed: { x: 4, y: -5.5, z: 0.06 },   // on the attractor — origin seed has a multi-second invisible transient
-    center: { x: 0, y: 0, z: 6 },
-    spread: 22,
-    spdRef: 25,
-  },
-};
-
-// --- Ring buffer (typed arrays; oldest overwritten, never shifted) ---
-const N = Math.max(50, P_TRAIL_LENGTH);
-const bufX = new Float32Array(N);
-const bufY = new Float32Array(N);
-const bufZ = new Float32Array(N);
-const bufS = new Float32Array(N);
-let head = 0;    // next write index
-let count = 0;   // number of valid entries
-
-// --- State ---
-let sysName = (P_SYSTEM && SYSTEMS[P_SYSTEM])
-  ? P_SYSTEM
-  : (Math.random() < 0.5 ? 'lorenz' : 'rossler');
-let sys = SYSTEMS[sysName];
-let pt = { x: sys.seed.x, y: sys.seed.y, z: sys.seed.z };
-let camA = 0;
-let cycleTimer = 0;
-
-const DT = 0.005;                  // fixed Euler substep — keeps Lorenz stable
-const RAMP = ' .:-=+*#%@';         // speed → glyph density
-
-const PALETTES = {
-  ice:   '160,220,255',
-  ember: '255,170,70',
-  mono:  '200,210,230',
-};
-
-function recomputeScale() {
-  viewScale = Math.min(width, height) * 0.5 * 0.8;
-  scale = viewScale / sys.spread;
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`; }
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360 / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => {
+    t = (t % 1 + 1) % 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
 }
 
-function applySystem(name) {
-  sysName = name;
-  sys = SYSTEMS[name];
-  pt = { x: sys.seed.x, y: sys.seed.y, z: sys.seed.z };
-  head = 0;
-  count = 0;
-  cycleTimer = 0;
-  recomputeScale();
+// ─── Six 3D Strange Attractor Dynamical Systems (RK4-integrated) ─────────────
+const SYSTEMS = [
+  {
+    id: 'lorenz',
+    title: 'LORENZ BUTTERFLY',
+    eq: 'σ=10  ρ=28  β=8/3',
+    dt: 0.011,
+    seed: [0.1, 0, 0],
+    deriv(x, y, z) { return [10 * (y - x), x * (28 - z) - y, x * y - (8 / 3) * z]; },
+  },
+  {
+    id: 'aizawa',
+    title: 'AIZAWA TORUS',
+    eq: 'a=0.95  b=0.7  c=0.6  d=3.5',
+    dt: 0.022,
+    seed: [0.1, 0, 0],
+    deriv(x, y, z) {
+      return [
+        (z - 0.7) * x - 3.5 * y,
+        3.5 * x + (z - 0.7) * y,
+        0.6 + 0.95 * z - (z * z * z) / 3 - (x * x + y * y) * (1 + 0.25 * z) + 0.1 * z * x * x * x,
+      ];
+    },
+  },
+  {
+    id: 'rossler',
+    title: 'ROSSLER SPIRAL',
+    eq: 'a=0.2  b=0.2  c=5.7',
+    dt: 0.032,
+    seed: [4, -5.5, 0.06],
+    deriv(x, y, z) { return [-(y + z), x + 0.2 * y, 0.2 + z * (x - 5.7)]; },
+  },
+  {
+    id: 'dadras',
+    title: 'DADRAS DOUBLE-SCROLL',
+    eq: 'a=3  b=2.7  c=1.7  d=2  e=9',
+    dt: 0.012,
+    seed: [1.1, 2.1, -2.0],
+    deriv(x, y, z) { return [y - 3 * x + 2.7 * y * z, 1.7 * y - x * z + z, 2 * x * y - 9 * z]; },
+  },
+  {
+    id: 'thomas',
+    title: 'THOMAS LABYRINTH',
+    eq: 'b=0.19  dx=sin(y)-bx',
+    dt: 0.095,
+    seed: [1.1, 1.1, -0.01],
+    deriv(x, y, z) { return [Math.sin(y) - 0.19 * x, Math.sin(z) - 0.19 * y, Math.sin(x) - 0.19 * z]; },
+  },
+  {
+    id: 'halvorsen',
+    title: 'HALVORSEN TRI-WING',
+    eq: 'a=1.4  cyclic quadratic',
+    dt: 0.008,
+    seed: [-1.48, -1.51, 2.04],
+    deriv(x, y, z) {
+      const a = 1.4;
+      return [-a * x - 4 * y - 4 * z - y * y, -a * y - 4 * z - 4 * x - z * z, -a * z - 4 * x - 4 * y - x * x];
+    },
+  },
+];
+
+function rk4Step(sys, p) {
+  const h = sys.dt;
+  const k1 = sys.deriv(p[0], p[1], p[2]);
+  const k2 = sys.deriv(p[0] + k1[0] * h * 0.5, p[1] + k1[1] * h * 0.5, p[2] + k1[2] * h * 0.5);
+  const k3 = sys.deriv(p[0] + k2[0] * h * 0.5, p[1] + k2[1] * h * 0.5, p[2] + k2[2] * h * 0.5);
+  const k4 = sys.deriv(p[0] + k3[0] * h, p[1] + k3[1] * h, p[2] + k3[2] * h);
+  return [
+    p[0] + (h / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+    p[1] + (h / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+    p[2] + (h / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
+  ];
+}
+
+function bakeTrajectory(sys, nPts) {
+  let p = sys.seed.slice();
+  // Burn off initial transient so the manifold is fully on the attractor from step 0
+  for (let i = 0; i < 600; i++) p = rk4Step(sys, p);
+  const raw = new Array(nPts);
+  let mx = 0, my = 0, mz = 0;
+  for (let i = 0; i < nPts; i++) {
+    p = rk4Step(sys, p);
+    // Display axes: (x, z_up, y_depth)
+    const pt = [p[0], p[2], p[1]];
+    raw[i] = pt;
+    mx += pt[0]; my += pt[1]; mz += pt[2];
+  }
+  mx /= nPts; my /= nPts; mz /= nPts;
+  // Auto-normalize every attractor to a crisp unit bounding radius so all 6 fill the frame dramatically!
+  let maxR = 0.001;
+  for (let i = 0; i < nPts; i++) {
+    const r = Math.hypot(raw[i][0] - mx, raw[i][1] - my, raw[i][2] - mz);
+    if (r > maxR) maxR = r;
+  }
+  const inv = 1.0 / maxR;
+  const pts = new Array(nPts);
+  for (let i = 0; i < nPts; i++) {
+    pts[i] = {
+      x: (raw[i][0] - mx) * inv,
+      y: (raw[i][1] - my) * inv,
+      z: (raw[i][2] - mz) * inv,
+    };
+  }
+  return pts;
+}
+
+// ─── Palettes ────────────────────────────────────────────────────────────────
+function ribbonColor(frac, depth) {
+  const lum = 0.50 + depth * 0.24;
+  switch (P_PAL) {
+    case 'ember':    return hslToRgb(lerp(12, 54, frac), 0.92, lum);
+    case 'spectrum': return hslToRgb((frac * 320 + 180) % 360, 0.88, lum);
+    case 'aurora':   return hslToRgb(lerp(136, 286, frac), 0.86, lum);
+    case 'mono':     return [155 + depth * 95, 165 + depth * 88, 185 + depth * 70];
+    default:         return hslToRgb(lerp(186, 288, frac), 0.88, lum); // luminous ice-violet
+  }
+}
+const HUD_COL = P_PAL === 'ember' ? [255, 198, 118] : P_PAL === 'aurora' ? [124, 248, 206] : P_PAL === 'mono' ? [204, 212, 224] : [136, 212, 255];
+
+// ─── Canvases & Braille Buffer ───────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+let W = 0, H = 0, FS = 13, CW = 7.8, CH = 14, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bDepth = new Float32Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bDepth[idx] = -1e9; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, z, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (z >= bDepth[idx] - 0.001) {
+    bDepth[idx] = z; bCol[idx] = col; bAlpha[idx] = Math.max(bAlpha[idx], a);
+  }
+}
+function lineB(p0, p1, col, a) {
+  const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  const steps = Math.max(1, Math.ceil(dist / 1.8));
+  for (let i = 0; i <= steps; i++) {
+    const f = i / steps;
+    setDot(lerp(p0.x, p1.x, f), lerp(p0.y, p1.y, f), lerp(p0.z, p1.z, f), col, a);
+  }
+}
+function flushBraille() {
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+function paintBackdrop() {
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.05, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  g.addColorStop(0, P_PAL === 'ember' ? '#190e09' : P_PAL === 'mono' ? '#121317' : '#0b1224');
+  g.addColorStop(1, '#03050b');
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
 }
 
 function resize() {
-  width = canvas.width = window.innerWidth;
-  height = canvas.height = window.innerHeight;
-  cx = width / 2;
-  cy = height / 2;
-  recomputeScale();
+  W = window.innerWidth;
+  H = window.innerHeight;
+  if (W < 4 || H < 4) return;
+  for (const c of [backdrop, canvas]) {
+    c.width = W; c.height = H;
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+  }
+  FS = clamp(Math.round(Math.min(W, H) / 48), 10, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.08;
+  COLS = Math.ceil(W / CW);
+  ROWS = Math.ceil(H / CH);
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bDepth = new Float32Array(n).fill(-1e9);
+  bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  paintBackdrop();
 }
 window.addEventListener('resize', resize);
 
-function update(dt) {
-  camA += config.rotationSpeed * dt;
-  cycleTimer += dt;
-  if (!P_SYSTEM && cycleTimer >= config.cycleTime) {
-    applySystem(sysName === 'lorenz' ? 'rossler' : 'lorenz');
-  }
-
-  const steps = Math.max(1, Math.round(6 * config.speed));
-  for (let i = 0; i < steps; i++) {
-    const d = sys.deriv(pt.x, pt.y, pt.z);
-    pt.x += d.dx * DT;
-    pt.y += d.dy * DT;
-    pt.z += d.dz * DT;
-    const spd = Math.hypot(d.dx, d.dy, d.dz);
-    bufX[head] = pt.x; bufY[head] = pt.y; bufZ[head] = pt.z; bufS[head] = spd;
-    head = (head + 1) % N;
-    if (count < N) count++;
-  }
+// ─── Active System State ─────────────────────────────────────────────────────
+const bakedCache = new Map();
+function getBaked(idx) {
+  const sys = SYSTEMS[idx];
+  if (!bakedCache.has(sys.id)) bakedCache.set(sys.id, bakeTrajectory(sys, P_TRAIL));
+  return bakedCache.get(sys.id);
 }
 
-function colorFor(age, sn, alpha) {
-  if (config.palette === 'spectrum') {
-    const hue = (age * 300 + camA * 30) % 360;
-    return `hsla(${hue}, 90%, ${(50 + sn * 25).toFixed(0)}%, ${alpha})`;
-  }
-  const rgb = PALETTES[config.palette] || PALETTES.ice;
-  return `rgba(${rgb}, ${alpha})`;
-}
+const pinnedIdx = P_SYS === 'cycle' ? -1 : SYSTEMS.findIndex(s => s.id === P_SYS);
+let sysIdx = pinnedIdx >= 0 ? pinnedIdx : 0;
+let tSec = 0;
+let camYaw = 0.45;
 
+// ─── Render 3D Strange Attractor Observatory ─────────────────────────────────
 function render() {
-  // Phosphor decay: translucent black instead of clearing.
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ctx.fillRect(0, 0, width, height);
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
 
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.font = '15px "JetBrains Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const cosA = Math.cos(camA), sinA = Math.sin(camA);
-  const c = sys.center;
-
-  for (let k = 0; k < count; k++) {
-    const idx = (head - count + k + N) % N;   // oldest -> newest
-    const x = bufX[idx] - c.x;
-    const y = bufY[idx] - c.y;
-    const z = bufZ[idx] - c.z;
-    const spd = bufS[idx];
-
-    const xr = x * cosA - y * sinA;
-    const yr = x * sinA + y * cosA;            // depth
-    const sx = cx + xr * scale;
-    const sy = cy - z * scale + yr * scale * 0.18;
-
-    const age = count > 1 ? k / (count - 1) : 1;   // 0 old .. 1 new
-    const sn = Math.min(1, spd / sys.spdRef);
-    const glyph = RAMP[Math.min(RAMP.length - 1, Math.floor(sn * (RAMP.length - 1)))];
-    if (glyph === ' ') continue;
-
-    const alpha = Math.max(0, Math.min(1, (0.15 + age * 0.85) * (0.4 + sn * 0.6)));
-    ctx.fillStyle = colorFor(age, sn, alpha);
-    ctx.fillText(glyph, sx, sy);
+  let fade = 1.0;
+  if (pinnedIdx < 0) {
+    const slot = Math.max(0, tSec) / P_CYCLE;
+    sysIdx = Math.floor(slot) % SYSTEMS.length;
+    const local = (Math.max(0, tSec) % P_CYCLE) / P_CYCLE;
+    if (local < 0.06) fade = local / 0.06;
+    else if (local > 0.94) fade = (1 - local) / 0.06;
   }
 
-  ctx.globalCompositeOperation = 'source-over';
+  const sys = SYSTEMS[sysIdx];
+  const pts = getBaked(sysIdx);
+  const cx = W * 0.5, cy = H * 0.51;
+  const S = Math.min(W * 0.42, H * 0.46);
+  const pitch = 0.24 + Math.sin(tSec * 0.16) * 0.16;
+  const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+  function proj(pt) {
+    const rx = pt.x * cosY - pt.z * sinY;
+    const rz0 = pt.x * sinY + pt.z * cosY;
+    const ry = pt.y * cosP - rz0 * sinP;
+    const rz = pt.y * sinP + rz0 * cosP;
+    const p = 3.6 / (3.6 - rz * 0.62);
+    return { x: cx + rx * S * p, y: cy - ry * S * p, z: rz };
+  }
+
+  // 1. Subtle 3D Phase-Space Axes in Braille
+  if (P_HUD) {
+    const axCol = mix(HUD_COL, [40, 52, 74], 0.65);
+    lineB(proj({ x: -1.35, y: 0, z: 0 }), proj({ x: 1.35, y: 0, z: 0 }), axCol, 0.28 * fade);
+    lineB(proj({ x: 0, y: -1.25, z: 0 }), proj({ x: 0, y: 1.25, z: 0 }), axCol, 0.28 * fade);
+    lineB(proj({ x: 0, y: 0, z: -1.35 }), proj({ x: 0, y: 0, z: 1.35 }), axCol, 0.22 * fade);
+  }
+
+  // 2. Continuous Glowing 3D Braille Manifold Ribbon
+  const n = pts.length;
+  const headA = Math.floor((tSec * 125 * P_SPEED) % n);
+  const headB = (headA + Math.floor(n / 2)) % n;
+
+  let prev = null;
+  for (let i = 0; i < n; i++) {
+    const p = proj(pts[i]);
+    const depth = clamp((p.z + 1.4) / 2.8, 0.14, 1.0);
+    // Boost brightness near both racing comet heads for living motion along the ribbon!
+    const distA = (headA - i + n) % n;
+    const distB = (headB - i + n) % n;
+    const tailBoost = Math.max(
+      distA < 140 ? (1 - distA / 140) : 0,
+      distB < 140 ? (1 - distB / 140) : 0
+    );
+    const col = mix(ribbonColor(i / n, depth), [255, 255, 255], tailBoost * 0.55);
+    const alpha = clamp((0.24 + depth * 0.56 + tailBoost * 0.45) * fade, 0.04, 0.99);
+    if (prev) lineB(prev, p, col, alpha);
+    prev = p;
+  }
+  flushBraille();
+
+  // 3. Radiant Twin Manifold Tracer Heads + Clean Mathematical Telemetry HUD
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const hIdx of [headA, headB]) {
+    const hp = proj(pts[hIdx]);
+    const rg = ctx.createRadialGradient(hp.x, hp.y, 1, hp.x, hp.y, 32);
+    rg.addColorStop(0, css([255, 255, 255], 0.58 * fade));
+    rg.addColorStop(0.4, css(HUD_COL, 0.24 * fade));
+    rg.addColorStop(1, css(HUD_COL, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(hp.x - 32, hp.y - 32, 64, 64);
+    ctx.fillStyle = css([255, 255, 255], 0.98 * fade);
+    ctx.fillText('✦', hp.x, hp.y);
+  }
+
+  if (P_HUD) {
+    const hudFs = Math.max(10, Math.round(FS * 0.82));
+    ctx.font = `700 ${hudFs}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.fillStyle = css(HUD_COL, 0.72 * fade);
+    ctx.textAlign = 'left';
+    ctx.fillText(`${sys.title}   ${sys.eq}`, 22, 24);
+    ctx.textAlign = 'right';
+    ctx.fillText(`SYSTEM ${sysIdx + 1}/${SYSTEMS.length} · RK4 3D BRAILLE`, W - 22, 24);
+  }
 }
 
-let lastTime = performance.now();
-function frame(now) {
-  const dt = Math.min((now - lastTime) / 1000, 1 / 30);
-  lastTime = now;
-  update(dt);
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+let lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? clamp((now - lastNow) / 1000, 0, 0.08) : 0.016;
+  lastNow = now;
+  tSec += dt;
+  camYaw += dt * P_ROT * 1.4;
   render();
-  requestAnimationFrame(frame);
+  requestAnimationFrame(loop);
 }
 
 function startAnimation() {
+  resize();
+  backdrop.style.opacity = '1';
   canvas.style.opacity = '1';
-  document.fonts.ready.then(() => {
-    resize();
-    applySystem(sysName);
-    lastTime = performance.now();
-    frame(performance.now());
-  });
+  lastNow = performance.now();
+  requestAnimationFrame(loop);
 }
 
-if (START_AT > 0)        setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
-else if (DELAYED_START)  setTimeout(startAnimation, 4000);
-else                     setTimeout(startAnimation, 500);
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
 </script>
 </body>
 </html>

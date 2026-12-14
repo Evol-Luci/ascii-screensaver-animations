@@ -1,15 +1,16 @@
 {
   "id": "attractor",
   "name": "Attractor",
-  "description": "A mesmerizing visualization of a particle tracing a real strange-attractor equation. It features Lorenz butterfly and R\u00f6ssler ribbon patterns rendered as speed-weighted ASCII glyphs, viewed through a slowly rotating 3D camera to create a deep sense of mathematical complexity.",
+  "description": "Chaos Observatory in pure text: six iconic 3D strange attractors (Lorenz, Rössler, Aizawa, Thomas, Dadras, Halvorsen) integrated via RK4 and rendered as continuous, depth-shaded glowing 2x4 Braille ribbons with racing twin manifolds and live telemetry.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
       "key": "speed",
       "type": "range",
       "label": "Speed",
+      "description": "Flow speed of the twin particles racing along the attractor manifold.",
       "defaultValue": 1,
       "min": 0.2,
       "max": 4,
@@ -17,10 +18,41 @@
       "integer": false
     },
     {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Manifold ribbon colour gradient.",
+      "defaultValue": "ice",
+      "options": [
+        "ice",
+        "ember",
+        "spectrum",
+        "aurora",
+        "mono"
+      ]
+    },
+    {
+      "key": "system",
+      "type": "select",
+      "label": "Attractor System",
+      "description": "Cycle smoothly through all six strange attractors or pin a single equation.",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "lorenz",
+        "rossler",
+        "aizawa",
+        "thomas",
+        "dadras",
+        "halvorsen"
+      ]
+    },
+    {
       "key": "cycleTime",
       "type": "range",
       "label": "Cycle Time",
-      "defaultValue": 30,
+      "description": "Seconds spent orbiting each strange attractor before transitioning.",
+      "defaultValue": 28,
       "min": 10,
       "max": 60,
       "step": 1,
@@ -30,32 +62,33 @@
       "key": "trailLength",
       "type": "range",
       "label": "Trail Length",
-      "defaultValue": 800,
-      "min": 200,
-      "max": 2000,
-      "step": 50,
+      "description": "Number of integrated trajectory steps tracing the 3D manifold.",
+      "defaultValue": 1400,
+      "min": 400,
+      "max": 2400,
+      "step": 100,
       "integer": true
     },
     {
       "key": "rotationSpeed",
       "type": "range",
       "label": "Rotation Speed",
-      "defaultValue": 0.1,
+      "description": "Camera orbit speed around the 3D phase space.",
+      "defaultValue": 0.18,
       "min": 0,
-      "max": 0.5,
-      "step": 0.01,
+      "max": 0.6,
+      "step": 0.02,
       "integer": false
     },
     {
-      "key": "palette",
+      "key": "showHud",
       "type": "select",
-      "label": "Palette",
-      "defaultValue": "ice",
+      "label": "Equation Telemetry",
+      "description": "Display the active strange attractor title, parameters, and 3D coordinate axes.",
+      "defaultValue": 1,
       "options": [
-        "ice",
-        "ember",
-        "spectrum",
-        "mono"
+        0,
+        1
       ]
     }
   ]
