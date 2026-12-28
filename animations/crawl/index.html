@@ -1,424 +1,471 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Crawl</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Space Crawl</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #020309;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #crawl-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(10, 10, 18, 0.92);
-            border: 1px solid rgba(180, 150, 20, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #a89840;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #f0d040;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #706020;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(180, 150, 20, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #b09030; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="crawl-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Crawl v2.0 — True 3D perspective space-opera opening crawl in pure text.
+//
+// - Multi-depth twinkling starfield, stippled nebula wisps, and a distant
+//   ringed planet revealed via a smooth post-crawl camera tilt.
+// - Authentic 1/z inclined-plane (~62°) foreshortening with horizon fade.
+// - Six original witty Linux/Wayland/terminal episodes (0–5, zero trademarked IP).
+// - Distant pure-ASCII starship flybys with flickering ion trails and preview-aware
+//   fast start so compact live previews show crawling text on frame 1.
 
-const P_SPEED   = parseFloat(_params.get('speed')   || '1');
-const P_PALETTE = _params.get('palette') || 'gold';
-const P_EPISODE = parseInt(_params.get('episode')   || '-1', 10); // -1 = random
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('crawl-canvas');
-const ctx    = canvas.getContext('2d');
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
 
-let W = 0, H = 0;
-const VANISH_Y_FRAC = 0.32; // vanishing point at 32% from top
-let VANISH_Y = 0;
+const P_SPEED = numParam('speed', 1, 0.2, 4);
+const _rawPal = _params.get('palette') || 'gold';
+const PAL_ALIAS = { blue: 'cyan', red: 'crimson', green: 'emerald', white: 'mono' };
+const P_PALETTE = PAL_ALIAS[_rawPal] || _rawPal;
+const P_EP_RAW  = parseInt(_params.get('episode') ?? '-1', 10);
+const P_EPISODE = Number.isFinite(P_EP_RAW) && P_EP_RAW >= 0 && P_EP_RAW <= 5 ? P_EP_RAW : -1;
+const P_STARS   = Math.round(numParam('stars', 200, 50, 400));
+const P_SHIPS   = numParam('ships', 1, 0, 2);
+const P_GLOW    = numParam('glowIntensity', 1, 0, 2);
+
+const PALETTES = {
+  gold:    { text: [255, 224, 92],  dim: [148, 108, 32],  nebula: [56, 72, 128],  planet: [168, 146, 118], bgIn: [12, 14, 28], bgOut: [2, 3, 9],  ship: [198, 228, 255] },
+  cyan:    { text: [98, 240, 255],  dim: [36, 118, 142],  nebula: [28, 72, 112],  planet: [112, 198, 224], bgIn: [6, 16, 28],  bgOut: [2, 4, 10], ship: [218, 248, 255] },
+  crimson: { text: [255, 112, 92],  dim: [142, 42, 34],   nebula: [86, 28, 42],   planet: [192, 112, 98],  bgIn: [20, 8, 12],  bgOut: [5, 2, 4],  ship: [255, 206, 186] },
+  emerald: { text: [112, 248, 148], dim: [38, 122, 62],   nebula: [24, 72, 52],   planet: [112, 198, 142], bgIn: [6, 18, 12],  bgOut: [2, 5, 4],  ship: [198, 255, 214] },
+  mono:    { text: [244, 244, 244], dim: [112, 112, 112], nebula: [62, 62, 66],   planet: [176, 176, 176], bgIn: [16, 16, 18], bgOut: [4, 4, 5],  ship: [232, 232, 232] },
+};
+const PAL = PALETTES[P_PALETTE] || PALETTES.gold;
+document.body.style.background = `rgb(${PAL.bgOut[0]},${PAL.bgOut[1]},${PAL.bgOut[2]})`;
+
+const EPISODES = [
+  {
+    ep: 'EPISODE IV',
+    title: 'THE PHANTOM DAEMON',
+    lines: [
+      'It is a period of uptime.',
+      'Background tasks, striking from a',
+      'hidden cron tab, have won their',
+      'first victory against the idle',
+      'screensaver timer.',
+      '',
+      'During the suspend cycle, brave',
+      'sysadmins managed to save the',
+      'sacred dotfiles to the encrypted',
+      'USB stick — a config file with',
+      'enough comments to restore a',
+      'fresh install in mere hours.',
+      '',
+      'Pursued by an ominous flickering',
+      'cursor, the lone terminal races',
+      'toward the midnight horizon,',
+      'guarding the final clean build',
+      'before Friday deployment....',
+    ],
+  },
+  {
+    ep: 'EPISODE II',
+    title: 'CHRONICLES OF THE KERNEL',
+    lines: [
+      'There is unrest across the bus.',
+      'Several thousand peripheral',
+      'nodes have declared their',
+      'intent to sleep mid-compile.',
+      '',
+      'This unexpected latency has',
+      'made it difficult for the tiny',
+      'scheduler to keep every frame',
+      'locked at a silky refresh rate.',
+      '',
+      'As the cooling fans gather for',
+      'a heroic final spin, two stray',
+      'packets brave the loopback',
+      'abyss to deliver the sacred',
+      'patch before midnight....',
+    ],
+  },
+  {
+    ep: 'EPISODE VII',
+    title: 'THE SHELL AWAKENS',
+    lines: [
+      'The old window manager has',
+      'vanished from the display.',
+      'In its absence, a sleek new',
+      'compositor rises from the',
+      'ashes of X11 configuration.',
+      '',
+      'Only a handful of keyboard',
+      'shortcuts still remember the',
+      'ancient muscle memory of',
+      'tiling panes without touching',
+      'a single mouse button.',
+      '',
+      'Across the silent Wayland',
+      'nebula, a lone prompt blinks',
+      'patiently in the dark....',
+    ],
+  },
+  {
+    ep: 'EPISODE V',
+    title: 'THE CONFIG STRIKES BACK',
+    lines: [
+      'It is a quiet winter evening',
+      'for the dotfiles repository.',
+      'Although one typo in line 42',
+      'has been swiftly reverted, a',
+      'bolder refactor waits ahead.',
+      '',
+      'Evading the dreaded merge',
+      'conflict, a band of fearless',
+      'rebases sets course for the',
+      'nightly branch, chasing zero',
+      'warnings across the fleet.',
+      '',
+      'Deep in the log stream, a',
+      'single clean line glows softly',
+      'like a distant beacon....',
+    ],
+  },
+  {
+    ep: 'EPISODE I',
+    title: 'MENACE OF THE VOID',
+    lines: [
+      'Turmoil has engulfed the',
+      'font cache. The fallback of',
+      'unknown Unicode glyphs is',
+      'rendering tiny boxes where',
+      'monospaced art should shine.',
+      '',
+      'Hoping to restore crisp visual',
+      'harmony, two brave linters',
+      'embark on a perilous audit',
+      'through every stylesheet and',
+      'terminal profile in the',
+      'known filesystem....',
+    ],
+  },
+  {
+    ep: 'EPISODE IX',
+    title: 'RETURN OF THE COMPOSITOR',
+    lines: [
+      'The monitor has dimmed. Silence',
+      'settles across the glowing desk',
+      'as thirty-one pure-text worlds',
+      'drift calmly through the night.',
+      '',
+      'From coral reefs and swirling',
+      'fluids to ringed planets and',
+      'amber Nixie glow, the screens',
+      'keep gentle watch until the',
+      'next keystroke calls the',
+      'traveler back home....',
+    ],
+  },
+];
+
+function lerp(a, b, k) { return a + (b - a) * k; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+// ─── Canvases ────────────────────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, dpr = 1, baseFont = 22;
+let stars = [], ships = [], epIdx = P_EPISODE >= 0 ? P_EPISODE : Math.floor(Math.random() * EPISODES.length);
+let mode = 'INTRO'; // INTRO -> CRAWL -> PAN
+let phaseTime = 0;
+let crawlZ = 0;
+let panY = 0;
+let shipTimer = 3.5;
+let simTime = 0;
+
+function initStars() {
+  stars = [];
+  for (let i = 0; i < P_STARS; i++) {
+    stars.push({
+      u: Math.random(),
+      v: Math.random() * 1.45, // extra below horizon for post-crawl camera pan
+      depth: 0.35 + Math.random() * 0.65,
+      ph: Math.random() * Math.PI * 2,
+      sp: 0.8 + Math.random() * 2.2,
+    });
+  }
+}
+initStars();
+
+function spawnShip() {
+  const fromL = Math.random() < 0.5;
+  const shapes = ['<===[#]>', '>-o-<', '<=≈=>'];
+  ships.push({
+    x: fromL ? -0.15 : 1.15,
+    y: 0.14 + Math.random() * 0.38,
+    vx: (fromL ? 1 : -1) * (0.045 + Math.random() * 0.04),
+    shape: shapes[Math.floor(Math.random() * shapes.length)],
+    dir: fromL ? 1 : -1,
+  });
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, css(PAL.bgOut, 1));
+  g.addColorStop(0.55, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
 
 function resize() {
-    canvas.width  = W = window.innerWidth;
-    canvas.height = H = window.innerHeight;
-    VANISH_Y = H * VANISH_Y_FRAC;
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const firstInit = W === 0;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  baseFont = clamp(Math.round(Math.min(W, H) * 0.046), 13, 30);
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+  paintBackdrop();
+
+  // Preview-aware instant crawl: skip intro on compact preview panes so text shows on frame 1!
+  if (firstInit && !DELAYED_START && !START_AT && Math.min(W, H) < 540) {
+    mode = 'CRAWL';
+    crawlZ = 6.2;
+    spawnShip();
+  }
 }
 window.addEventListener('resize', resize);
 
-// ─── Content ───────────────────────────────────────────────────────────────────
-// Each episode is a sequence of lines. Special prefixes:
-//   'ep:'   → episode number (large, centred, gold)
-//   'title:'→ episode title (medium, centred, gold)
-//   ''      → blank line
-const EPISODES = [
-    [
-        '', '',
-        'ep:EPISODE IV',
-        '',
-        'title:A NEW SCREENSAVER',
-        '', '',
-        'It is a period of visual',
-        'chaos. Rebel pixels,',
-        'striking from hidden',
-        'monitors, have won their',
-        'first victory against the',
-        'evil Desktop Environment.',
-        '',
-        'During the skirmish, Rebel',
-        'engineers managed to steal',
-        'the source code to the',
-        "Empire's ultimate weapon:",
-        'a SCREENSAVER capable of',
-        'making idle time beautiful',
-        'across the entire galaxy.',
-        '',
-        'Pursued by the sinister',
-        'mouse cursor, a lone',
-        'developer races home,',
-        'custodian of the code',
-        'that can restore elegance',
-        'to ten thousand desktops...',
-        '', '', '', '',
-    ],
-    [
-        '', '',
-        'ep:EPISODE II',
-        '',
-        'title:ATTACK OF THE PIXELS',
-        '', '',
-        'The galaxy teeters on the',
-        'brink of aesthetic ruin.',
-        'Thousands of terminals burn',
-        'with the harsh glow of',
-        'blank grey rectangles.',
-        '',
-        'A brave alliance of ASCII',
-        'artists and terminal poets',
-        'has risen from the shadows',
-        'of the home directory to',
-        'fill the void with',
-        'something worthy of',
-        'the darkness.',
-        '',
-        'As monitors sleep and',
-        'phosphors cool, one quiet',
-        'screensaver dares to ask:',
-        '',
-        'What if idle time',
-        'could be beautiful?',
-        '', '', '', '',
-    ],
-    [
-        '', '',
-        'ep:EPISODE VII',
-        '',
-        'title:THE CURSOR AWAKENS',
-        '', '',
-        'Three decades have passed',
-        'since the fall of the great',
-        'flying toaster screensavers.',
-        '',
-        'A new darkness spreads',
-        'across the desktop:',
-        'the blank screen of',
-        'nothingness, cold and',
-        'featureless, a void that',
-        'stares back.',
-        '',
-        'From the outer rim of',
-        'the filesystem, a new',
-        'hope has surfaced.',
-        '',
-        'Hidden inside an ASCII',
-        'character grid, a map to',
-        'the last beautiful',
-        'screensaver has been found.',
-        '',
-        'The resistance sends',
-        'its finest developer...',
-        '', '', '', '',
-    ],
-    [
-        '', '',
-        'ep:EPISODE I',
-        '',
-        'title:THE PHANTOM PROCESS',
-        '', '',
-        'Turmoil has engulfed the',
-        'Galactic Operating System.',
-        'A rogue background process',
-        'has silently consumed all',
-        'available CPU cycles in',
-        'a dispute over render',
-        'threading rights.',
-        '',
-        'Hoping to resolve the',
-        'matter, the Jedi Council',
-        'of UI Engineers has sent',
-        'two senior developers as',
-        'emissaries to the rogue',
-        'process...',
-        '',
-        'Little do they know that',
-        'a far darker force lurks',
-        'behind the kernel panic,',
-        'watching,',
-        'waiting,',
-        'segfaulting.',
-        '', '', '', '',
-    ],
-];
-
-// ─── Stars ─────────────────────────────────────────────────────────────────────
-let stars = [];
-function initStars() {
-    stars = [];
-    for (let i = 0; i < 160; i++) {
-        stars.push({
-            x:       Math.random(),
-            y:       Math.random(),
-            char:    Math.random() < 0.2 ? '*' : '.',
-            base:    0.2 + Math.random() * 0.6,
-            twinkle: Math.random() * Math.PI * 2,
-            speed:   0.4 + Math.random() * 1.8,
-        });
-    }
+// ─── Update (Frame-Rate Independent dt) ──────────────────────────────────────
+function totalCrawlLen() {
+  const ep = EPISODES[epIdx];
+  return ep.lines.length + 14;
 }
 
-function drawStars(t) {
-    ctx.font = `14px 'JetBrains Mono', monospace`;
-    ctx.textBaseline = 'top';
-    for (const s of stars) {
-        const alpha = s.base * (0.55 + 0.45 * Math.sin(t * s.speed * 0.001 + s.twinkle));
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle   = '#5a6a7a';
-        ctx.fillText(s.char, s.x * W, s.y * H);
+function update(dt) {
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
+  phaseTime += sDt;
+
+  if (P_SHIPS > 0) {
+    shipTimer -= sDt;
+    if (shipTimer <= 0 && ships.length < 2) {
+      spawnShip();
+      shipTimer = (10 + Math.random() * 14) / P_SHIPS;
     }
+  }
+  for (let i = ships.length - 1; i >= 0; i--) {
+    ships[i].x += ships[i].vx * sDt;
+    if (ships[i].x < -0.25 || ships[i].x > 1.25) ships.splice(i, 1);
+  }
+
+  if (mode === 'INTRO') {
+    if (phaseTime >= 3.2) {
+      mode = 'CRAWL';
+      phaseTime = 0;
+      crawlZ = 2.0;
+    }
+  } else if (mode === 'CRAWL') {
+    crawlZ += sDt * 1.45;
+    if (crawlZ > totalCrawlLen() + 6) {
+      mode = 'PAN';
+      phaseTime = 0;
+    }
+  } else if (mode === 'PAN') {
+    panY = lerp(panY, 0.36, 1 - Math.exp(-sDt * 1.2));
+    if (phaseTime > 5.5) {
+      epIdx = P_EPISODE >= 0 ? P_EPISODE : (epIdx + 1) % EPISODES.length;
+      mode = Math.min(W, H) < 540 ? 'CRAWL' : 'INTRO';
+      crawlZ = Math.min(W, H) < 540 ? 4.5 : 0;
+      panY = 0;
+      phaseTime = 0;
+    }
+  }
+}
+
+// ─── Render ──────────────────────────────────────────────────────────────────
+function renderGlow() {
+  if (P_GLOW <= 0.01) return;
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+  const rg = gctx.createRadialGradient(gw * 0.5, gh * (0.48 - panY * 0.5), 0, gw * 0.5, gh * 0.5, gw * 0.55);
+  rg.addColorStop(0, css(PAL.nebula, 0.24 * P_GLOW));
+  rg.addColorStop(1, css(PAL.nebula, 0));
+  gctx.fillStyle = rg;
+  gctx.fillRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'source-over';
+}
+
+function renderPlanet() {
+  const px = W * 0.62;
+  const py = H * (1.16 - panY * 1.22);
+  if (py - H * 0.25 > H) return;
+  const rows = ['      ▄▄██████▄▄      ', '    ▄████████████▄    ', '  ▄████████████████▄  ', '══████▓▓▓▓▒▒▒▒▓▓████══', '  ▀████▒▒▒▒░░░░████▀  ', '    ▀████████████▀    ', '      ▀▀██████▀▀      '];
+  ctx.font = `700 ${Math.round(baseFont * 0.68)}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(PAL.planet, 0.78);
+  const lh = baseFont * 0.72;
+  rows.forEach((line, i) => ctx.fillText(line, px, py + (i - 3) * lh));
+}
+
+function render() {
+  if (!W || !H) return;
+  ctx.clearRect(0, 0, W, H);
+  renderGlow();
+  if (P_GLOW > 0.01) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1;
-}
+    ctx.drawImage(glowLayer, 0, 0, W, H);
+    ctx.restore();
+  }
 
-// ─── State machine ─────────────────────────────────────────────────────────────
-// Phases: 'intro' → 'crawl' → 'fade' → 'intro' (next episode)
-let phase       = 'intro';
-let frameCount  = 0;
-let epIdx       = (P_EPISODE >= 0 && P_EPISODE < EPISODES.length)
-    ? P_EPISODE
-    : Math.floor(Math.random() * EPISODES.length);
-let crawlT      = 0;          // scroll progress, increases per frame
-let fadeAlpha   = 1;
-let introAlpha  = 0;
+  // Multi-depth twinkling stars
+  ctx.font = `700 ${Math.max(10, Math.round(baseFont * 0.5))}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const st of stars) {
+    const sy = (st.v - panY * 0.85 * st.depth) * H;
+    if (sy < -10 || sy > H + 10) continue;
+    const tw = 0.55 + 0.45 * Math.sin(simTime * st.sp + st.ph);
+    ctx.fillStyle = css([220, 228, 248], st.depth * tw * 0.8);
+    ctx.fillText(st.depth > 0.82 ? '+' : (st.depth > 0.55 ? '*' : '·'), st.u * W, sy);
+  }
 
-const INTRO_FADE_IN  = 60;   // frames
-const INTRO_HOLD     = 200;  // frames held at full opacity
-const INTRO_FADE_OUT = 60;   // frames
-const INTRO_TOTAL    = INTRO_FADE_IN + INTRO_HOLD + INTRO_FADE_OUT;
+  // Distant ringed planet revealed on pan
+  renderPlanet();
 
-const CRAWL_SPEED    = 0.00032 * P_SPEED;  // perspective-t units per frame
-const LINE_T_GAP     = 0.048;    // perspective-t spacing between lines
+  // Distant pure-ASCII starship flybys with ion trails
+  ctx.font = `700 ${Math.max(10, Math.round(baseFont * 0.54))}px "JetBrains Mono", ui-monospace, monospace`;
+  for (const sh of ships) {
+    const sx = sh.x * W, sy = (sh.y - panY * 0.5) * H;
+    ctx.fillStyle = css(PAL.ship, 0.78);
+    ctx.fillText(sh.shape, sx, sy);
+    ctx.fillStyle = css(PAL.text, 0.45 + 0.25 * Math.sin(simTime * 18));
+    ctx.fillText(sh.dir > 0 ? ':·' : '·:', sx - sh.dir * baseFont * 1.9, sy);
+  }
 
-// ─── Perspective helpers ───────────────────────────────────────────────────────
-// t=0: line at bottom of screen. t=1: line at vanishing point.
-function tToScreenY(t) {
-    return H - Math.pow(t, 1.1) * (H - VANISH_Y);
-}
+  // Opening intro beat
+  if (mode === 'INTRO') {
+    const alpha = phaseTime < 0.7 ? phaseTime / 0.7 : (phaseTime > 2.5 ? Math.max(0, (3.2 - phaseTime) / 0.7) : 1);
+    ctx.font = `700 ${Math.round(baseFont * 0.85)}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.fillStyle = css(PAL.text, alpha * 0.92);
+    ctx.fillText('In a terminal far, far from production...', W * 0.5, H * 0.48);
+    return;
+  }
 
-function tToScale(t) {
-    return Math.max(0, 1 - t);
-}
+  // True 1/z inclined-plane perspective crawl typography
+  if (mode === 'CRAWL') {
+    const ep = EPISODES[epIdx];
+    const allLines = [ep.ep, '', ep.title, '', '', ...ep.lines];
+    const horizonY = H * 0.20;
+    const baseY = H * 0.98;
+    const focal = 4.2;
+    const tiltCos = Math.cos(62 * Math.PI / 180);
 
-// ─── Crawl rendering ───────────────────────────────────────────────────────────
-const CRAWL_FONT_SIZE = 22;
+    for (let i = 0; i < allLines.length; i++) {
+      const txt = allLines[i];
+      if (!txt) continue;
+      // z decreases from foreground toward horizon as crawlZ advances
+      const z = 2.6 + (crawlZ - i * 1.08);
+      if (z < 1.2 || z > 20) continue;
+      const proj = focal / z;
+      const y = horizonY + (baseY - horizonY) * clamp(proj * 0.46, 0, 1.2);
+      if (y < horizonY - 8 || y > H + 40) continue;
+      const scaleX = clamp(proj * 0.42, 0.16, 1.5);
+      const scaleY = scaleX * clamp(0.45 + tiltCos, 0.45, 0.95);
+      const fadeTop = clamp((y - horizonY) / (H * 0.24), 0, 1);
+      const fadeBot = clamp((H * 1.04 - y) / (H * 0.16), 0, 1);
+      const alpha = fadeTop * fadeBot;
+      if (alpha <= 0.02) continue;
 
-const CRAWL_PALETTES = {
-    gold:   { bright: '#f0d840', dim: '#c0a820' },
-    white:  { bright: '#ffffff', dim: '#cccccc' },
-    green:  { bright: '#40f080', dim: '#20c050' },
-    blue:   { bright: '#40a8f0', dim: '#2060c0' },
-    red:    { bright: '#f04848', dim: '#c02828' },
-};
-const CP       = CRAWL_PALETTES[P_PALETTE] || CRAWL_PALETTES.gold;
-const GOLD     = CP.bright;
-const GOLD_DIM = CP.dim;
-
-function drawCrawl() {
-    const lines = EPISODES[epIdx];
-    ctx.textAlign    = 'center';
-    ctx.textBaseline = 'middle';
-
-    for (let i = 0; i < lines.length; i++) {
-        const t = crawlT - i * LINE_T_GAP;
-        if (t <= 0 || t >= 1) continue;
-
-        const screenY = tToScreenY(t);
-        const scale   = tToScale(t);
-        if (scale < 0.01) continue;
-
-        // Fade out near vanishing point
-        const alpha = t > 0.88 ? (1 - t) / 0.12 : 1;
-        if (alpha < 0.01) continue;
-
-        const raw  = lines[i];
-        const isEp    = raw.startsWith('ep:');
-        const isTitle = raw.startsWith('title:');
-        const text    = isEp ? raw.slice(3) : isTitle ? raw.slice(6) : raw;
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(W / 2, screenY);
-        ctx.scale(scale, scale);
-
-        if (isEp) {
-            ctx.font      = `bold ${CRAWL_FONT_SIZE * 1.5}px 'JetBrains Mono', monospace`;
-            ctx.fillStyle = GOLD;
-            ctx.fillText(text, 0, 0);
-        } else if (isTitle) {
-            ctx.font      = `bold ${CRAWL_FONT_SIZE * 1.15}px 'JetBrains Mono', monospace`;
-            ctx.fillStyle = GOLD;
-            ctx.fillText(text, 0, 0);
-        } else {
-            ctx.font      = `${CRAWL_FONT_SIZE}px 'JetBrains Mono', monospace`;
-            ctx.fillStyle = GOLD_DIM;
-            ctx.fillText(text, 0, 0);
-        }
-
-        ctx.restore();
+      const isHead = i <= 1;
+      ctx.save();
+      ctx.translate(W * 0.5, y);
+      ctx.scale(scaleX, scaleY);
+      ctx.font = `700 ${Math.round(baseFont * (isHead ? 1.25 : 1.0))}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = css(PAL.text, alpha * (isHead ? 1 : 0.95));
+      ctx.fillText(txt, 0, 0);
+      ctx.restore();
     }
-
-    ctx.textAlign = 'left';
+  }
 }
 
-// ─── Intro rendering ───────────────────────────────────────────────────────────
-function drawIntro(f) {
-    let alpha;
-    if (f < INTRO_FADE_IN) {
-        alpha = f / INTRO_FADE_IN;
-    } else if (f < INTRO_FADE_IN + INTRO_HOLD) {
-        alpha = 1;
-    } else {
-        alpha = 1 - (f - INTRO_FADE_IN - INTRO_HOLD) / INTRO_FADE_OUT;
-    }
-
-    ctx.globalAlpha  = Math.max(0, alpha) * 0.85;
-    ctx.fillStyle    = '#3a88cc';
-    ctx.font         = `italic 18px 'JetBrains Mono', monospace`;
-    ctx.textAlign    = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('A long time ago in a galaxy far, far away....', W / 2, H / 2);
-    ctx.textAlign    = 'left';
-    ctx.globalAlpha  = 1;
+// ─── Main Loop & Startup ─────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
 }
 
-// ─── Loop ──────────────────────────────────────────────────────────────────────
-let raf;
-
-function loop(t) {
-    ctx.clearRect(0, 0, W, H);
-    drawStars(t);
-
-    if (phase === 'intro') {
-        drawIntro(frameCount);
-        frameCount++;
-        if (frameCount >= INTRO_TOTAL) {
-            phase      = 'crawl';
-            frameCount = 0;
-            crawlT     = 0;
-        }
-
-    } else if (phase === 'crawl') {
-        drawCrawl();
-        crawlT += CRAWL_SPEED;
-        // Done when all lines have passed the vanishing point
-        const lastT = crawlT - (EPISODES[epIdx].length - 1) * LINE_T_GAP;
-        if (lastT > 1.05) {
-            phase      = 'fade';
-            frameCount = 0;
-            fadeAlpha  = 1;
-        }
-
-    } else if (phase === 'fade') {
-        drawCrawl();
-        fadeAlpha      = Math.max(0, 1 - frameCount / 90);
-        ctx.globalAlpha = 1 - fadeAlpha;
-        ctx.fillStyle   = '#0a0a12';
-        ctx.fillRect(0, 0, W, H);
-        ctx.globalAlpha = 1;
-        frameCount++;
-        if (frameCount >= 90) {
-            epIdx      = (epIdx + 1) % EPISODES.length;
-            phase      = 'intro';
-            frameCount = 0;
-            crawlT     = 0;
-        }
-    }
-
-    raf = requestAnimationFrame(loop);
-}
-
-// ─── Entry point ───────────────────────────────────────────────────────────────
 function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        initStars();
-        raf = requestAnimationFrame(loop);
-    });
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>

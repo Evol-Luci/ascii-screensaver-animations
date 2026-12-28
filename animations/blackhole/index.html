@@ -1,407 +1,431 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Black Hole</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Black Hole</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #030306;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #bh-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(10, 10, 18, 0.92);
-            border: 1px solid rgba(180, 80, 20, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #a06030;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #ff8040;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #704020;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(180, 80, 20, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #c05020; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="bh-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Black Hole v2.0 — Gargantua-inspired gravitationally lensed singularity in pure text.
+//
+// - Crisp pitch-black shadow silhouette hugged by a razor-thin photon ring.
+// - Gravitationally bent upper & lower back-disk arches morphing with inclination.
+// - Viewer-locked relativistic Doppler beaming (hot/bright approaching limb,
+//   dimmer/redshifted receding limb) across a Keplerian differentially sheared disk.
+// - Collimated polar relativistic jets with travelling plasma knots, Einstein-ring
+//   lensed starfield, and occasional infalling tidal-disruption streaks.
 
-const P_SPEED       = parseFloat(_params.get('speed')       || '1');
-const P_PALETTE     = _params.get('palette') || 'fire';
-const P_DISK_SIZE   = parseFloat(_params.get('diskSize')    || '1');
-const P_JETS        = parseInt(_params.get('jets')          || '1', 10);
-const P_INCLINATION = parseFloat(_params.get('inclination') || '0.36');
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('bh-canvas');
-const ctx    = canvas.getContext('2d');
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
 
-const FONT_SIZE = 15;
-let CHAR_W = 9.0, CHAR_H = 18.75;
-let cols = 0, rows = 0;
-let W = 0, H = 0;
-let CX = 0, CY = 0, R_H = 0; // black hole center (px) and event horizon radius (px)
+const P_SPEED   = numParam('speed', 1, 0.2, 4);
+const P_PALETTE = _params.get('palette') || 'gargantua';
+const P_DISK    = numParam('diskSize', 1, 0.4, 2);
+const P_INC     = clamp(numParam('inclination', 0.24, 0, 1), 0.04, 0.96);
+const P_JETS    = (_params.get('jets') ?? '1') !== '0';
+const P_LENS    = numParam('lensing', 1, 0, 2);
+const P_GLOW    = numParam('glowIntensity', 1, 0, 2);
+const P_STARS   = Math.round(numParam('stars', 180, 0, 400));
+
+const PALETTES = {
+  gargantua: {
+    bgIn: [16, 10, 6], bgOut: [3, 2, 4],
+    hot: [255, 250, 232], mid: [255, 178, 78], cool: [192, 68, 22], cold: [78, 22, 12],
+    jet: [212, 232, 255], star: [228, 232, 248],
+  },
+  fire: {
+    bgIn: [20, 8, 4], bgOut: [4, 2, 2],
+    hot: [255, 246, 200], mid: [255, 118, 28], cool: [188, 32, 16], cold: [72, 12, 10],
+    jet: [255, 208, 128], star: [242, 222, 208],
+  },
+  m87: {
+    bgIn: [18, 10, 4], bgOut: [3, 2, 2],
+    hot: [255, 226, 146], mid: [236, 112, 24], cool: [148, 42, 10], cold: [58, 16, 6],
+    jet: [164, 208, 255], star: [222, 226, 236],
+  },
+  cool: {
+    bgIn: [6, 14, 26], bgOut: [2, 4, 10],
+    hot: [236, 252, 255], mid: [82, 192, 255], cool: [28, 86, 196], cold: [14, 28, 78],
+    jet: [192, 248, 255], star: [208, 228, 255],
+  },
+  plasma: {
+    bgIn: [18, 6, 28], bgOut: [4, 2, 10],
+    hot: [255, 224, 255], mid: [228, 86, 236], cool: [112, 36, 196], cold: [42, 14, 88],
+    jet: [118, 238, 255], star: [226, 212, 255],
+  },
+  mono: {
+    bgIn: [16, 16, 18], bgOut: [3, 3, 4],
+    hot: [252, 252, 252], mid: [196, 196, 196], cool: [122, 122, 122], cold: [56, 56, 56],
+    jet: [232, 232, 232], star: [224, 224, 224],
+  },
+};
+const PAL = PALETTES[P_PALETTE] || PALETTES.gargantua;
+document.body.style.background = `rgb(${PAL.bgOut[0]},${PAL.bgOut[1]},${PAL.bgOut[2]})`;
+
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+function heatColor(t) {
+  t = clamp(t, 0, 1);
+  if (t > 0.72) return mix(PAL.mid, PAL.hot, (t - 0.72) / 0.28);
+  if (t > 0.36) return mix(PAL.cool, PAL.mid, (t - 0.36) / 0.36);
+  return mix(PAL.cold, PAL.cool, t / 0.36);
+}
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowCanvas = document.createElement('canvas');
+const gctx = glowCanvas.getContext('2d');
+let glowImg = null;
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.0, COLS = 0, ROWS = 0;
+let R_H = 40; // event horizon radius in CSS pixels
+let lutDX = new Float32Array(0), lutDY = new Float32Array(0), lutB = new Float32Array(0), lutPhi = new Float32Array(0);
+let stars = [];
+let tdes = [];
+let simTime = 0, tdeTimer = 6;
+
+const glyphCache = new Map();
+function sprite(ch, col) {
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + FS + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6500) glyphCache.clear();
+    const w = Math.ceil(FS * 0.68) + 3;
+    const h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, c, r, col, alpha) {
+  if (alpha <= 0.02) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+// ─── Resize & Precomputed Lensing LUT ────────────────────────────────────────
+function initStars() {
+  stars = [];
+  for (let i = 0; i < P_STARS; i++) {
+    stars.push({
+      u: Math.random(),
+      v: Math.random(),
+      b: 0.25 + Math.random() * 0.75,
+      ph: Math.random() * Math.PI * 2,
+      sp: 0.6 + Math.random() * 2.2,
+    });
+  }
+}
+initStars();
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
 
 function resize() {
-    canvas.width  = W = window.innerWidth;
-    canvas.height = H = window.innerHeight;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
-    cols = Math.floor(W / CHAR_W);
-    rows = Math.floor(H / CHAR_H);
-    CX = W * 0.50;
-    CY = H * 0.48;
-    R_H = Math.min(W, H) * 0.20;
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 46), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  R_H = Math.min(W, H) * 0.145;
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowCanvas.width = COLS; glowCanvas.height = ROWS;
+  glowImg = gctx.createImageData(COLS, ROWS);
+  glyphCache.clear();
+
+  const total = COLS * ROWS;
+  lutDX = new Float32Array(total);
+  lutDY = new Float32Array(total);
+  lutB = new Float32Array(total);
+  lutPhi = new Float32Array(total);
+  const cx = W * 0.5, cy = H * 0.5;
+  for (let r = 0; r < ROWS; r++) {
+    const py = (r + 0.5) * CH - cy;
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW - cx;
+      const idx = r * COLS + c;
+      const dx = px / R_H;
+      const dy = py / R_H;
+      lutDX[idx] = dx;
+      lutDY[idx] = dy;
+      lutB[idx] = Math.hypot(dx, dy);
+      lutPhi[idx] = Math.atan2(dy, dx);
+    }
+  }
+  paintBackdrop();
 }
 
 window.addEventListener('resize', resize);
-
-// ─── Disk geometry ─────────────────────────────────────────────────────────────
-const SIN_INC    = Math.max(0.05, Math.min(0.95, P_INCLINATION));
-const DISK_INNER = 1.08;
-const BH_DISK_OUTER = 4.20 * P_DISK_SIZE;
-const DISK_H     = 0.28;
-
-// ─── Palettes ──────────────────────────────────────────────────────────────────
-const BH_PALETTES = {
-    fire: {
-        segs: [
-            { t: 0.00, r: 255, g: 255, b: 255 },
-            { t: 0.18, r: 255, g: 235, b: 95  },
-            { t: 0.40, r: 255, g: 180, b: 25  },
-            { t: 0.68, r: 255, g: 50,  b: 15  },
-            { t: 1.00, r: 135, g: 15,  b: 15  },
-        ],
-        jetColor:    '#4080e0',
-        coronaColor: '#ff7020',
-        ringColor:   (peak) => `rgb(255,${Math.round(240+peak*15)},${Math.round(180+peak*75)})`,
-    },
-    cool: {
-        segs: [
-            { t: 0.00, r: 220, g: 240, b: 255 },
-            { t: 0.18, r: 100, g: 220, b: 255 },
-            { t: 0.40, r: 40,  g: 120, b: 255 },
-            { t: 0.68, r: 80,  g: 40,  b: 200 },
-            { t: 1.00, r: 40,  g: 10,  b: 100 },
-        ],
-        jetColor:    '#80d0ff',
-        coronaColor: '#2060c0',
-        ringColor:   (peak) => `rgb(${Math.round(160+peak*95)},${Math.round(210+peak*45)},255)`,
-    },
-    plasma: {
-        segs: [
-            { t: 0.00, r: 255, g: 220, b: 255 },
-            { t: 0.18, r: 255, g: 60,  b: 220 },
-            { t: 0.40, r: 180, g: 30,  b: 180 },
-            { t: 0.68, r: 120, g: 10,  b: 80  },
-            { t: 1.00, r: 60,  g: 5,   b: 30  },
-        ],
-        jetColor:    '#c040e0',
-        coronaColor: '#8020a0',
-        ringColor:   (peak) => `rgb(255,${Math.round(80+peak*120)},255)`,
-    },
-    mono: {
-        segs: [
-            { t: 0.00, r: 255, g: 255, b: 255 },
-            { t: 0.18, r: 200, g: 200, b: 200 },
-            { t: 0.40, r: 140, g: 140, b: 140 },
-            { t: 0.68, r: 80,  g: 80,  b: 80  },
-            { t: 1.00, r: 30,  g: 30,  b: 30  },
-        ],
-        jetColor:    '#aaaaaa',
-        coronaColor: '#606060',
-        ringColor:   (peak) => { const v = Math.round(200+peak*55); return `rgb(${v},${v},${v})`; },
-    },
-};
-const BHP = BH_PALETTES[P_PALETTE] || BH_PALETTES.fire;
-
-// ─── Stars ─────────────────────────────────────────────────────────────────────
-let stars = [];
-function initStars() {
-    stars = [];
-    for (let i = 0; i < 180; i++) {
-        stars.push({
-            ox: Math.random() * W,  // original position before lensing
-            oy: Math.random() * H,
-            char:     Math.random() < 0.15 ? '*' : '.',
-            base:     0.20 + Math.random() * 0.60,
-            twinkle:  Math.random() * Math.PI * 2,
-            speed:    0.3 + Math.random() * 1.8,
-        });
-    }
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
 }
 
-// Simple Schwarzschild-inspired deflection: stars pushed outward near the hole
-function lensedPos(ox, oy) {
-    const dx = ox - CX, dy = oy - CY;
-    const r  = Math.sqrt(dx * dx + dy * dy);
-    if (r < R_H * 1.3) return null; // swallowed / hidden
-    const deflect = (R_H * R_H * R_H) / (r * r) * 0.9;
-    return { x: ox + (dx / r) * deflect, y: oy + (dy / r) * deflect };
+// ─── Physics Helpers ─────────────────────────────────────────────────────────
+const RAMP = ' ·.:-=+*O8%#@';
+const SIN_I = Math.max(0.08, Math.sin(P_INC * Math.PI * 0.5));
+const COS_I = Math.cos(P_INC * Math.PI * 0.5);
+const DISK_IN = 1.18;
+const DISK_OUT = 3.85 * P_DISK;
+
+function diskEmission(rad, ang, t) {
+  if (rad < DISK_IN || rad > DISK_OUT) return 0;
+  const norm = (rad - DISK_IN) / Math.max(0.1, DISK_OUT - DISK_IN);
+  const radial = Math.pow(Math.sin(clamp(norm, 0, 1) * Math.PI), 0.72) * (1.28 - norm * 0.58);
+  // Keplerian differential orbital shear: omega ~ r^(-1.5)
+  const omega = 2.6 * Math.pow(rad, -1.5);
+  const phase = ang - t * omega;
+  const spiral1 = Math.sin(phase * 3 + rad * 3.8);
+  const spiral2 = Math.cos(phase * 5 - rad * 6.4 + t * 0.6);
+  const turb = 0.58 + 0.28 * spiral1 + 0.14 * spiral2;
+  return clamp(radial * turb, 0, 1.35);
 }
 
-function drawStars(t) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    for (const s of stars) {
-        const pos = lensedPos(s.ox, s.oy);
-        if (!pos) continue;
-        const a = s.base * (0.5 + 0.5 * Math.sin(t * s.speed * 0.001 + s.twinkle));
-        ctx.globalAlpha = a * 0.65;
-        ctx.fillStyle   = '#5a6a8a';
-        ctx.fillText(s.char, pos.x, pos.y);
+// ─── Update & Render ─────────────────────────────────────────────────────────
+function update(dt) {
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
+  tdeTimer -= sDt;
+  if (tdeTimer <= 0 && tdes.length < 2) {
+    tdeTimer = 8 + Math.random() * 12;
+    tdes.push({ ang: Math.random() * Math.PI * 2, r: DISK_OUT * 1.15, spd: 1.3 + Math.random() * 0.6, age: 0 });
+  }
+  for (let i = tdes.length - 1; i >= 0; i--) {
+    const td = tdes[i];
+    td.age += sDt;
+    td.r -= td.spd * sDt * 0.45;
+    td.ang += 2.2 * Math.pow(Math.max(0.9, td.r), -1.5) * sDt;
+    if (td.r < 1.02 || td.age > 9) tdes.splice(i, 1);
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS || !glowImg) return;
+  ctx.clearRect(0, 0, W, H);
+  const gData = glowImg.data;
+  const cx = W * 0.5, cy = H * 0.5;
+
+  // Background stars with Einstein-ring tangential gravitational lensing
+  for (let i = 0; i < stars.length; i++) {
+    const st = stars[i];
+    const sx = (st.u * W - cx) / R_H;
+    const sy = (st.v * H - cy) / R_H;
+    const b = Math.hypot(sx, sy);
+    if (b < 0.92) continue;
+    const thetaE = 1.12 * Math.sqrt(Math.max(0.1, P_LENS));
+    const shift = P_LENS > 0.01 ? (thetaE * thetaE) / (b + 0.08) : 0;
+    const scale = (b + shift * 0.42) / Math.max(0.05, b);
+    const lx = cx + sx * scale * R_H;
+    const ly = cy + sy * scale * R_H;
+    const colIdx = lx / CW - 0.5;
+    const rowIdx = ly / CH - 0.5;
+    if (colIdx < 0 || colIdx >= COLS || rowIdx < 0 || rowIdx >= ROWS) continue;
+    const tw = 0.65 + 0.35 * Math.sin(simTime * st.sp + st.ph);
+    const amp = b < 1.8 && P_LENS > 0.3 ? 1.25 : 1.0;
+    stamp(st.b > 0.78 ? '+' : (st.b > 0.48 ? '*' : '·'), colIdx, rowIdx, PAL.star, clamp(st.b * tw * amp, 0.15, 0.95));
+  }
+
+  // Main lensed black hole field + glow ImageData
+  let ptr = 0;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const idx = r * COLS + c;
+      const dx = lutDX[idx], dy = lutDY[idx];
+      const b = lutB[idx];
+      const phi = lutPhi[idx];
+
+      let lum = 0;
+      let temp = 0;
+      let isJet = false;
+
+      // 1. Direct equatorial accretion disk (front + unoccluded sides)
+      const diskY = dy / SIN_I;
+      const diskR = Math.hypot(dx, diskY);
+      const behindShadow = (b < 1.02 && diskY < 0);
+      if (!behindShadow && diskR >= DISK_IN && diskR <= DISK_OUT) {
+        const dAng = Math.atan2(diskY, dx);
+        let e = diskEmission(diskR, dAng, simTime);
+        // Viewer-locked relativistic Doppler beaming: approaching side (-dx) brighter & hotter
+        const doppler = clamp(1 - (dx / Math.max(0.6, diskR)) * 0.56 * COS_I, 0.32, 1.85);
+        e *= Math.pow(doppler, 1.15);
+        if (e > lum) { lum = e; temp = clamp(0.32 + e * 0.52 + (doppler - 1) * 0.32, 0, 1); }
+      }
+
+      // 2. Gravitationally bent upper & lower back-disk arches (Gargantua halo)
+      if (P_LENS > 0.05 && b >= 0.98 && b <= 2.35 * P_DISK) {
+        const lensArchR = DISK_IN + (b - 0.98) * (2.15 / Math.max(0.4, P_LENS * 0.7 + 0.3));
+        const vertFactor = Math.abs(dy) / Math.max(0.15, b);
+        if (lensArchR >= DISK_IN && lensArchR <= DISK_OUT && vertFactor > 0.16) {
+          const archWeight = Math.pow(vertFactor, 1.15) * (dy < 0 ? 1.0 : 0.62) * clamp(COS_I * 1.25, 0.18, 1.0) * P_LENS * 0.85;
+          const archAng = Math.atan2(dy < 0 ? -0.4 : 0.4, dx);
+          let e = diskEmission(lensArchR, archAng, simTime * 0.95) * archWeight;
+          const doppler = clamp(1 - (dx / Math.max(0.6, b)) * 0.45 * COS_I, 0.4, 1.6);
+          e *= doppler;
+          if (e > lum) { lum = e; temp = clamp(0.35 + e * 0.56, 0, 1); }
+        }
+      }
+
+      // 3. Razor-thin critical-curve photon ring around shadow silhouette
+      if (b >= 0.93 && b <= 1.18) {
+        const ring = Math.exp(-Math.pow((b - 1.02) / 0.075, 2));
+        const doppRing = clamp(1 - (dx / Math.max(0.4, b)) * 0.38 * COS_I, 0.55, 1.45);
+        const e = ring * 1.15 * doppRing * clamp(0.6 + P_LENS * 0.4, 0.5, 1.3);
+        if (e > lum) { lum = e; temp = clamp(0.76 + e * 0.24, 0, 1); }
+      }
+
+      // 4. Collimated parabolic polar relativistic jets
+      if (P_JETS && b > 0.95 && Math.abs(dx) < 0.95 + Math.abs(dy) * 0.12) {
+        const jetW = 0.12 + Math.pow(Math.max(0, Math.abs(dy) - 0.9), 0.72) * 0.14;
+        if (Math.abs(dx) < jetW && Math.abs(dy) > 0.92 && Math.abs(dy) < 4.6) {
+          const knots = 0.55 + 0.45 * Math.sin(Math.abs(dy) * 3.8 - simTime * 5.2);
+          const falloff = Math.exp(-Math.pow(dx / jetW, 2)) * (1 - (Math.abs(dy) - 0.92) / 3.9);
+          const boost = dy < 0 ? 1.0 : 0.62; // counter-jet Doppler dimming
+          const e = falloff * knots * 0.85 * boost;
+          if (e > lum) { lum = e; isJet = true; temp = clamp(0.5 + e * 0.5, 0, 1); }
+        }
+      }
+
+      // Strict pitch-black event horizon interior
+      if (b < 0.95 && !(diskY > 0 && diskR >= DISK_IN && diskR <= DISK_OUT)) {
+        gData[ptr] = 0; gData[ptr + 1] = 0; gData[ptr + 2] = 0; gData[ptr + 3] = 0;
+        ptr += 4;
+        continue;
+      }
+
+      if (lum > 0.04) {
+        const col = isJet ? mix(PAL.jet, PAL.hot, temp * 0.45) : heatColor(temp);
+        const charIdx = clamp(Math.floor(clamp(lum, 0, 1) * (RAMP.length - 1)), 1, RAMP.length - 1);
+        const ch = isJet ? (lum > 0.5 ? '|' : ':') : RAMP[charIdx];
+        stamp(ch, c, r, col, clamp(lum * 0.98, 0.08, 1));
+        gData[ptr] = col[0] | 0;
+        gData[ptr + 1] = col[1] | 0;
+        gData[ptr + 2] = col[2] | 0;
+        gData[ptr + 3] = clamp(lum * P_GLOW * 120, 0, 220) | 0;
+      } else {
+        gData[ptr] = 0; gData[ptr + 1] = 0; gData[ptr + 2] = 0; gData[ptr + 3] = 0;
+      }
+      ptr += 4;
     }
+  }
+
+  // Occasional tidal-disruption plunging streaks
+  for (const td of tdes) {
+    for (let k = 0; k < 5; k++) {
+      const a = td.ang - k * 0.08;
+      const rr = td.r + k * 0.06;
+      const px = cx + Math.cos(a) * rr * R_H;
+      const py = cy + Math.sin(a) * rr * SIN_I * R_H;
+      stamp(k === 0 ? '✦' : '·', px / CW - 0.5, py / CH - 0.5, PAL.hot, (1 - k / 5) * 0.85);
+    }
+  }
+
+  // Composite soft volumetric glow
+  if (P_GLOW > 0.01) {
+    gctx.putImageData(glowImg, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1;
+    ctx.drawImage(glowCanvas, 0, 0, W, H);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
 }
 
-// ─── Disk color ────────────────────────────────────────────────────────────────
-function diskColor(diskR) {
-    const t    = Math.max(0, Math.min(1, (diskR - DISK_INNER) / (BH_DISK_OUTER - DISK_INNER)));
-    const segs = BHP.segs;
-    for (let i = 0; i < segs.length - 1; i++) {
-        if (t <= segs[i + 1].t) {
-            const m = (t - segs[i].t) / (segs[i + 1].t - segs[i].t);
-            return [
-                Math.round(segs[i].r + m * (segs[i+1].r - segs[i].r)),
-                Math.round(segs[i].g + m * (segs[i+1].g - segs[i].g)),
-                Math.round(segs[i].b + m * (segs[i+1].b - segs[i].b)),
-            ];
-        }
-    }
-    const last = segs[segs.length - 1];
-    return [last.r, last.g, last.b];
+// ─── Main Loop & Startup ─────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
 }
 
-// ─── Character sets ────────────────────────────────────────────────────────────
-const CHARS_HOT  = ['@', '#', '8', 'O', '0'];
-const CHARS_MID  = ['*', 'o', '+', '=', 'x'];
-const CHARS_COOL = ['.', ',', ':', ';', '`'];
-const CHARS_RING = ['@', '#', '*', '+', 'o'];
-
-// ─── Animation time ────────────────────────────────────────────────────────────
-let animTime = 0;
-
-// ─── Render ────────────────────────────────────────────────────────────────────
-function render(t) {
-    ctx.clearRect(0, 0, W, H);
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-
-    drawStars(t);
-
-    // Relativistic jets: faint vertical beams above and below
-    if (P_JETS) {
-        const jetW  = Math.max(1, Math.floor(R_H / CHAR_W * 0.15));
-        const jetCX = Math.floor(CX / CHAR_W);
-        const diskTopY = Math.floor((CY - R_H * 1.05) / CHAR_H);
-        for (let gy = 0; gy < diskTopY; gy++) {
-            const dist = diskTopY - gy;
-            const jetFade = Math.exp(-dist / (rows * 0.35));
-            if (jetFade < 0.01) continue;
-            for (let dx = -jetW; dx <= jetW; dx++) {
-                const gx = jetCX + dx;
-                if (gx < 0 || gx >= cols) continue;
-                const widthFade = 1 - Math.abs(dx) / (jetW + 1);
-                const swirl = Math.sin(animTime * 4 + gy * 0.4) * 0.5 + 0.5;
-                ctx.globalAlpha = jetFade * widthFade * swirl * 0.45;
-                ctx.fillStyle = BHP.jetColor;
-                ctx.fillText(swirl > 0.6 ? '|' : ':', gx * CHAR_W, gy * CHAR_H);
-            }
-        }
-        const diskBotY = Math.ceil((CY + R_H * 1.05) / CHAR_H);
-        for (let gy = diskBotY; gy < rows; gy++) {
-            const dist = gy - diskBotY;
-            const jetFade = Math.exp(-dist / (rows * 0.35));
-            if (jetFade < 0.01) continue;
-            for (let dx = -jetW; dx <= jetW; dx++) {
-                const gx = jetCX + dx;
-                if (gx < 0 || gx >= cols) continue;
-                const widthFade = 1 - Math.abs(dx) / (jetW + 1);
-                const swirl = Math.sin(animTime * 4 + gy * 0.4) * 0.5 + 0.5;
-                ctx.globalAlpha = jetFade * widthFade * swirl * 0.45;
-                ctx.fillStyle = BHP.jetColor;
-                ctx.fillText(swirl > 0.6 ? '|' : ':', gx * CHAR_W, gy * CHAR_H);
-            }
-        }
-    }
-
-    // Main grid: disk + photon ring + event horizon
-    const bbPad = BH_DISK_OUTER + 0.3;
-    const gxMin = Math.max(0, Math.floor((CX - R_H * bbPad) / CHAR_W));
-    const gxMax = Math.min(cols, Math.ceil( (CX + R_H * bbPad) / CHAR_W));
-    const gyMin = Math.max(0, Math.floor((CY - R_H * bbPad) / CHAR_H));
-    const gyMax = Math.min(rows, Math.ceil( (CY + R_H * bbPad) / CHAR_H));
-
-    for (let gy = gyMin; gy < gyMax; gy++) {
-        for (let gx = gxMin; gx < gxMax; gx++) {
-            const px = gx * CHAR_W + CHAR_W * 0.5;
-            const py = gy * CHAR_H + CHAR_H * 0.5;
-            const dx = px - CX, dy = py - CY;
-            const r2 = dx * dx + dy * dy;
-            const r  = Math.sqrt(r2);
-            const nr = r / R_H; // normalised pixel-space radius
-
-            if (nr > bbPad) continue;
-
-            const nx = dx / R_H;
-            const ny = dy / R_H;
-
-            // ── Event horizon: completely dark ──────────────────────────────
-            if (nr < 0.98) continue;
-
-            // ── Photon ring (1.0–1.3 R_H) ─────────────────────────────────
-            if (nr < 1.30) {
-                const rt  = (nr - 0.98) / 0.32; // 0=inner edge, 1=outer edge
-                // Narrow bright peak at nr~1.05
-                const peak = Math.exp(-Math.pow((nr - 1.06) / 0.09, 2));
-                const flicker = 0.75 + 0.25 * Math.sin(animTime * 5 + Math.atan2(ny, nx) * 12);
-                const alpha   = peak * flicker;
-                if (alpha < 0.05) continue;
-                const cidx = Math.floor((1 - peak) * CHARS_RING.length);
-                ctx.globalAlpha = alpha;
-                ctx.fillStyle   = BHP.ringColor(peak);
-                ctx.fillText(CHARS_RING[Math.max(0, Math.min(cidx, CHARS_RING.length - 1))],
-                             gx * CHAR_W, gy * CHAR_H);
-                continue;
-            }
-
-            // ── Accretion disk ─────────────────────────────────────────────
-            // De-project y to disk-plane coordinates
-            const ny_d  = ny / SIN_INC;
-            const disk_r = Math.sqrt(nx * nx + ny_d * ny_d);
-
-            if (disk_r >= DISK_INNER && disk_r <= BH_DISK_OUTER) {
-                // Check disk thickness (thin band around equatorial plane)
-                const disk_h_at_r = DISK_H * disk_r;
-                const above_plane = Math.abs(ny_d);
-
-                if (above_plane < disk_h_at_r) {
-                    const disk_angle = Math.atan2(ny_d, nx);
-
-                    // Relativistic doppler: right side receding → dimmer, left approaching → brighter
-                    const rotAngle = disk_angle + animTime * 0.25;
-                    const doppler  = 0.30 + 0.70 * (0.5 + 0.5 * Math.cos(rotAngle + Math.PI));
-
-                    // Radial brightness: inner edge is hottest
-                    const radialT  = (disk_r - DISK_INNER) / (BH_DISK_OUTER - DISK_INNER);
-                    const radial   = Math.pow(1 - radialT, 2.0);
-
-                    // Vertical fade from disk midplane
-                    const vFade = Math.pow(1 - above_plane / disk_h_at_r, 0.6);
-
-                    // Far side of disk (lensed, appears above horizon) is dimmer
-                    const farSide = ny_d < 0 && ny > 0;
-                    const sideMul = farSide ? 0.40 : 1.0;
-
-                    const brightness = radial * doppler * vFade * sideMul;
-                    if (brightness < 0.03) continue;
-
-                    // Animated swirl character selection
-                    const swirl = animTime * 1.8 + disk_angle * 4 + disk_r * 2;
-                    let chars;
-                    if (brightness > 0.55) chars = CHARS_HOT;
-                    else if (brightness > 0.22) chars = CHARS_MID;
-                    else chars = CHARS_COOL;
-                    const ch = chars[Math.floor(Math.abs(Math.sin(swirl)) * chars.length)];
-
-                    const [cr, cg, cb] = diskColor(disk_r);
-                    ctx.globalAlpha = Math.min(1, brightness * 1.3);
-                    ctx.fillStyle   = `rgb(${cr},${cg},${cb})`;
-                    ctx.fillText(ch, gx * CHAR_W, gy * CHAR_H);
-                    continue;
-                }
-            }
-
-            // ── Diffuse corona / glow between photon ring and inner disk ───
-            if (nr < 1.8 && disk_r > 0.8) {
-                const coronaFade = Math.exp(-Math.pow(nr - 1.15, 2) / 0.12) * 0.12;
-                if (coronaFade > 0.01) {
-                    ctx.globalAlpha = coronaFade;
-                    ctx.fillStyle   = BHP.coronaColor;
-                    ctx.fillText('.', gx * CHAR_W, gy * CHAR_H);
-                }
-            }
-        }
-    }
-
-    ctx.globalAlpha = 1;
-}
-
-// ─── Loop ──────────────────────────────────────────────────────────────────────
-let raf;
-
-function loop(t) {
-    animTime += 0.018 * P_SPEED;
-    render(t);
-    raf = requestAnimationFrame(loop);
-}
-
-// ─── Entry point ───────────────────────────────────────────────────────────────
 function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        initStars();
-        raf = requestAnimationFrame(loop);
-    });
+  if (rafId !== null) return;
+  resize();
+  update(0.016);
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>

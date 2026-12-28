@@ -1,9 +1,9 @@
 {
   "id": "blackhole",
   "name": "Black Hole",
-  "description": "A stunning depiction of a black hole's accretion disk and event horizon. The animation includes a customizable jet toggle, adjustable disk size, and inclination controls, allowing you to view the gravitational lensing effects from various angles and intensities.",
+  "description": "A gravitationally lensed black hole in pure text: razor-thin photon ring, bent upper and lower accretion-disk arches, relativistic Doppler beaming, Keplerian spiral plasma filaments, collimated polar jets, Einstein-ring lensed stars, and occasional infalling tidal-disruption streaks.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -20,9 +20,11 @@
       "key": "palette",
       "type": "select",
       "label": "Palette",
-      "defaultValue": "fire",
+      "defaultValue": "gargantua",
       "options": [
+        "gargantua",
         "fire",
+        "m87",
         "cool",
         "plasma",
         "mono"
@@ -39,6 +41,16 @@
       "integer": false
     },
     {
+      "key": "inclination",
+      "type": "range",
+      "label": "Inclination",
+      "defaultValue": 0.24,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "integer": false
+    },
+    {
       "key": "jets",
       "type": "select",
       "label": "Jets",
@@ -49,14 +61,34 @@
       ]
     },
     {
-      "key": "inclination",
+      "key": "lensing",
       "type": "range",
-      "label": "Inclination",
-      "defaultValue": 0.36,
+      "label": "Lensing",
+      "defaultValue": 1,
       "min": 0,
-      "max": 1,
-      "step": 0.01,
+      "max": 2,
+      "step": 0.05,
       "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "stars",
+      "type": "range",
+      "label": "Stars",
+      "defaultValue": 180,
+      "min": 0,
+      "max": 400,
+      "step": 10,
+      "integer": true
     }
   ]
 }

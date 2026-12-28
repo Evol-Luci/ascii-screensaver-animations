@@ -1,661 +1,489 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Planet</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Planet</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #02030a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #planet-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(10, 10, 18, 0.92);
-            border: 1px solid rgba(64, 160, 208, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #206080;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #40a0d0;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #103040;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(64, 160, 208, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #40a0d0; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="planet-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Planet v2.0 — True 3D tilted orbital observatory globe in pure text.
+//
+// - Precomputed equirectangular biome/cloud/emission LUTs spinning on a tilted
+//   axial pole (~22° obliquity) — zero pinwheel projection or per-frame 3D FBM.
+// - Differential animated cloud deck, Rayleigh backlit atmospheric limb glow,
+//   night-side city lights / magma rifts, ocean specular glint, and polar ice.
+// - Depth-sorted 3D planetary rings with Cassini division & planet umbra shadow,
+//   magnetic-latitude polar auroras on the night limb, and orbiting moons.
 
-const P_SPEED              = parseFloat(_params.get('speed')              || '0.5');
-const P_PLANET_COLOR       = _params.get('planetColor')                  || 'earth';
-const P_PLANET_SIZE        = parseFloat(_params.get('planetSize')        || '1.0');
-const P_RINGS              = parseInt(_params.get('rings')               || '1', 10);
-const P_ATMOSPHERE_COLOR   = _params.get('atmosphereColor')              || 'cyan';
-const P_ATMOSPHERE_DENSITY = parseFloat(_params.get('atmosphereDensity') || '1.0');
-const P_ATMOSPHERE_TURB    = parseFloat(_params.get('atmosphereTurbulence') || '0.6');
-const P_ATMOSPHERE_DIR     = parseFloat(_params.get('atmosphereDirection')  || '0.3');
-const P_AURORA             = parseInt(_params.get('aurora')              || '1', 10);
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('planet-canvas');
-const ctx    = canvas.getContext('2d');
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
 
-const FONT_SIZE = 15;
-let CHAR_W = 9.0, CHAR_H = 18.75;
-let cols = 0, rows = 0;
-let W = 0, H = 0;
-let CX = 0, CY = 0, PLANET_R = 0;
+const P_SPEED    = numParam('speed', 1, 0.2, 4);
+const P_WORLD    = _params.get('planetColor') || 'earth';
+const P_SIZE     = numParam('planetSize', 1, 0.5, 1.8);
+const P_RINGS    = (_params.get('rings') ?? '1') !== '0';
+const _rawAtmo   = _params.get('atmosphereColor') || 'cyan';
+const P_ATMO_COL = _rawAtmo === 'blue' ? 'cyan' : _rawAtmo;
+const P_ATMO_DEN = numParam('atmosphereDensity', 1, 0, 2);
+const P_ATMO_TRB = numParam('atmosphereTurbulence', 1, 0, 2);
+const P_ATMO_DIR = numParam('atmosphereDirection', 0.5, -1, 1);
+const P_AURORA   = (_params.get('aurora') ?? '1') !== '0';
+const P_CLOUDS   = numParam('clouds', 1, 0, 2);
+const P_MOONS    = Math.round(numParam('moons', 1, 0, 2));
+const P_GLOW     = numParam('glowIntensity', 1, 0, 2);
 
-// Precomputed sphere data
-let sphereCache = null;
+const ATMO_COLS = {
+  cyan:    [98, 212, 255],
+  blue:    [98, 212, 255],
+  green:   [98, 242, 168],
+  amber:   [255, 192, 92],
+  violet:  [192, 122, 255],
+  magenta: [255, 108, 208],
+  red:     [255, 112, 96],
+  white:   [236, 242, 250],
+};
+const ATMO = P_WORLD === 'mono' ? [220, 220, 220] : (ATMO_COLS[P_ATMO_COL] || ATMO_COLS.cyan);
+
+const WORLDS = {
+  earth:     { deep: [16, 48, 122], sea: [32, 96, 178], land: [58, 134, 68], peak: [152, 138, 112], ice: [232, 242, 250], emit: [255, 204, 112], ring: [192, 182, 162], aurora: [86, 255, 168], hasGlint: true },
+  mars:      { deep: [108, 42, 24], sea: [152, 62, 34], land: [198, 98, 52], peak: [228, 152, 104], ice: [236, 224, 216], emit: [255, 148, 86], ring: [182, 148, 122], aurora: [162, 196, 255], hasGlint: false },
+  gas:       { deep: [128, 86, 54], sea: [182, 132, 86], land: [216, 176, 128], peak: [238, 214, 178], ice: [168, 118, 92], emit: [248, 186, 112], ring: [212, 192, 158], aurora: [148, 212, 255], hasGlint: false },
+  ice:       { deep: [52, 92, 132], sea: [112, 162, 204], land: [186, 218, 242], peak: [240, 248, 255], ice: [248, 252, 255], emit: [142, 232, 255], ring: [196, 224, 248], aurora: [112, 255, 228], hasGlint: true },
+  lava:      { deep: [28, 18, 18], sea: [52, 30, 26], land: [78, 42, 34], peak: [118, 58, 40], ice: [96, 56, 48], emit: [255, 128, 32], ring: [186, 118, 82], aurora: [255, 162, 92], hasGlint: false },
+  ocean:     { deep: [10, 42, 98], sea: [24, 98, 172], land: [42, 156, 204], peak: [128, 218, 238], ice: [224, 244, 252], emit: [92, 242, 232], ring: [152, 206, 232], aurora: [86, 255, 222], hasGlint: true },
+  exoplanet: { deep: [28, 18, 62], sea: [46, 48, 128], land: [38, 146, 152], peak: [148, 214, 222], ice: [212, 198, 248], emit: [132, 255, 228], ring: [192, 162, 236], aurora: [212, 118, 255], hasGlint: true },
+  mono:      { deep: [42, 42, 42], sea: [84, 84, 84], land: [142, 142, 142], peak: [198, 198, 198], ice: [246, 246, 246], emit: [232, 232, 232], ring: [178, 178, 178], aurora: [248, 248, 248], hasGlint: true },
+};
+const WORLD = WORLDS[P_WORLD] || WORLDS.earth;
+document.body.style.background = '#02030a';
+
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+// Deterministic 3D-projected equirectangular noise for seamless sphere maps
+function hash3(x, y, z) {
+  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function smoothNoise(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const n000 = hash3(ix, iy, iz), n100 = hash3(ix+1, iy, iz), n010 = hash3(ix, iy+1, iz), n110 = hash3(ix+1, iy+1, iz);
+  const n001 = hash3(ix, iy, iz+1), n101 = hash3(ix+1, iy, iz+1), n011 = hash3(ix, iy+1, iz+1), n111 = hash3(ix+1, iy+1, iz+1);
+  return lerp(lerp(lerp(n000, n100, u), lerp(n010, n110, u), v), lerp(lerp(n001, n101, u), lerp(n011, n111, u), v), w);
+}
+function fbm3(x, y, z) {
+  return smoothNoise(x, y, z) * 0.52 + smoothNoise(x * 2.1, y * 2.1, z * 2.1) * 0.28 + smoothNoise(x * 4.3, y * 4.3, z * 4.3) * 0.20;
+}
+
+// Bake 256×128 seamless equirectangular textures once at startup
+const TW = 256, TH = 128;
+const texElev = new Float32Array(TW * TH);
+const texCloud = new Float32Array(TW * TH);
+const texEmit = new Float32Array(TW * TH);
+(function bakeTextures() {
+  for (let py = 0; py < TH; py++) {
+    const lat = (py / (TH - 1) - 0.5) * Math.PI;
+    const cl = Math.cos(lat), sl = Math.sin(lat);
+    for (let px = 0; px < TW; px++) {
+      const lon = (px / TW) * Math.PI * 2;
+      const sx = cl * Math.cos(lon), sy = sl, sz = cl * Math.sin(lon);
+      const i = py * TW + px;
+      if (P_WORLD === 'gas') {
+        const eddy = fbm3(sx * 3.1, sy * 6.5, sz * 3.1);
+        const band = 0.5 + 0.5 * Math.sin(lat * 11 + eddy * 2.8);
+        texElev[i] = band;
+        // Great Red Spot
+        const dLat = (lat + 0.34) / 0.14, dLon = (lon - 2.1) / 0.28;
+        if (dLat * dLat + dLon * dLon < 1) texEmit[i] = 1 - (dLat * dLat + dLon * dLon);
+      } else {
+        const n = fbm3(sx * 2.4 + 3.1, sy * 2.4 - 1.7, sz * 2.4 + 5.3);
+        texElev[i] = n;
+        if (P_WORLD === 'lava') {
+          const ridge = Math.abs(n - 0.50);
+          texEmit[i] = ridge < 0.035 ? (1 - ridge / 0.035) : 0;
+        } else if (P_WORLD === 'earth' || P_WORLD === 'exoplanet' || P_WORLD === 'mono') {
+          const coast = Math.abs(n - 0.52);
+          texEmit[i] = coast < 0.045 && Math.abs(lat) < 0.95 && hash3(px, py, 9) > 0.72 ? 1 : 0;
+        }
+      }
+      texCloud[i] = clamp((fbm3(sx * 3.4 - 4.2, sy * 2.2 + 2.1, sz * 3.4) - 0.48) * 3.2, 0, 1);
+    }
+  }
+})();
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.0, COLS = 0, ROWS = 0, R_P = 80;
+let stars = [];
+let simTime = 0;
+
+const glyphCache = new Map();
+function sprite(ch, col) {
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + FS + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6500) glyphCache.clear();
+    const w = Math.ceil(FS * 0.68) + 3, h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, c, r, col, alpha) {
+  if (alpha <= 0.02 || c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+function initStars() {
+  stars = [];
+  for (let i = 0; i < 200; i++) {
+    stars.push({ u: Math.random(), v: Math.random(), b: 0.25 + Math.random() * 0.75, ph: Math.random() * Math.PI * 2 });
+  }
+}
+initStars();
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.28, H * 0.30, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.72);
+  g.addColorStop(0, '#0a0e1e');
+  g.addColorStop(0.55, '#040611');
+  g.addColorStop(1, '#020309');
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+  // Subtle diagonal Milky Way band
+  bctx.save();
+  bctx.translate(W * 0.5, H * 0.5);
+  bctx.rotate(-0.42);
+  const mg = bctx.createLinearGradient(0, -H * 0.16, 0, H * 0.16);
+  mg.addColorStop(0, 'rgba(120,140,200,0)');
+  mg.addColorStop(0.5, 'rgba(120,140,200,0.055)');
+  mg.addColorStop(1, 'rgba(120,140,200,0)');
+  bctx.fillStyle = mg;
+  bctx.fillRect(-W, -H * 0.16, W * 2, H * 0.32);
+  bctx.restore();
+}
 
 function resize() {
-    canvas.width  = W = window.innerWidth;
-    canvas.height = H = window.innerHeight;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
-    cols = Math.floor(W / CHAR_W);
-    rows = Math.floor(H / CHAR_H);
-    CX = W * 0.50;
-    CY = H * 0.48;
-    PLANET_R = Math.min(W, H) * 0.30 * P_PLANET_SIZE;
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 48), 9, 15);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  R_P = Math.min(W, H) * 0.255 * P_SIZE;
 
-    // Precompute sphere normals
-    precomputeSphere();
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+  glyphCache.clear();
+  paintBackdrop();
 }
-
-function precomputeSphere() {
-    const atmoExtent = 1.0 + P_ATMOSPHERE_DENSITY * 0.25;
-    const bbR = PLANET_R * Math.max(atmoExtent + 0.05, 1.3);
-    const gxMin = Math.max(0, Math.floor((CX - bbR) / CHAR_W));
-    const gxMax = Math.min(cols, Math.ceil((CX + bbR) / CHAR_W));
-    const gyMin = Math.max(0, Math.floor((CY - bbR) / CHAR_H));
-    const gyMax = Math.min(rows, Math.ceil((CY + bbR) / CHAR_H));
-
-    const cache = {
-        gxMin, gxMax, gyMin, gyMax,
-        cells: []
-    };
-
-    for (let gy = gyMin; gy < gyMax; gy++) {
-        for (let gx = gxMin; gx < gxMax; gx++) {
-            const px = gx * CHAR_W + CHAR_W * 0.5;
-            const py = gy * CHAR_H + CHAR_H * 0.5;
-            const dx = px - CX;
-            const dy = py - CY;
-            const nr = Math.sqrt(dx * dx + dy * dy) / PLANET_R;
-
-            if (nr > atmoExtent + 0.05) continue;
-
-            const nx = dx / PLANET_R;
-            const ny = dy / PLANET_R;
-            let nz = 0;
-            let onSphere = false;
-
-            if (nr <= 1.0) {
-                nz = Math.sqrt(1.0 - nr * nr);
-                onSphere = true;
-            }
-
-            cache.cells.push({ gx, gy, nx, ny, nz, nr, onSphere });
-        }
-    }
-
-    sphereCache = cache;
-}
-
 window.addEventListener('resize', resize);
-
-// ─── Perlin Noise (inline) ─────────────────────────────────────────────────────
-const _perm = new Uint8Array(512);
-const _grad3 = [
-    [1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],
-    [1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],
-    [0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]
-];
-(function initPerm() {
-    const p = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) p[i] = i;
-    for (let i = 255; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const t = p[i]; p[i] = p[j]; p[j] = t;
-    }
-    for (let i = 0; i < 512; i++) _perm[i] = p[i & 255];
-})();
-
-function _fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
-function _lerp(a, b, t) { return a + t * (b - a); }
-function _dot3(g, x, y, z) { return g[0]*x + g[1]*y + g[2]*z; }
-
-function perlin3(x, y, z) {
-    const X = Math.floor(x) & 255;
-    const Y = Math.floor(y) & 255;
-    const Z = Math.floor(z) & 255;
-    x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
-    const u = _fade(x), v = _fade(y), w = _fade(z);
-    const A = _perm[X] + Y, AA = _perm[A] + Z, AB = _perm[A+1] + Z;
-    const B = _perm[X+1] + Y, BA = _perm[B] + Z, BB = _perm[B+1] + Z;
-    return _lerp(
-        _lerp(
-            _lerp(_dot3(_grad3[_perm[AA]%12],x,y,z),     _dot3(_grad3[_perm[BA]%12],x-1,y,z), u),
-            _lerp(_dot3(_grad3[_perm[AB]%12],x,y-1,z),   _dot3(_grad3[_perm[BB]%12],x-1,y-1,z), u), v),
-        _lerp(
-            _lerp(_dot3(_grad3[_perm[AA+1]%12],x,y,z-1), _dot3(_grad3[_perm[BA+1]%12],x-1,y,z-1), u),
-            _lerp(_dot3(_grad3[_perm[AB+1]%12],x,y-1,z-1),_dot3(_grad3[_perm[BB+1]%12],x-1,y-1,z-1), u), v), w);
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
 }
 
-function fbm(x, y, z, octaves) {
-    let val = 0, amp = 0.5, freq = 1;
-    for (let i = 0; i < octaves; i++) {
-        val += amp * perlin3(x * freq, y * freq, z * freq);
-        amp *= 0.5; freq *= 2;
-    }
-    return val;
+// ─── True 3D Tilted Ray-Sphere & Ring Renderer ──────────────────────────────
+const TILT = 22 * Math.PI / 180; // true axial obliquity
+const COS_T = Math.cos(TILT), SIN_T = Math.sin(TILT);
+const L_LEN = Math.hypot(-0.76, -0.34, 0.56);
+const LX = -0.76 / L_LEN, LY = -0.34 / L_LEN, LZ = 0.56 / L_LEN;
+const SHADE_RAMP = ' ·.:-=+*#%@';
+
+function sampleTex(arr, lat, lon) {
+  const u = (((lon / (Math.PI * 2)) % 1) + 1) % 1;
+  const v = clamp(lat / Math.PI + 0.5, 0, 1);
+  const px = Math.floor(u * (TW - 1));
+  const py = Math.floor(v * (TH - 1));
+  return arr[py * TW + px];
 }
 
-// ─── Light direction ───────────────────────────────────────────────────────────
-const LIGHT_DIR = (() => {
-    const lx = 0.5, ly = -0.4, lz = 0.7;
-    const len = Math.sqrt(lx*lx + ly*ly + lz*lz);
-    return { x: lx/len, y: ly/len, z: lz/len };
-})();
-
-// ─── Planet color palettes ─────────────────────────────────────────────────────
-const PLANET_PALETTES = {
-    earth: {
-        sample(lon, lat, noise) {
-            // Continent shapes via noise
-            const continent = noise > 0.05;
-            if (continent) {
-                // Mix between green land and brown desert based on noise level
-                const t = Math.min(1, (noise - 0.05) / 0.4);
-                return [
-                    Math.round(96 + t * 64),   // 0x60 -> 0xa0
-                    Math.round(160 - t * 32),   // 0xa0 -> 0x80
-                    Math.round(64 - t * 14)     // 0x40 -> 0x32
-                ];
-            } else {
-                // Ocean
-                const depth = Math.max(0, Math.min(1, (0.05 - noise) / 0.3));
-                return [
-                    Math.round(64 - depth * 24),
-                    Math.round(144 - depth * 40),
-                    Math.round(208 - depth * 48)
-                ];
-            }
-        }
-    },
-    mars: {
-        sample(lon, lat, noise) {
-            const t = (noise + 0.5) * 0.5; // remap to ~0-1
-            return [
-                Math.round(160 + t * 56),  // c05030 -> d87040
-                Math.round(80 + t * 32),
-                Math.round(32 + t * 16)
-            ];
-        }
-    },
-    ice: {
-        sample(lon, lat, noise) {
-            const t = (noise + 0.5) * 0.5;
-            return [
-                Math.round(128 + t * 96),   // 80a8d0 -> e0e8f0
-                Math.round(168 + t * 64),
-                Math.round(208 + t * 32)
-            ];
-        }
-    },
-    gas: {
-        sample(lon, lat, noise) {
-            // Banded by latitude + noise
-            const band = Math.sin(lat * 8) * 0.5 + 0.5;
-            const n = (noise + 0.5) * 0.4;
-            const t = band * 0.7 + n * 0.3;
-            return [
-                Math.round(160 + t * 48),   // a06830 -> d0a060
-                Math.round(104 + t * 56),
-                Math.round(48 + t * 48)
-            ];
-        }
-    },
-    lava: {
-        sample(lon, lat, noise) {
-            // Dark rock with lava cracks
-            const crack = noise > 0.15 ? Math.min(1, (noise - 0.15) / 0.25) : 0;
-            return [
-                Math.round(48 + crack * 207),  // 302020 -> ff4010
-                Math.round(32 + crack * 32),
-                Math.round(32 - crack * 16)
-            ];
-        }
-    },
-    ocean: {
-        sample(lon, lat, noise) {
-            const t = (noise + 0.5) * 0.5;
-            return [
-                Math.round(32 + t * 32),    // 2060a0 -> 40a0e0
-                Math.round(96 + t * 64),
-                Math.round(160 + t * 64)
-            ];
-        }
-    },
-    mono: {
-        sample(lon, lat, noise) {
-            const t = (noise + 0.5) * 0.5;
-            const v = Math.round(64 + t * 128);
-            return [v, v, v];
-        }
+function renderMoon(mx, my, mr, depth) {
+  const cols = mr / CW, rows = mr / CH;
+  for (let r = Math.floor(my - rows - 1); r <= Math.ceil(my + rows + 1); r++) {
+    for (let c = Math.floor(mx - cols - 1); c <= Math.ceil(mx + cols + 1); c++) {
+      const dx = ((c + 0.5) * CW - mx * CW) / mr;
+      const dy = ((r + 0.5) * CH - my * CH) / mr;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 1) continue;
+      const dz = Math.sqrt(1 - d2);
+      const ndl = clamp(dx * LX + dy * LY + dz * LZ, 0, 1);
+      const lit = 0.08 + ndl * 0.92;
+      const ch = SHADE_RAMP[clamp(Math.floor(lit * (SHADE_RAMP.length - 1)), 1, SHADE_RAMP.length - 1)];
+      stamp(ch, c, r, [212, 214, 222], clamp(0.25 + lit * 0.72, 0.2, 0.98));
     }
-};
-const PALETTE = PLANET_PALETTES[P_PLANET_COLOR] || PLANET_PALETTES.earth;
-
-// ─── Atmosphere color map ──────────────────────────────────────────────────────
-const ATMO_COLORS = {
-    cyan:   { r: 0x40, g: 0xd8, b: 0xff },
-    amber:  { r: 0xff, g: 0xc0, b: 0x40 },
-    violet: { r: 0xc0, g: 0x60, b: 0xff },
-    green:  { r: 0x40, g: 0xff, b: 0x80 },
-    red:    { r: 0xff, g: 0x40, b: 0x40 },
-    white:  { r: 0xd0, g: 0xd8, b: 0xe0 },
-};
-const ATMO = ATMO_COLORS[P_ATMOSPHERE_COLOR] || ATMO_COLORS.cyan;
-
-// ─── Character sets ────────────────────────────────────────────────────────────
-const CHARS_BRIGHT   = ['@', '#', '8', '&', 'O'];
-const CHARS_MEDIUM   = ['*', '+', '=', 'o', 'x'];
-const CHARS_DARK     = ['.', ',', ':', ';', '-', '~'];
-const CHARS_VDARK    = ['`', "'"];
-const CHARS_ATMO     = ['.', "'", '`', '~'];
-const CHARS_RING     = ['=', '-', '~', '.'];
-const CHARS_AURORA   = ['*', '+', '|'];
-
-function charByBrightness(b, hash) {
-    if (b > 0.65) return CHARS_BRIGHT[hash % CHARS_BRIGHT.length];
-    if (b > 0.35) return CHARS_MEDIUM[hash % CHARS_MEDIUM.length];
-    if (b > 0.12) return CHARS_DARK[hash % CHARS_DARK.length];
-    return CHARS_VDARK[hash % CHARS_VDARK.length];
+  }
 }
 
-// ─── Ring geometry ─────────────────────────────────────────────────────────────
-const RING_INCL       = 25 * Math.PI / 180; // 25° inclination
-const RING_SIN        = Math.sin(RING_INCL);
-const RING_COS        = Math.cos(RING_INCL);
-const RING_INNER      = 1.25;
-const RING_OUTER      = 2.10;
-// Cassini-style band definitions: [innerR, outerR, brightness]
-const RING_BANDS = [
-    { inner: 1.25, outer: 1.45, bright: 0.7 },
-    { inner: 1.50, outer: 1.55, bright: 0.3 },  // thin dim band (gap-like)
-    { inner: 1.58, outer: 1.80, bright: 0.85 },
-    { inner: 1.85, outer: 2.10, bright: 0.5 },
-];
-
-// ─── Stars ─────────────────────────────────────────────────────────────────────
-let stars = [];
-function initStars() {
-    stars = [];
-    for (let i = 0; i < 180; i++) {
-        stars.push({
-            x: Math.random() * W,
-            y: Math.random() * H,
-            char:    Math.random() < 0.15 ? '*' : '.',
-            base:    0.20 + Math.random() * 0.60,
-            twinkle: Math.random() * Math.PI * 2,
-            speed:   0.3 + Math.random() * 1.8,
-        });
-    }
+function renderGlow() {
+  if (P_GLOW <= 0.01) return;
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+  const gx = (W * 0.5) / GLOW_SCALE, gy = (H * 0.5) / GLOW_SCALE;
+  const gr = (R_P * 1.38) / GLOW_SCALE;
+  const rg = gctx.createRadialGradient(gx, gy, gr * 0.58, gx, gy, gr);
+  rg.addColorStop(0, css(ATMO, 0));
+  rg.addColorStop(0.55, css(ATMO, 0.28 * P_ATMO_DEN * P_GLOW));
+  rg.addColorStop(1, css(ATMO, 0));
+  gctx.fillStyle = rg;
+  gctx.fillRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'source-over';
 }
 
-function drawStars(t) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    for (const s of stars) {
-        const a = s.base * (0.5 + 0.5 * Math.sin(t * s.speed * 0.001 + s.twinkle));
-        ctx.globalAlpha = a * 0.65;
-        ctx.fillStyle   = '#5a6a8a';
-        ctx.fillText(s.char, s.x, s.y);
+function renderRingsPass(isFront) {
+  if (!P_RINGS) return;
+  const cx = W * 0.5, cy = H * 0.5;
+  const ringTilt = 0.31;
+  for (let r = 0; r < ROWS; r++) {
+    const py = (r + 0.5) * CH - cy;
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW - cx;
+      // Rotate into planet's tilted equatorial frame
+      const rx = px * COS_T + py * SIN_T;
+      const ry = -px * SIN_T + py * COS_T;
+      const front = ry > 0;
+      if (front !== isFront) continue;
+      const dr = Math.hypot(rx, ry / ringTilt) / R_P;
+      if (dr < 1.28 || dr > 2.24) continue;
+      // Cassini division gap
+      if (dr > 1.78 && dr < 1.88) continue;
+      // Occluded behind planet sphere
+      if (!front && (px * px + py * py) < R_P * R_P) continue;
+      const band = 0.55 + 0.45 * Math.sin(dr * 28);
+      // Accurate planet umbra shadow across the far side of the rings
+      const sunDot = rx * LX + (ry / ringTilt) * LY;
+      let shadow = 1.0;
+      if (!front && rx > 0.2 * R_P && Math.abs(ry / ringTilt) < R_P * 1.15) shadow = 0.16;
+      const ch = dr > 1.9 ? '·' : (band > 0.55 ? '═' : (band > 0.3 ? '─' : ':'));
+      stamp(ch, c, r, WORLD.ring, clamp((0.42 + band * 0.54) * shadow, 0.14, 0.94));
     }
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  renderGlow();
+  if (P_GLOW > 0.01) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1;
-}
+    ctx.drawImage(glowLayer, 0, 0, W, H);
+    ctx.restore();
+  }
 
-// ─── Animation time ────────────────────────────────────────────────────────────
-let animTime = 0;
+  // Twinkling background starfield
+  for (const st of stars) {
+    const tw = 0.6 + 0.4 * Math.sin(simTime * 1.8 + st.ph);
+    stamp(st.b > 0.8 ? '+' : '·', st.u * COLS, st.v * ROWS, [216, 224, 248], st.b * tw * 0.72);
+  }
 
-// ─── Render helper: fast hash for character variation ──────────────────────────
-function cellHash(gx, gy) {
-    return ((gx * 73856093) ^ (gy * 19349663)) & 0x7fffffff;
-}
-
-// ─── Ring rendering ────────────────────────────────────────────────────────────
-function renderRings(frontHalf) {
-    if (!P_RINGS) return;
-
-    const bbR = PLANET_R * (RING_OUTER + 0.15);
-    const gxMin = Math.max(0, Math.floor((CX - bbR) / CHAR_W));
-    const gxMax = Math.min(cols, Math.ceil((CX + bbR) / CHAR_W));
-    const gyMin = Math.max(0, Math.floor((CY - bbR) / CHAR_H));
-    const gyMax = Math.min(rows, Math.ceil((CY + bbR) / CHAR_H));
-
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-
-    for (let gy = gyMin; gy < gyMax; gy++) {
-        for (let gx = gxMin; gx < gxMax; gx++) {
-            const px = gx * CHAR_W + CHAR_W * 0.5;
-            const py = gy * CHAR_H + CHAR_H * 0.5;
-            const dx = (px - CX) / PLANET_R;
-            const dy = (py - CY) / PLANET_R;
-
-            // De-project y by ring inclination to get disk-plane coords
-            const ny_d = dy / RING_SIN;
-            const disk_r = Math.sqrt(dx * dx + ny_d * ny_d);
-
-            if (disk_r < RING_INNER || disk_r > RING_OUTER) continue;
-
-            // Determine front vs back: front half has ny_d >= 0 (below center in screen coords = front)
-            // We define "front" as the part between us and the planet (ny_d > 0 = front of disk)
-            const isFront = dy > 0;
-
-            if (frontHalf !== isFront) continue;
-
-            // Back-half occlusion: if behind planet and cell is within planet circle, skip
-            if (!isFront) {
-                const pr = Math.sqrt(dx * dx + dy * dy);
-                if (pr < 1.0) continue;
-            }
-
-            // Which band?
-            let bandBright = 0;
-            let inBand = false;
-            for (const band of RING_BANDS) {
-                if (disk_r >= band.inner && disk_r <= band.outer) {
-                    bandBright = band.bright;
-                    inBand = true;
-                    break;
-                }
-            }
-            if (!inBand) continue; // In a gap
-
-            // Animated angular variation
-            const angle = Math.atan2(ny_d, dx) + animTime * 0.15;
-            const shimmer = 0.7 + 0.3 * Math.sin(angle * 6 + disk_r * 12);
-
-            // Radial fade at edges
-            const radialFade = 1 - Math.pow(Math.abs(disk_r - (RING_INNER + RING_OUTER) * 0.5) / ((RING_OUTER - RING_INNER) * 0.5), 3);
-
-            const alpha = bandBright * shimmer * radialFade;
-            if (alpha < 0.03) continue;
-
-            // Character
-            const hash = cellHash(gx, gy);
-            const ci = Math.floor((1 - bandBright) * CHARS_RING.length);
-            const ch = CHARS_RING[Math.max(0, Math.min(ci, CHARS_RING.length - 1))];
-
-            // Ring color: warm tan/grey complementing planet
-            const warmth = bandBright;
-            const cr = Math.round(160 + warmth * 60);
-            const cg = Math.round(140 + warmth * 50);
-            const cb = Math.round(110 + warmth * 40);
-
-            ctx.globalAlpha = Math.min(1, alpha);
-            ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
-            ctx.fillText(ch, gx * CHAR_W, gy * CHAR_H);
-        }
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Render ────────────────────────────────────────────────────────────────────
-function render(t) {
-    ctx.clearRect(0, 0, W, H);
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-
-    // 1. Star field
-    drawStars(t);
-
-    // 2. Back-half of rings (behind planet)
-    renderRings(false);
-
-    // 3. Planet sphere surface + 5. Aurora
-    if (sphereCache) {
-        const rotSpeed = P_SPEED * 0.4;
-        const atmoExtent = 1.0 + P_ATMOSPHERE_DENSITY * 0.25;
-
-        // Collect atmosphere cells for pass 7
-        const atmoCells = [];
-
-        for (const cell of sphereCache.cells) {
-            const { gx, gy, nx, ny, nz, nr, onSphere } = cell;
-
-            if (onSphere) {
-                // ── Planet surface ──────────────────────────────────────────
-                // Lambert lighting
-                const dot = nx * LIGHT_DIR.x + ny * LIGHT_DIR.y + nz * LIGHT_DIR.z;
-                const brightness = Math.max(0, Math.min(1, dot));
-
-                if (brightness < 0.02) {
-                    // Very dark side — still draw a faint char for shape
-                    ctx.globalAlpha = 0.15;
-                    ctx.fillStyle = '#101018';
-                    ctx.fillText('`', gx * CHAR_W, gy * CHAR_H);
-                    continue;
-                }
-
-                // Surface texture: longitude/latitude from sphere normal
-                const lat = Math.acos(Math.max(-1, Math.min(1, nz)));
-                const lon = Math.atan2(ny, nx) + animTime * rotSpeed;
-
-                // Perlin noise terrain
-                const noiseVal = fbm(
-                    Math.cos(lon) * Math.sin(lat) * 2.5,
-                    Math.sin(lon) * Math.sin(lat) * 2.5,
-                    Math.cos(lat) * 2.5,
-                    4
-                );
-
-                // Sample color from palette
-                const [cr, cg, cb] = PALETTE.sample(lon, lat, noiseVal);
-
-                // Mix color with brightness
-                const br = Math.max(0, Math.min(255, Math.round(cr * brightness)));
-                const bg = Math.max(0, Math.min(255, Math.round(cg * brightness)));
-                const bb = Math.max(0, Math.min(255, Math.round(cb * brightness)));
-
-                // Character selection
-                const hash = cellHash(gx, gy);
-                const ch = charByBrightness(brightness, hash);
-
-                ctx.globalAlpha = 0.7 + brightness * 0.3;
-                ctx.fillStyle = `rgb(${br},${bg},${bb})`;
-                ctx.fillText(ch, gx * CHAR_W, gy * CHAR_H);
-
-                // ── Aurora (on planet surface) ─────────────────────────────
-                if (P_AURORA) {
-                    // latitude in radians from pole: lat is 0 at +z pole, PI at -z pole
-                    const latDeg = lat * 180 / Math.PI;
-                    // North polar cap: latDeg < 35 (meaning > 55° latitude from equator)
-                    // South polar cap: latDeg > 145
-                    const northDist = latDeg;           // 0 at north pole, 90 at equator
-                    const southDist = 180 - latDeg;     // 0 at south pole, 90 at equator
-
-                    let auroraIntensity = 0;
-                    let polarDist = 999;
-
-                    if (northDist < 40) {
-                        // Peak around 25-35° from pole (= 55-65° latitude)
-                        polarDist = northDist;
-                        const peak = Math.exp(-Math.pow((northDist - 30) / 8, 2));
-                        auroraIntensity = peak;
-                    } else if (southDist < 40) {
-                        polarDist = southDist;
-                        const peak = Math.exp(-Math.pow((southDist - 30) / 8, 2));
-                        auroraIntensity = peak;
-                    }
-
-                    if (auroraIntensity > 0.05) {
-                        // Multiple overlapping sine waves for curtain effect
-                        const curtain1 = Math.sin(lon * 5 + animTime * P_SPEED * 1.2) * 0.5 + 0.5;
-                        const curtain2 = Math.sin(lon * 8 - animTime * P_SPEED * 0.7 + 1.5) * 0.5 + 0.5;
-                        const curtain3 = Math.sin(lon * 3 + animTime * P_SPEED * 0.4 + 3.0) * 0.5 + 0.5;
-                        const curtainVal = (curtain1 * 0.5 + curtain2 * 0.3 + curtain3 * 0.2);
-
-                        // High-frequency shimmer
-                        const shimmer = 0.6 + 0.4 * Math.sin(animTime * P_SPEED * 6 + lon * 12 + polarDist * 0.5);
-
-                        const auroraAlpha = auroraIntensity * curtainVal * shimmer * brightness;
-
-                        if (auroraAlpha > 0.08) {
-                            // Color gradient: green -> cyan -> magenta based on curtain phase
-                            const colorPhase = (curtain1 + curtain2 * 0.5) / 1.5;
-                            let ar, ag, ab;
-                            if (colorPhase < 0.4) {
-                                const m = colorPhase / 0.4;
-                                ar = Math.round(64 * (1-m) + 64 * m);
-                                ag = Math.round(255 * (1-m) + 216 * m);
-                                ab = Math.round(128 * (1-m) + 255 * m);
-                            } else {
-                                const m = (colorPhase - 0.4) / 0.6;
-                                ar = Math.round(64 + m * 128);
-                                ag = Math.round(216 - m * 120);
-                                ab = 255;
-                            }
-
-                            const ach = CHARS_AURORA[cellHash(gx + Math.floor(animTime * 3), gy) % CHARS_AURORA.length];
-
-                            ctx.globalAlpha = Math.min(1, auroraAlpha * 0.8);
-                            ctx.fillStyle = `rgb(${ar},${ag},${ab})`;
-                            ctx.fillText(ach, gx * CHAR_W, gy * CHAR_H);
-                        }
-                    }
-                }
-
-            } else {
-                // ── Atmosphere glow (outside sphere) ───────────────────────
-                if (nr > 1.0 && nr <= atmoExtent) {
-                    atmoCells.push(cell);
-                }
-            }
-        }
-
-        // 6. Front-half of rings (over planet)
-        renderRings(true);
-
-        // 7. Atmosphere glow
-        for (const cell of atmoCells) {
-            const { gx, gy, nx, ny, nr } = cell;
-
-            const distFromEdge = nr - 1.0;
-            const maxDist = P_ATMOSPHERE_DENSITY * 0.25;
-
-            // Gaussian falloff
-            const sigma = maxDist * 0.4;
-            let opacity = Math.exp(-(distFromEdge * distFromEdge) / (2 * sigma * sigma));
-
-            // Limb brightening: brightest near r≈1.0
-            opacity *= (1.0 - distFromEdge / maxDist);
-
-            // Turbulence via Perlin noise
-            const angle = Math.atan2(ny, nx);
-            const turbNoise = perlin3(
-                angle * 2 + animTime * P_ATMOSPHERE_DIR * 0.5,
-                nr * 5,
-                animTime * P_SPEED * 0.3
-            );
-            opacity *= (1.0 + turbNoise * P_ATMOSPHERE_TURB);
-
-            if (opacity < 0.02) continue;
-
-            // Light-facing bias: atmosphere is brighter on lit side
-            const lightFacing = 0.4 + 0.6 * Math.max(0, nx * LIGHT_DIR.x + ny * LIGHT_DIR.y);
-            opacity *= lightFacing;
-
-            const ach = CHARS_ATMO[cellHash(gx, gy) % CHARS_ATMO.length];
-
-            ctx.globalAlpha = Math.min(1, opacity * 0.7);
-            ctx.fillStyle = `rgb(${ATMO.r},${ATMO.g},${ATMO.b})`;
-            ctx.fillText(ach, gx * CHAR_W, gy * CHAR_H);
-        }
-    }
-
-    ctx.globalAlpha = 1;
-}
-
-// ─── Loop ──────────────────────────────────────────────────────────────────────
-let raf;
-
-function loop(t) {
-    animTime += 0.018 * P_SPEED;
-    render(t);
-    raf = requestAnimationFrame(loop);
-}
-
-// ─── Entry point ───────────────────────────────────────────────────────────────
-function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        initStars();
-        raf = requestAnimationFrame(loop);
+  // Compute orbiting moons
+  const moonList = [];
+  for (let m = 0; m < P_MOONS; m++) {
+    const ang = simTime * (0.42 - m * 0.16) + m * 2.4;
+    const ox = Math.cos(ang) * R_P * (1.85 + m * 0.55);
+    const oy = Math.sin(ang) * R_P * (0.55 + m * 0.25);
+    moonList.push({
+      mx: (W * 0.5 + ox) / CW,
+      my: (H * 0.5 + oy) / CH,
+      mr: R_P * (0.14 - m * 0.03),
+      front: Math.sin(ang) >= 0,
     });
+  }
+
+  // Back moons & back rings
+  for (const m of moonList) if (!m.front) renderMoon(m.mx, m.my, m.mr, -1);
+  renderRingsPass(false);
+
+  // Tilted 3D ray-sphere planet body
+  const cx = W * 0.5, cy = H * 0.5;
+  const spin = simTime * 0.38;
+  const cloudSpin = spin + simTime * 0.16 * P_ATMO_DIR;
+  for (let r = 0; r < ROWS; r++) {
+    const py = (r + 0.5) * CH - cy;
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW - cx;
+      const nx = px / R_P, ny = py / R_P;
+      const d2 = nx * nx + ny * ny;
+      if (d2 > 1.0) {
+        // Subtle Rayleigh atmospheric rim halo glyphs
+        if (P_ATMO_DEN > 0.05 && d2 < 1.24) {
+          const rim = Math.exp(-Math.pow((Math.sqrt(d2) - 1) / 0.11, 2));
+          const ndl = clamp(nx * LX + ny * LY, -0.2, 1);
+          stamp('·', c, r, ATMO, rim * clamp(0.25 + ndl * 0.6, 0.12, 0.8) * P_ATMO_DEN * 0.65);
+        }
+        continue;
+      }
+      const nz = Math.sqrt(1 - d2);
+      // Tilt into planet's axial coordinate frame
+      const tx = nx * COS_T + ny * SIN_T;
+      const ty = -nx * SIN_T + ny * COS_T;
+      const lat = Math.asin(clamp(ty, -1, 1));
+      const lon = Math.atan2(tx, nz) + spin;
+
+      const elev = sampleTex(texElev, lat, lon);
+      const emit = sampleTex(texEmit, lat, lon);
+      const cloud = P_CLOUDS > 0 ? sampleTex(texCloud, lat, lon + cloudSpin - spin + Math.sin(lat * 4) * 0.08 * P_ATMO_TRB) * P_CLOUDS : 0;
+
+      const ndl = nx * LX + ny * LY + nz * LZ;
+      const dayLit = clamp(ndl * 1.15 + 0.06, 0, 1);
+      const fresnel = Math.pow(1 - nz, 2.6);
+
+      let col;
+      if (Math.abs(lat) > 1.18 && P_WORLD !== 'gas' && P_WORLD !== 'lava') {
+        col = WORLD.ice;
+      } else if (elev < 0.44) {
+        col = mix(WORLD.deep, WORLD.sea, elev / 0.44);
+      } else if (elev < 0.68) {
+        col = WORLD.land;
+      } else {
+        col = mix(WORLD.land, WORLD.peak, clamp((elev - 0.68) / 0.25, 0, 1));
+      }
+
+      // Ocean specular glint
+      if (WORLD.hasGlint && elev < 0.48 && ndl > 0.65) {
+        const spec = Math.pow(clamp((ndl - 0.65) / 0.35, 0, 1), 3);
+        col = mix(col, [255, 252, 240], spec * 0.6);
+      }
+
+      // Cloud deck overlay
+      if (cloud > 0.28) {
+        const clC = P_WORLD === 'mono' ? [242, 242, 242] : [238, 244, 250];
+        col = mix(col, clC, clamp((cloud - 0.28) * 0.85, 0, 0.88));
+      }
+
+      // Day/night shading + atmospheric Fresnel rim
+      let finalCol = mix([6, 8, 16], col, dayLit);
+      finalCol = mix(finalCol, ATMO, fresnel * 0.55 * P_ATMO_DEN * clamp(dayLit + 0.22, 0.2, 1));
+
+      // Night-side city lights / volcanic magma rifts
+      let selfEmit = 0;
+      if (emit > 0.15) {
+        if (P_WORLD === 'lava') {
+          selfEmit = emit * 0.95;
+          finalCol = mix(finalCol, WORLD.emit, selfEmit);
+        } else if (P_WORLD === 'gas' && emit > 0.2) {
+          finalCol = mix(finalCol, [204, 82, 52], emit * 0.72 * dayLit);
+        } else if (dayLit < 0.22) {
+          selfEmit = emit * (1 - dayLit / 0.22) * 0.9;
+          finalCol = mix(finalCol, WORLD.emit, selfEmit);
+        }
+      }
+
+      // Shimmering polar auroras along magnetic ovals on the dark/twilight limb
+      if (P_AURORA && Math.abs(Math.abs(lat) - 1.12) < 0.13 && dayLit < 0.38) {
+        const curt = 0.5 + 0.5 * Math.sin(lon * 6 + simTime * 2.8);
+        const au = (1 - Math.abs(Math.abs(lat) - 1.12) / 0.13) * curt * (1 - dayLit / 0.38);
+        finalCol = mix(finalCol, WORLD.aurora, clamp(au * 0.95, 0, 0.95));
+        selfEmit = Math.max(selfEmit, au);
+      }
+
+      const lum = clamp(Math.max(0.12 + dayLit * 0.88, fresnel * 0.52 * P_ATMO_DEN, selfEmit), 0.14, 1);
+      const ch = SHADE_RAMP[clamp(Math.floor(lum * (SHADE_RAMP.length - 1)), 2, SHADE_RAMP.length - 1)];
+      stamp(ch, c, r, finalCol, clamp(0.40 + lum * 0.60, 0.30, 1));
+    }
+  }
+
+  // Front rings & front moons
+  renderRingsPass(true);
+  for (const m of moonList) if (m.front) renderMoon(m.mx, m.my, m.mr, 1);
+  ctx.globalAlpha = 1;
+}
+
+// ─── Main Loop & Startup ─────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  simTime += dt * P_SPEED;
+  render();
+  rafId = requestAnimationFrame(tick);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>
