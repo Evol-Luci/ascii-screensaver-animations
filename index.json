@@ -4203,6 +4203,206 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/preview.gif"
       ]
+    },
+    {
+      "id": "midnight_study",
+      "name": "Midnight Study",
+      "description": "A quiet rain-soaked study window at midnight in pure text: 2x4 Braille rain rivulets and snow slide down mullioned glass overlooking moonlit pines and visiting moths, while an amber desk lamp warms a sill with a steaming mug, stacked books, and a living cat that prowls, perches, sniffs steam, basks in lamplight, and bats at raindrops.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/midnight_study/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall animation pace.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Window lighting and room atmosphere.",
+          "defaultValue": "amber",
+          "options": [
+            "amber",
+            "winter",
+            "matcha",
+            "storm",
+            "mono"
+          ]
+        },
+        {
+          "key": "weather",
+          "type": "select",
+          "label": "Weather",
+          "description": "Exterior sky and glass condition.",
+          "defaultValue": "rain",
+          "options": [
+            "rain",
+            "snow",
+            "storm",
+            "clear"
+          ]
+        },
+        {
+          "key": "catBehavior",
+          "type": "select",
+          "label": "Cat Behavior",
+          "description": "Autonomous exploration, playful, or sleepy.",
+          "defaultValue": "autonomous",
+          "options": [
+            "autonomous",
+            "playful",
+            "sleepy"
+          ]
+        },
+        {
+          "key": "wildlife",
+          "type": "range",
+          "label": "Wildlife",
+          "description": "Frequency of visiting moths and owls.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "lampGlow",
+          "type": "range",
+          "label": "Lamp Glow",
+          "description": "Brightness of the warm desk lamp pool.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "steamDensity",
+          "type": "range",
+          "label": "Steam Density",
+          "description": "Amount of steam rising from the mug.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/midnight_study/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/midnight_study/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/midnight_study/preview.gif"
+      ]
+    },
+    {
+      "id": "reel_to_reel",
+      "name": "Reel-to-Reel",
+      "description": "A live audio-reactive studio reel-to-reel tape deck in pure text: brushed metal faceplate, twin slotted NAB aluminum reels transferring magnetic tape thickness, 2x4 Braille tape path and head stack, an inline 16-band spectrum bargraph, and dual backlit IEC ballistic VU meters dancing to live PipeWire system audio or ambient demo loops.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/reel_to_reel/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Overall playback and animation speed.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Studio hardware finish and VU lamp color.",
+          "defaultValue": "studio",
+          "options": [
+            "studio",
+            "nagra",
+            "tascam",
+            "midnight",
+            "mono"
+          ]
+        },
+        {
+          "key": "vuMode",
+          "type": "select",
+          "label": "VU Mode",
+          "description": "Stereo split, RMS/peak, or bass/treble metering.",
+          "defaultValue": "stereo",
+          "options": [
+            "stereo",
+            "rms_peak",
+            "bass_treble"
+          ]
+        },
+        {
+          "key": "sensitivity",
+          "type": "range",
+          "label": "Sensitivity",
+          "description": "Audio input gain driving the VU meters and spectrum.",
+          "defaultValue": 1.2,
+          "min": 0.3,
+          "max": 3,
+          "step": 0.1
+        },
+        {
+          "key": "idleBehavior",
+          "type": "select",
+          "label": "Idle Behavior",
+          "description": "Behavior when no live system audio is playing.",
+          "defaultValue": "demo",
+          "options": [
+            "demo",
+            "pause",
+            "coast"
+          ]
+        },
+        {
+          "key": "tapeMode",
+          "type": "select",
+          "label": "Tape Mode",
+          "description": "Cycle play and rewind or lock transport direction.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "play",
+            "rewind"
+          ]
+        },
+        {
+          "key": "lampGlow",
+          "type": "range",
+          "label": "Lamp Glow",
+          "description": "Warmth of the backlit VU meters and studio lamp.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "woodCheeks",
+          "type": "select",
+          "label": "Wood Cheeks",
+          "description": "Show walnut side panels framing the metal deck.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/reel_to_reel/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/reel_to_reel/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/reel_to_reel/preview.gif"
+      ]
     }
   ]
 }
