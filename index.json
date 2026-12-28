@@ -226,73 +226,6 @@
       ]
     },
     {
-      "id": "blackhole",
-      "name": "Black Hole",
-      "description": "A stunning depiction of a black hole's accretion disk and event horizon. The animation includes a customizable jet toggle, adjustable disk size, and inclination controls, allowing you to view the gravitational lensing effects from various angles and intensities.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "fire",
-          "options": [
-            "fire",
-            "cool",
-            "plasma",
-            "mono"
-          ]
-        },
-        {
-          "key": "diskSize",
-          "type": "range",
-          "label": "Disk Size",
-          "defaultValue": 1,
-          "min": 0.4,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "jets",
-          "type": "select",
-          "label": "Jets",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "inclination",
-          "type": "range",
-          "label": "Inclination",
-          "defaultValue": 0.36,
-          "min": 0,
-          "max": 1,
-          "step": 0.01,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/preview.gif"
-      ]
-    },
-    {
       "id": "boids",
       "name": "Murmuration",
       "description": "Starlings over a meadow through a full day: groups settle on the telegraph wire and ripple off it, a falcon stoops on the flock and panic runs through it in waves, and at dusk the flock swells into a murmuration over the wood before streaming down to roost. A heron crosses by day; bats and fireflies come out at night.",
@@ -387,54 +320,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/boids/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/boids/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/boids/preview.gif"
-      ]
-    },
-    {
-      "id": "crawl",
-      "name": "Crawl",
-      "description": "An epic retro title crawl inspired by classic sci-fi cinema. You can select your favorite episode text, adjust the scrolling speed, and watch as the golden characters slowly drift into the vanishing point of a starry cosmos.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "gold",
-          "options": [
-            "gold",
-            "white",
-            "green",
-            "blue",
-            "red"
-          ]
-        },
-        {
-          "key": "episode",
-          "type": "range",
-          "label": "Episode",
-          "defaultValue": -1,
-          "min": -1,
-          "max": 5,
-          "step": 1,
-          "integer": true
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/preview.gif"
       ]
     },
     {
@@ -699,120 +584,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/matrix/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/matrix/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/matrix/preview.gif"
-      ]
-    },
-    {
-      "id": "planet",
-      "name": "Planet",
-      "description": "A dynamic rotating planet sphere suspended in space. The simulation features a visible atmosphere, optional planetary rings, and a glowing polar aurora that shifts as the globe slowly turns on its axis.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 0.5,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "planetColor",
-          "type": "select",
-          "label": "Planet Color",
-          "defaultValue": "earth",
-          "options": [
-            "earth",
-            "mars",
-            "ice",
-            "gas",
-            "lava",
-            "ocean",
-            "mono"
-          ]
-        },
-        {
-          "key": "planetSize",
-          "type": "range",
-          "label": "Planet Size",
-          "defaultValue": 1,
-          "min": 0.3,
-          "max": 1.5,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "rings",
-          "type": "select",
-          "label": "Rings",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "atmosphereColor",
-          "type": "select",
-          "label": "Atmosphere Color",
-          "defaultValue": "cyan",
-          "options": [
-            "cyan",
-            "amber",
-            "violet",
-            "green",
-            "red",
-            "white"
-          ]
-        },
-        {
-          "key": "atmosphereDensity",
-          "type": "range",
-          "label": "Atmosphere Density",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "atmosphereTurbulence",
-          "type": "range",
-          "label": "Atmosphere Turbulence",
-          "defaultValue": 0.6,
-          "min": 0,
-          "max": 2,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "atmosphereDirection",
-          "type": "range",
-          "label": "Atmosphere Direction",
-          "defaultValue": 0.3,
-          "min": -1,
-          "max": 1,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "aurora",
-          "type": "select",
-          "label": "Aurora",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/preview.gif"
       ]
     },
     {
@@ -3893,6 +3664,329 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/preview.gif"
+      ]
+    },
+    {
+      "id": "blackhole",
+      "name": "Black Hole",
+      "description": "A gravitationally lensed black hole in pure text: razor-thin photon ring, bent upper and lower accretion-disk arches, relativistic Doppler beaming, Keplerian spiral plasma filaments, collimated polar jets, Einstein-ring lensed stars, and occasional infalling tidal-disruption streaks.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "gargantua",
+          "options": [
+            "gargantua",
+            "fire",
+            "m87",
+            "cool",
+            "plasma",
+            "mono"
+          ]
+        },
+        {
+          "key": "diskSize",
+          "type": "range",
+          "label": "Disk Size",
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "inclination",
+          "type": "range",
+          "label": "Inclination",
+          "defaultValue": 0.24,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "integer": false
+        },
+        {
+          "key": "jets",
+          "type": "select",
+          "label": "Jets",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "lensing",
+          "type": "range",
+          "label": "Lensing",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "stars",
+          "type": "range",
+          "label": "Stars",
+          "defaultValue": 180,
+          "min": 0,
+          "max": 400,
+          "step": 10,
+          "integer": true
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/blackhole/preview.gif"
+      ]
+    },
+    {
+      "id": "crawl",
+      "name": "Space Crawl",
+      "description": "A 3D perspective space-opera opening crawl in pure text: twinkling multi-depth starfield, distant ASCII starship flybys with ion trails, six original Linux and terminal lore episodes scrolling into the horizon with true 1/z foreshortening, and a smooth camera tilt down to a ringed planet.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "gold",
+          "options": [
+            "gold",
+            "cyan",
+            "crimson",
+            "emerald",
+            "mono"
+          ]
+        },
+        {
+          "key": "episode",
+          "type": "range",
+          "label": "Episode",
+          "defaultValue": -1,
+          "min": -1,
+          "max": 5,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "stars",
+          "type": "range",
+          "label": "Stars",
+          "defaultValue": 200,
+          "min": 50,
+          "max": 400,
+          "step": 25,
+          "integer": true
+        },
+        {
+          "key": "ships",
+          "type": "range",
+          "label": "Ships",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/crawl/preview.gif"
+      ]
+    },
+    {
+      "id": "planet",
+      "name": "Planet",
+      "description": "An orbital observatory in pure text: a 3D ray-shaded planet turning on a tilted axis beneath drifting cloud decks, backlit atmospheric glow, shimmering night-side polar auroras, depth-sorted rings with planet shadow, and orbiting moons against a twinkling Milky Way starfield \u2014 from Earth continents and city lights to Mars, Gas Giant, Ice, Lava, Ocean, and Exoplanet worlds.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "planetColor",
+          "type": "select",
+          "label": "Planet Color",
+          "defaultValue": "earth",
+          "options": [
+            "earth",
+            "mars",
+            "ice",
+            "gas",
+            "lava",
+            "ocean",
+            "exoplanet",
+            "mono"
+          ]
+        },
+        {
+          "key": "planetSize",
+          "type": "range",
+          "label": "Planet Size",
+          "defaultValue": 1,
+          "min": 0.5,
+          "max": 1.8,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "rings",
+          "type": "select",
+          "label": "Rings",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "atmosphereColor",
+          "type": "select",
+          "label": "Atmosphere Color",
+          "defaultValue": "cyan",
+          "options": [
+            "cyan",
+            "green",
+            "amber",
+            "violet",
+            "magenta",
+            "red",
+            "white"
+          ]
+        },
+        {
+          "key": "atmosphereDensity",
+          "type": "range",
+          "label": "Atmosphere Density",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "atmosphereTurbulence",
+          "type": "range",
+          "label": "Atmosphere Turbulence",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "atmosphereDirection",
+          "type": "range",
+          "label": "Atmosphere Direction",
+          "defaultValue": 0.5,
+          "min": -1,
+          "max": 1,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "aurora",
+          "type": "select",
+          "label": "Aurora",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "clouds",
+          "type": "range",
+          "label": "Clouds",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "moons",
+          "type": "range",
+          "label": "Moons",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/preview.gif"
       ]
     }
   ]
