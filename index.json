@@ -4403,6 +4403,253 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/reel_to_reel/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/reel_to_reel/preview.gif"
       ]
+    },
+    {
+      "id": "eclipse",
+      "name": "Total Solar Eclipse",
+      "description": "A total solar eclipse unfolding over a hushed mountain horizon in pure text: the Moon glides across the Sun through Baily's beads and a blazing Diamond Ring into totality, revealing sweeping pearlescent ASCII corona streamers, looping 2x4 Braille crimson prominences, faint lunar earthshine, emerging stars, and a 360-degree twilight glow.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/eclipse/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Lunar transit and corona drift speed.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Spectral filter or visual eclipse theme.",
+          "defaultValue": "totality",
+          "options": [
+            "totality",
+            "h_alpha",
+            "ultraviolet",
+            "lithograph",
+            "mono"
+          ]
+        },
+        {
+          "key": "phaseMode",
+          "type": "select",
+          "label": "Phase Mode",
+          "description": "Cycle the full transit or hold totality or diamond.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "totality",
+            "diamond"
+          ]
+        },
+        {
+          "key": "prominences",
+          "type": "range",
+          "label": "Prominences",
+          "description": "Height of crimson H-alpha solar loops.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "coronaReach",
+          "type": "range",
+          "label": "Corona Reach",
+          "description": "Length of equatorial helmet streamers.",
+          "defaultValue": 1,
+          "min": 0.5,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "horizon",
+          "type": "select",
+          "label": "Horizon",
+          "description": "Show the distant mountain ridge silhouette.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/eclipse/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/eclipse/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/eclipse/preview.gif"
+      ]
+    },
+    {
+      "id": "morphogenesis",
+      "name": "Morphogenesis",
+      "description": "A real-time Turing reaction-diffusion observatory in pure text: live Gray-Scott chemical PDE fields grow branching brain coral, labyrinth stripes, dividing mitosis cells, solitons, and pulsing spirals, rendered with depth-shaded ASCII bodies and crisp 2x4 Unicode Braille contour ridges plus live parameter telemetry.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/morphogenesis/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "PDE integration speed multiplier.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Chemical stain and contour glow colors.",
+          "defaultValue": "bioluminescent",
+          "options": [
+            "bioluminescent",
+            "coral",
+            "lichen",
+            "magma",
+            "petri",
+            "mono"
+          ]
+        },
+        {
+          "key": "regime",
+          "type": "select",
+          "label": "Regime",
+          "description": "Choose a Gray-Scott pattern or cycle all five.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "coral",
+            "labyrinth",
+            "mitosis",
+            "solitons",
+            "spirals"
+          ]
+        },
+        {
+          "key": "glyphStyle",
+          "type": "select",
+          "label": "Glyph Style",
+          "description": "Switch between hybrid, Braille, ASCII, or contour.",
+          "defaultValue": "hybrid",
+          "options": [
+            "hybrid",
+            "braille",
+            "ascii",
+            "contour"
+          ]
+        },
+        {
+          "key": "showHud",
+          "type": "select",
+          "label": "Telemetry HUD",
+          "description": "Display regime and (F, k) constants.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/morphogenesis/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/morphogenesis/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/morphogenesis/preview.gif"
+      ]
+    },
+    {
+      "id": "zen_garden",
+      "name": "Zen Garden",
+      "description": "A Japanese karesansui dry rock garden in pure text: mossy 3D-shaded boulders rest in a cedar-framed courtyard as a bamboo rake sweeps parallel gravel grooves and concentric 2x4 Braille wave halos around every stone. Drifting autumn leaves settle and lift on the breeze while a bamboo shishi-odoshi fountain fills and tips in quiet rhythm.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Rake sweep and breeze speed.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Gravel, stone, and seasonal foliage colors.",
+          "defaultValue": "ryoanji",
+          "options": [
+            "ryoanji",
+            "moonlit",
+            "autumn",
+            "sakura",
+            "mono"
+          ]
+        },
+        {
+          "key": "pattern",
+          "type": "select",
+          "label": "Gravel Pattern",
+          "description": "Raked pattern filling the courtyard.",
+          "defaultValue": "ripple",
+          "options": [
+            "ripple",
+            "seigaiha",
+            "spiral",
+            "cycle"
+          ]
+        },
+        {
+          "key": "breathCadence",
+          "type": "select",
+          "label": "Breath Cadence",
+          "description": "Sync halo pulse and caption to breathwork.",
+          "defaultValue": "coherent",
+          "options": [
+            "coherent",
+            "box",
+            "478",
+            "off"
+          ]
+        },
+        {
+          "key": "petals",
+          "type": "range",
+          "label": "Petals",
+          "description": "Density of drifting leaves and petals.",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "prompts",
+          "type": "select",
+          "label": "Captions",
+          "description": "Show quiet breath cues along the veranda.",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/preview.gif"
+      ]
     }
   ]
 }
