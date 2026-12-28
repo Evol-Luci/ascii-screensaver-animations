@@ -1,9 +1,9 @@
 {
   "id": "vinyl",
-  "name": "Vinyl Spin",
-  "description": "A spinning turntable simulation for music lovers. It features a rotating groove sheen, a procedural radial label, a tracking tonearm that slowly advances, and atmospheric lamplit dust motes dancing in the air above the record.",
+  "name": "Vinyl Turntable",
+  "description": "A tactile lo-fi audiophile turntable in pure monospace text: walnut, brushed metal, or midnight plinth with strobed platter dots, concentric micro-grooves catching an anisotropic bow-tie sheen, rotating center label, articulated S-shaped tonearm, warm desk-lamp bloom, drifting dust motes, and subtle stylus crackle across six pressing palettes.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -23,10 +23,32 @@
       "defaultValue": "vinylBlack",
       "options": [
         "vinylBlack",
-        "red",
-        "blue",
-        "gold",
+        "amber",
+        "cobalt",
+        "sage",
+        "cherry",
         "mono"
+      ]
+    },
+    {
+      "key": "plinthStyle",
+      "type": "select",
+      "label": "Plinth Style",
+      "defaultValue": "walnut",
+      "options": [
+        "walnut",
+        "metal",
+        "midnight"
+      ]
+    },
+    {
+      "key": "rpm",
+      "type": "select",
+      "label": "Rpm",
+      "defaultValue": "33",
+      "options": [
+        "33",
+        "45"
       ]
     },
     {
@@ -43,6 +65,16 @@
       "key": "lampGlow",
       "type": "range",
       "label": "Lamp Glow",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "crackle",
+      "type": "range",
+      "label": "Crackle",
       "defaultValue": 1,
       "min": 0,
       "max": 2,

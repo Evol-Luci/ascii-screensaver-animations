@@ -1,9 +1,9 @@
 {
   "id": "windchimes",
   "name": "Wind Chimes",
-  "description": "A relaxing physical simulation of hanging chime tubes swaying as damped pendulums in a gusty breeze. It features proximity glint flashes and synthesized bell tones to create a fully audiovisual meditative experience.",
+  "description": "A serene porch-eave windchime sanctuary in pure text: wooden veranda rafters, depth-sorted cylindrical chime tubes, coupled single or double-pendulum clapper with M-key Web Audio chimes, fluttering tanzaku paper sail, concentric acoustic ripples, drifting wind ribbons, and twilight fireflies across seven material palettes.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -23,9 +23,11 @@
       "defaultValue": "bronze",
       "options": [
         "bronze",
+        "brass",
         "silver",
         "bamboo",
         "glass",
+        "iron",
         "mono"
       ]
     },
@@ -86,9 +88,41 @@
       "type": "range",
       "label": "Pitch",
       "defaultValue": 2,
-      "min": 2,
+      "min": 0.5,
       "max": 5,
       "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "atmosphere",
+      "type": "select",
+      "label": "Atmosphere",
+      "defaultValue": "twilight",
+      "options": [
+        "twilight",
+        "day",
+        "night",
+        "cycle"
+      ]
+    },
+    {
+      "key": "acousticRipples",
+      "type": "range",
+      "label": "Acoustic Ripples",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
       "integer": false
     }
   ]

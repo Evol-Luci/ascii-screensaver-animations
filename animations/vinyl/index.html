@@ -3,551 +3,388 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vinyl Spin</title>
+  <title>ASCII Vinyl Turntable</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      background: #0a0a12;
+      background: #0a0806;
       overflow: hidden;
       width: 100vw;
       height: 100vh;
     }
 
-    body.screensaver-mode { cursor: none; }
-
-    #vinyl-canvas {
-      display: block;
-      opacity: 0;
-      transition: opacity 2s ease-in;
-    }
-
-    .credits-popup {
+    #backdrop, #scene {
       position: fixed;
-      bottom: 32px;
-      right: 32px;
-      background: rgba(10, 10, 18, 0.92);
-      border: 1px solid rgba(90, 90, 100, 0.4);
-      border-radius: 8px;
-      padding: 20px 24px;
-      font-family: 'JetBrains Mono', 'Courier New', monospace;
-      font-size: 12px;
-      color: #aaaab0;
-      max-width: 280px;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
       opacity: 0;
-      transition: opacity 2s ease-in-out;
-      z-index: 100;
-      line-height: 1.6;
+      transition: opacity 0.9s ease-in;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 {
-      font-size: 14px;
-      font-weight: 700;
-      color: #d8d8e0;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      margin-bottom: 4px;
-    }
-    .credits-popup .credits-label {
-      font-size: 10px;
-      color: #707078;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin-top: 10px;
-      margin-bottom: 4px;
-    }
-    .credits-popup hr {
-      border: none;
-      border-top: 1px solid rgba(90, 90, 100, 0.3);
-      margin: 12px 0;
-    }
-    .credits-popup a { color: #9090a0; text-decoration: none; }
   </style>
 </head>
 <body>
-<canvas id="vinyl-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Vinyl v2.0 — Tactile lo-fi audiophile turntable in 100% pure monospace text.
+//
+// - Walnut, brushed metal, or midnight plinth framed in box-drawing glyphs with
+//   pitch fader, power button, and optical strobe dots around the platter rim.
+// - Concentric ASCII micro-grooves with an anchored anisotropic bow-tie specular
+//   sheen aligned to the warm upper-left lamp axis.
+// - Rotating center label with subtle off-center wobble, articulated S-shaped
+//   tonearm (PLAYING -> LIFTING -> RETURNING -> DROPPING), drifting sunlit dust
+//   motes, and subtle stylus crackle/harmonic accents across 6 pressing palettes.
 
-const P_SPEED         = parseFloat(_params.get('speed')       || '1');
-const P_PALETTE       = _params.get('palette')                || 'vinylBlack';
-const P_DUST_DENSITY  = parseFloat(_params.get('dustDensity')  || '1');
-const P_LAMP_GLOW     = parseFloat(_params.get('lampGlow')     || '1');
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Palettes ──────────────────────────────────────────────────────────────────
-const PALETTES = {
-    vinylBlack: {
-        disc:        '#1a1a1d',
-        discRim:     '#2a2a2e',
-        grooveLight: '#3a3a40',
-        grooveDark:  '#0c0c0e',
-        labelBg:     '#8a1a1a',
-        labelText:   '#e8d8a0',
-        tonearm:     '#c0c0c8',
-        lampRgb:     '255,220,160',
-    },
-    red: {
-        disc:        '#2a0a0a',
-        discRim:     '#401414',
-        grooveLight: '#682828',
-        grooveDark:  '#180404',
-        labelBg:     '#700000',
-        labelText:   '#ffe0c0',
-        tonearm:     '#d0a0a0',
-        lampRgb:     '255,180,160',
-    },
-    blue: {
-        disc:        '#0a0e2a',
-        discRim:     '#141c40',
-        grooveLight: '#283868',
-        grooveDark:  '#040818',
-        labelBg:     '#0a2a70',
-        labelText:   '#d0e0ff',
-        tonearm:     '#a0b0d0',
-        lampRgb:     '170,200,255',
-    },
-    gold: {
-        disc:        '#2a2008',
-        discRim:     '#403010',
-        grooveLight: '#685828',
-        grooveDark:  '#181004',
-        labelBg:     '#7a5a00',
-        labelText:   '#fff0c0',
-        tonearm:     '#d0c0a0',
-        lampRgb:     '255,225,150',
-    },
-    mono: {
-        disc:        '#1c1c1c',
-        discRim:     '#2c2c2c',
-        grooveLight: '#3c3c3c',
-        grooveDark:  '#0e0e0e',
-        labelBg:     '#454545',
-        labelText:   '#e0e0e0',
-        tonearm:     '#b8b8b8',
-        lampRgb:     '230,230,230',
-    },
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+
+const P_SPEED   = numParam('speed', 1, 0.2, 4);
+const _rawPal   = _params.get('palette') || 'vinylBlack';
+const PAL_ALIAS = { gold: 'amber', blue: 'cobalt', red: 'cherry' };
+const P_PALETTE = PAL_ALIAS[_rawPal] || _rawPal;
+const P_DUST    = numParam('dustDensity', 1, 0, 2);
+const P_LAMP    = numParam('lampGlow', 1, 0, 2);
+const P_RPM     = _params.get('rpm') === '45' ? 45 : 33;
+const P_CRACKLE = numParam('crackle', 1, 0, 2);
+const P_PLINTH  = ['walnut', 'metal', 'midnight'].includes(_params.get('plinthStyle')) ? _params.get('plinthStyle') : 'walnut';
+
+const PRESSINGS = {
+  vinylBlack: { groove: [36, 36, 40], sheen: [168, 174, 186], label: [204, 72, 52],  label2: [244, 212, 138], strobe: [255, 132, 38] },
+  amber:      { groove: [118, 68, 22],sheen: [255, 206, 118], label: [214, 152, 48], label2: [52, 34, 22],    strobe: [255, 168, 52] },
+  cobalt:     { groove: [28, 62, 128],sheen: [128, 198, 255], label: [232, 238, 248],label2: [38, 92, 186],   strobe: [86, 228, 255] },
+  sage:       { groove: [58, 86, 68], sheen: [178, 214, 184], label: [218, 196, 148],label2: [48, 72, 56],    strobe: [255, 172, 78] },
+  cherry:     { groove: [124, 26, 38],sheen: [255, 138, 148], label: [246, 228, 218],label2: [162, 32, 48],   strobe: [255, 122, 68] },
+  mono:       { groove: [56, 56, 56], sheen: [224, 224, 224], label: [212, 212, 212],label2: [52, 52, 52],    strobe: [244, 244, 244] },
 };
+const PRES = PRESSINGS[P_PALETTE] || PRESSINGS.vinylBlack;
 
-const PAL = PALETTES[P_PALETTE] || PALETTES.vinylBlack;
+const PLINTHS = {
+  walnut:   { bgIn: [28, 20, 14], bgOut: [10, 7, 5],  deck: [72, 44, 26], trim: [132, 86, 48], grain: ['=', '~', '-', ':'] },
+  metal:    { bgIn: [22, 24, 28], bgOut: [8, 9, 12],  deck: [62, 66, 74], trim: [148, 156, 168], grain: ['-', '=', '.', ':'] },
+  midnight: { bgIn: [16, 18, 28], bgOut: [6, 7, 12],  deck: [32, 36, 54], trim: [88, 98, 132], grain: ['░', '·', '-', ':'] },
+};
+const PLIN = PLINTHS[P_PLINTH];
+document.body.style.background = `rgb(${PLIN.bgOut[0]},${PLIN.bgOut[1]},${PLIN.bgOut[2]})`;
 
-// ─── Rotation state ─────────────────────────────────────────────────────────────
-// Real 33⅓ RPM = 2π/ (60/33.33) rad/s ≈ 0.2094 rad/s. Convert to rad/ms and scale by speed.
-const RPM_ANGULAR_VEL = (2 * Math.PI * (33.333 / 60)) / 1000; // rad/ms at speed=1
-let discAngle = 0;
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
 
-const GROOVE_CHARS = ['-', '=', '~', '·', '.', "'"];
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
 
-// ─── Tonearm state ──────────────────────────────────────────────────────────────
-// Tonearm pivots from a fixed post at the upper-right of the platter. Its needle
-// position interpolates linearly inward from the outer groove edge to the label
-// edge over one simulated track runtime, then "lifts" and resets to the outer edge.
-const TRACK_DURATION_MS = 45000; // ~45s per simulated side at speed=1
-let trackProgress = 0; // 0 = needle at outer edge, 1 = needle at label edge
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.0, COLS = 0, ROWS = 0;
+let cx = 0, cy = 0, discR = 100;
+let dust = [], crackles = [];
+let simTime = 0, spinAng = 0;
+let armState = 'PLAYING'; // PLAYING, LIFTING, RETURNING, DROPPING
+let trackProg = 0.28;     // mid-track start for rich preview!
+let stateTimer = 0;
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('vinyl-canvas');
-const ctx    = canvas.getContext('2d');
-
-const FONT_SIZE = 15;
-let CHAR_W = 9.0, CHAR_H = 18.75;
-let W = 0, H = 0;
-let CX = 0, CY = 0, DISC_R = 0;
-
-function resize() {
-    canvas.width  = W = window.innerWidth;
-    canvas.height = H = window.innerHeight;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
-    CX = W * 0.5;
-    CY = H * 0.52;
-    DISC_R = Math.min(W, H) * 0.38;
-    updateLampPosition();
-}
-window.addEventListener('resize', resize);
-
-// ─── Lamp cone ───────────────────────────────────────────────────────────────────
-// Lamp sits off-screen upper-left, casting a soft cone of light down across the
-// platter. Defined as an angular wedge from LAMP_X/LAMP_Y; dust motes are confined
-// to this wedge so they only sparkle where the "light" actually falls.
-let LAMP_X = 0, LAMP_Y = 0;
-const LAMP_CONE_HALF_ANGLE = Math.PI / 22; // ~8.2° half-angle — a tight directional beam,
-                                            // not a wide wedge covering most of the screen
-const LAMP_CONE_DIR = Math.PI * 0.32;      // cone points down-and-right from the lamp
-const LAMP_CONE_LEN = 0.62;                // fraction of screen diagonal the cone reaches
-
-function updateLampPosition() {
-    LAMP_X = W * 0.08;
-    LAMP_Y = -H * 0.05;
-}
-
-function isInCone(x, y) {
-    const dx = x - LAMP_X, dy = y - LAMP_Y;
-    const dist = Math.hypot(dx, dy);
-    const maxDist = Math.hypot(W, H) * LAMP_CONE_LEN;
-    if (dist > maxDist) return false;
-    const a = Math.atan2(dy, dx);
-    let diff = a - LAMP_CONE_DIR;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    return Math.abs(diff) <= LAMP_CONE_HALF_ANGLE;
+const glyphCache = new Map();
+function sprite(ch, col) {
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + FS + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6500) glyphCache.clear();
+    const w = Math.ceil(FS * 0.68) + 2, h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
 }
 
-function drawLampCone(glowIntensity) {
-    if (glowIntensity <= 0) return;
-    const maxDist = Math.hypot(W, H) * LAMP_CONE_LEN;
-    const a0 = LAMP_CONE_DIR - LAMP_CONE_HALF_ANGLE;
-    const a1 = LAMP_CONE_DIR + LAMP_CONE_HALF_ANGLE;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(LAMP_X, LAMP_Y);
-    ctx.arc(LAMP_X, LAMP_Y, maxDist, a0, a1);
-    ctx.closePath();
-
-    const grad = ctx.createRadialGradient(LAMP_X, LAMP_Y, 0, LAMP_X, LAMP_Y, maxDist);
-    grad.addColorStop(0,    `rgba(${PAL.lampRgb},${0.16 * glowIntensity})`);
-    grad.addColorStop(0.5,  `rgba(${PAL.lampRgb},${0.07 * glowIntensity})`);
-    grad.addColorStop(1,    `rgba(${PAL.lampRgb},0)`);
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.restore();
-}
-
-// ─── Dust motes (SOA particle pool) ─────────────────────────────────────────────
-const MAX_DUST = Math.round(60 * Math.max(0, P_DUST_DENSITY));
-const dustX     = new Float32Array(MAX_DUST);
-const dustY     = new Float32Array(MAX_DUST);
-const dustVX    = new Float32Array(MAX_DUST);
-const dustVY    = new Float32Array(MAX_DUST);
-const dustAlpha = new Float32Array(MAX_DUST);
-const dustPhase = new Float32Array(MAX_DUST);
-const dustAlive = new Uint8Array(MAX_DUST);
-
-function respawnDust(i) {
-    const dist  = Math.random() * Math.hypot(W, H) * LAMP_CONE_LEN;
-    const angle = LAMP_CONE_DIR + (Math.random() * 2 - 1) * LAMP_CONE_HALF_ANGLE;
-    dustX[i] = LAMP_X + Math.cos(angle) * dist;
-    dustY[i] = LAMP_Y + Math.sin(angle) * dist;
-    dustVX[i] = (Math.random() - 0.5) * 0.006;
-    dustVY[i] = 0.004 + Math.random() * 0.010;
-    dustPhase[i] = Math.random() * Math.PI * 2;
-    dustAlive[i] = 1;
+function stamp(ch, c, r, col, alpha) {
+  if (alpha <= 0.02 || c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
 }
 
 function initDust() {
-    for (let i = 0; i < MAX_DUST; i++) respawnDust(i);
+  dust = [];
+  const count = Math.round(32 * P_DUST);
+  for (let i = 0; i < count; i++) {
+    dust.push({ u: Math.random(), v: Math.random(), vx: (Math.random() - 0.5) * 0.02, vy: 0.008 + Math.random() * 0.015, ph: Math.random() * Math.PI * 2 });
+  }
 }
 
-function updateDust(dtMs) {
-    for (let i = 0; i < MAX_DUST; i++) {
-        dustX[i] += dustVX[i] * dtMs * P_SPEED;
-        dustY[i] += dustVY[i] * dtMs * P_SPEED;
-        dustPhase[i] += 0.002 * dtMs;
-        if (!isInCone(dustX[i], dustY[i]) || dustY[i] > H + 20) {
-            respawnDust(i);
-        }
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.28, H * 0.24, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.68);
+  g.addColorStop(0, css(PLIN.bgIn, 1));
+  g.addColorStop(1, css(PLIN.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const firstInit = W === 0;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 46), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+  cx = W * 0.44;
+  cy = H * 0.5;
+  discR = Math.min(W * 0.34, H * 0.40);
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+  glyphCache.clear();
+  if (firstInit) initDust();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
+}
+
+function update(dt) {
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
+  const omega = (P_RPM === 45 ? 4.71 : 3.49);
+  spinAng = (spinAng + omega * sDt) % (Math.PI * 2);
+
+  // Tonearm lifecycle state machine
+  if (armState === 'PLAYING') {
+    trackProg += sDt * 0.011;
+    if (trackProg >= 1.0) { armState = 'LIFTING'; stateTimer = 0; }
+  } else if (armState === 'LIFTING') {
+    stateTimer += sDt;
+    if (stateTimer > 0.8) { armState = 'RETURNING'; stateTimer = 0; }
+  } else if (armState === 'RETURNING') {
+    trackProg = Math.max(0, trackProg - sDt * 0.65);
+    if (trackProg <= 0) { armState = 'DROPPING'; stateTimer = 0; }
+  } else if (armState === 'DROPPING') {
+    stateTimer += sDt;
+    if (stateTimer > 0.8) { armState = 'PLAYING'; stateTimer = 0; }
+  }
+
+  for (const d of dust) {
+    d.u = (d.u + (d.vx + Math.sin(simTime * 0.6 + d.ph) * 0.008) * sDt + 1) % 1;
+    d.v = (d.v + d.vy * sDt + 1) % 1;
+  }
+
+  // Stylus crackle & harmonic wave accents
+  if (armState === 'PLAYING' && P_CRACKLE > 0 && Math.random() < sDt * 2.4 * P_CRACKLE && crackles.length < 10) {
+    const rN = lerp(0.92, 0.36, trackProg);
+    const styAng = 0.68 - trackProg * 0.36;
+    crackles.push({
+      x: cx + Math.cos(styAng) * discR * rN,
+      y: cy + Math.sin(styAng) * discR * rN * 0.82,
+      age: 0,
+      ch: Math.random() < 0.5 ? '*' : (Math.random() < 0.5 ? '°' : '~'),
+    });
+  }
+  for (let i = crackles.length - 1; i >= 0; i--) {
+    crackles[i].age += sDt;
+    if (crackles[i].age > 0.7) crackles.splice(i, 1);
+  }
+}
+
+function renderGlow() {
+  if (P_LAMP <= 0.01) return;
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+  // Warm upper-left desk lamp pool reaching over the vinyl
+  const lx = (W * 0.22) / GLOW_SCALE, ly = (H * 0.18) / GLOW_SCALE;
+  const lr = Math.max(gw, gh) * 0.62;
+  const lg = gctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+  lg.addColorStop(0, css([255, 224, 168], 0.22 * P_LAMP));
+  lg.addColorStop(0.55, css([255, 198, 128], 0.08 * P_LAMP));
+  lg.addColorStop(1, 'rgba(0,0,0,0)');
+  gctx.fillStyle = lg;
+  gctx.fillRect(0, 0, gw, gh);
+  // Strobe LED glow
+  const sx = (cx - discR * 0.96) / GLOW_SCALE, sy = (cy + discR * 0.72) / GLOW_SCALE;
+  const sg = gctx.createRadialGradient(sx, sy, 0, sx, sy, 18);
+  sg.addColorStop(0, css(PRES.strobe, 0.36 * P_LAMP));
+  sg.addColorStop(1, 'rgba(0,0,0,0)');
+  gctx.fillStyle = sg;
+  gctx.fillRect(sx - 18, sy - 18, 36, 36);
+  gctx.globalCompositeOperation = 'source-over';
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. Turntable plinth deck in pure monospace box-drawing & woodgrain
+  const pl = Math.max(1, Math.floor((cx - discR * 1.24) / CW));
+  const pr = Math.min(COLS - 2, Math.ceil((cx + discR * 1.62) / CW));
+  const pt = Math.max(1, Math.floor((cy - discR * 1.04) / CH));
+  const pb = Math.min(ROWS - 2, Math.ceil((cy + discR * 1.04) / CH));
+
+  for (let r = pt; r <= pb; r++) {
+    for (let c = pl; c <= pr; c++) {
+      const isT = r === pt, isB = r === pb, isL = c === pl, isR = c === pr;
+      if (isT && isL) stamp('┌', c, r, PLIN.trim, 0.88);
+      else if (isT && isR) stamp('┐', c, r, PLIN.trim, 0.88);
+      else if (isB && isL) stamp('└', c, r, PLIN.trim, 0.88);
+      else if (isB && isR) stamp('┘', c, r, PLIN.trim, 0.88);
+      else if (isT || isB) stamp('─', c, r, PLIN.trim, 0.78);
+      else if (isL || isR) stamp('│', c, r, PLIN.trim, 0.72);
+      else {
+        const gCh = PLIN.grain[Math.abs(Math.floor(Math.sin(c * 0.45 + r * 2.3) * 4)) % PLIN.grain.length];
+        stamp(gCh, c, r, PLIN.deck, 0.42);
+      }
     }
-}
+  }
 
-const DUST_CHARS = ['.', "'", '·', '*'];
+  // Pitch fader & strobe pad on right deck margin
+  const fx = pr - 3;
+  for (let r = Math.floor((pt + pb) / 2) + 2; r < pb - 2; r++) {
+    stamp(r === Math.floor((pt + pb) / 2) + 4 ? '■' : '│', fx, r, PLIN.trim, 0.78);
+  }
+  const stC = Math.round((cx - discR * 0.96) / CW), stR = Math.round((cy + discR * 0.72) / CH);
+  stamp('◉', stC, stR, PRES.strobe, 0.85 + 0.15 * Math.sin(simTime * 14));
 
-function drawDust() {
-    if (MAX_DUST === 0) return;
+  // 2. Spinning vinyl disc, strobed rim, micro-grooves & anisotropic bow-tie sheen
+  const wobX = Math.cos(spinAng) * 0.75;
+  const wobY = Math.sin(spinAng) * 0.45;
+  for (let r = pt + 1; r < pb; r++) {
+    for (let c = pl + 1; c < pr; c++) {
+      const px = (c + 0.5) * CW - (cx + wobX);
+      const py = ((r + 0.5) * CH - (cy + wobY)) / 0.86;
+      const d = Math.hypot(px, py) / discR;
+      if (d > 1.04) continue;
+      const ang = Math.atan2(py, px);
+
+      if (d > 0.97) {
+        // Machined aluminum platter rim with optical strobe dots
+        const strobe = Math.sin((ang + spinAng) * (P_RPM === 45 ? 18 : 24));
+        stamp(strobe > 0.2 ? '•' : '·', c, r, strobe > 0.2 ? PRES.strobe : PLIN.trim, strobe > 0.2 ? 0.78 : 0.42);
+      } else if (d > 0.30) {
+        // Micro-grooves with anchored bow-tie specular sheen along lamp axis
+        const sheen = Math.pow(Math.abs(Math.cos(ang + 0.65)), 5.5);
+        const micro = 0.5 + 0.5 * Math.sin(d * 68 + Math.sin(ang * 2 + spinAng) * 0.5);
+        const trackGap = (Math.abs(d - 0.54) < 0.015 || Math.abs(d - 0.74) < 0.015);
+        const col = mix(PRES.groove, PRES.sheen, clamp(sheen * 0.85 + (trackGap ? 0.22 : 0), 0, 1));
+        const ch = trackGap ? ':' : (sheen > 0.58 ? '=' : (sheen > 0.3 ? '-' : (micro > 0.5 ? '·' : '.')));
+        stamp(ch, c, r, col, clamp(0.45 + sheen * 0.52, 0.3, 0.98));
+      } else if (d > 0.05) {
+        // Rotating center record label
+        const stripe = Math.sin((ang - spinAng) * 2) > 0.15;
+        stamp(stripe ? '▓' : '▒', c, r, stripe ? PRES.label : PRES.label2, 0.9);
+      } else {
+        stamp('◎', c, r, PLIN.trim, 0.95);
+      }
+    }
+  }
+
+  // Tiny RPM text on label bottom
+  const rpmTxt = P_RPM === 45 ? '45' : '33';
+  const lr = Math.round((cy + discR * 0.16) / CH), lc = Math.round(cx / CW);
+  stamp(rpmTxt[0], lc - 0.5, lr, PRES.label2, 0.92);
+  stamp(rpmTxt[1], lc + 0.5, lr, PRES.label2, 0.92);
+
+  // 3. Articulated S-shaped tonearm
+  const pivX = (cx + discR * 1.16) / CW;
+  const pivY = (cy - discR * 0.62) / CH;
+  const styR = lerp(0.92, 0.36, trackProg);
+  const styAng = 0.68 - trackProg * 0.36;
+  const tipX = (cx + Math.cos(styAng) * discR * styR) / CW;
+  const tipY = (cy + Math.sin(styAng) * discR * styR * 0.86) / CH;
+  stamp('◉', pivX, pivY, PLIN.trim, 0.96);
+  stamp('▓', pivX + 1.4, pivY - 0.7, PLIN.trim, 0.85); // counterweight
+  const steps = 22;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const curve = Math.sin(t * Math.PI * 2) * 1.1;
+    const ax = lerp(pivX, tipX, t) + curve;
+    const ay = lerp(pivY, tipY, t) + (armState === 'LIFTING' || armState === 'RETURNING' ? -0.45 : 0);
+    stamp(i === steps ? '◆' : (i > steps - 3 ? '═' : '─'), ax, ay, i === steps ? PRES.strobe : [214, 218, 224], 0.94);
+  }
+
+  // 4. Warm desk lamp bloom OVER the turntable & vinyl!
+  renderGlow();
+  if (P_LAMP > 0.01) {
     ctx.save();
-    ctx.font = `${FONT_SIZE * 0.55}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = `rgb(${PAL.lampRgb})`;
-    for (let i = 0; i < MAX_DUST; i++) {
-        const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(dustPhase[i]));
-        ctx.globalAlpha = twinkle * Math.min(1, P_LAMP_GLOW + 0.3);
-        ctx.fillText(DUST_CHARS[i % DUST_CHARS.length], dustX[i], dustY[i]);
-    }
+    ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1;
+    ctx.drawImage(glowLayer, 0, 0, W, H);
     ctx.restore();
+  }
+
+  // 5. Stylus crackle & sunlit dust motes
+  for (const cr of crackles) {
+    stamp(cr.ch, cr.x / CW, (cr.y - cr.age * 16) / CH, PRES.sheen, Math.max(0, 1 - cr.age / 0.7));
+  }
+  for (const d of dust) {
+    const tw = 0.35 + 0.65 * Math.sin(simTime * 1.6 + d.ph);
+    stamp('·', d.u * COLS, d.v * ROWS, [255, 240, 212], tw * 0.36 * P_LAMP);
+  }
+  ctx.globalAlpha = 1;
 }
 
-// ─── Static turntable base ─────────────────────────────────────────────────────
-function drawPlinth() {
-    // Square plinth behind the platter
-    const plinthSize = DISC_R * 2.55;
-    const px = CX - plinthSize / 2;
-    const py = CY - plinthSize / 2;
-    ctx.fillStyle = '#15151a';
-    ctx.fillRect(px, py, plinthSize, plinthSize);
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px, py, plinthSize, plinthSize);
-
-    // Platter (slightly larger than disc, metallic rim)
-    ctx.beginPath();
-    ctx.arc(CX, CY, DISC_R * 1.06, 0, Math.PI * 2);
-    ctx.fillStyle = '#22222a';
-    ctx.fill();
-    ctx.strokeStyle = '#34343e';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-}
-
-function drawDiscOutline() {
-    ctx.beginPath();
-    ctx.arc(CX, CY, DISC_R, 0, Math.PI * 2);
-    ctx.fillStyle = PAL.disc;
-    ctx.fill();
-    ctx.strokeStyle = PAL.discRim;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Center spindle hole
-    ctx.beginPath();
-    ctx.arc(CX, CY, DISC_R * 0.025, 0, Math.PI * 2);
-    ctx.fillStyle = '#000';
-    ctx.fill();
-}
-
-// ─── Groove rings ───────────────────────────────────────────────────────────────
-// Grooves occupy the band between the label radius and the disc rim. Each ring is
-// drawn as a full circle stroke whose alpha sine-modulates with rotation angle to
-// fake a rotating sheen/reflection, plus a sparse ring of ASCII tick glyphs that
-// visibly rotate with the disc so the spin is unambiguous even at a glance.
-const LABEL_R_FRAC = 0.30; // label occupies inner 30% of disc radius
-const GROOVE_COUNT = 22;
-
-function drawGrooves(angle) {
-    const innerR = DISC_R * LABEL_R_FRAC;
-    const outerR = DISC_R * 0.97;
-    const band   = outerR - innerR;
-
-    ctx.save();
-    ctx.lineWidth = 1;
-    for (let i = 0; i < GROOVE_COUNT; i++) {
-        const t = i / (GROOVE_COUNT - 1);
-        const r = innerR + t * band;
-
-        // Sine-modulated sheen: a soft bright arc sweeps around the ring as it
-        // "rotates", anchored to disc angle so it reads as reflection on spinning vinyl.
-        const sheen = 0.5 + 0.5 * Math.sin(angle * 2 + t * 9);
-        const alpha = 0.18 + sheen * 0.22;
-
-        ctx.beginPath();
-        ctx.arc(CX, CY, r, 0, Math.PI * 2);
-        ctx.strokeStyle = i % 3 === 0 ? PAL.grooveLight : PAL.grooveDark;
-        ctx.globalAlpha = alpha;
-        ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Sparse rotating tick glyphs along a couple of rings, to make rotation legible
-    ctx.font = `${FONT_SIZE * 0.62}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const tickRings = [0.35, 0.55, 0.75, 0.92];
-    for (let ri = 0; ri < tickRings.length; ri++) {
-        const r = innerR + tickRings[ri] * band;
-        const tickCount = 28 + ri * 10;
-        for (let k = 0; k < tickCount; k++) {
-            const a = angle + (k / tickCount) * Math.PI * 2;
-            const x = CX + Math.cos(a) * r;
-            const y = CY + Math.sin(a) * r;
-            const glyphAlpha = 0.12 + 0.10 * (0.5 + 0.5 * Math.sin(a * 3 + angle));
-            ctx.globalAlpha = glyphAlpha;
-            ctx.fillStyle = PAL.grooveLight;
-            ctx.fillText(GROOVE_CHARS[(k + ri) % GROOVE_CHARS.length], x, y);
-        }
-    }
-    ctx.globalAlpha = 1;
-    ctx.restore();
-}
-
-// ─── Procedural radial label ───────────────────────────────────────────────────
-// A pie-wedge sunburst pattern with alternating wedge colors and a thin concentric
-// "spindle hole" ring, rotating rigidly with the disc (same angle as the grooves).
-const LABEL_SEGMENTS = 16;
-
-function drawLabel(angle) {
-    const r = DISC_R * LABEL_R_FRAC;
-
-    ctx.save();
-    ctx.translate(CX, CY);
-    ctx.rotate(angle);
-
-    // Label disc base
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = PAL.labelBg;
-    ctx.fill();
-
-    // Radial sunburst wedges, alternating shade
-    for (let i = 0; i < LABEL_SEGMENTS; i++) {
-        const a0 = (i / LABEL_SEGMENTS) * Math.PI * 2;
-        const a1 = ((i + 1) / LABEL_SEGMENTS) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, r * 0.92, a0, a1);
-        ctx.closePath();
-        ctx.globalAlpha = i % 2 === 0 ? 0.12 : 0;
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Concentric rings inside the label (track listing lines)
-    ctx.strokeStyle = PAL.labelText;
-    ctx.lineWidth = 1;
-    for (const frac of [0.35, 0.55, 0.78]) {
-        ctx.globalAlpha = 0.35;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * frac, 0, Math.PI * 2);
-        ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Curved label text along the top arc ("ASCII RECORDS")
-    const text = 'ASCII RECORDS • SIDE A • ';
-    ctx.font = `${FONT_SIZE * 0.5}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.fillStyle = PAL.labelText;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const textR = r * 0.66;
-    const anglePerChar = (Math.PI * 1.7) / text.length;
-    let charAngle = -Math.PI * 0.85;
-    for (const ch of text) {
-        ctx.save();
-        ctx.rotate(charAngle);
-        ctx.translate(0, -textR);
-        ctx.fillText(ch, 0, 0);
-        ctx.restore();
-        charAngle += anglePerChar;
-    }
-
-    // Spindle hole (rotates with disc but always looks the same — fine)
-    ctx.beginPath();
-    ctx.arc(0, 0, DISC_R * 0.025, 0, Math.PI * 2);
-    ctx.fillStyle = '#000';
-    ctx.fill();
-
-    ctx.restore();
-}
-
-// ─── Tonearm ─────────────────────────────────────────────────────────────────────
-function drawTonearm(progress) {
-    const innerR = DISC_R * LABEL_R_FRAC;
-    const outerR = DISC_R * 0.97;
-    const needleTargetR = outerR - progress * (outerR - innerR);
-
-    // Pivot post sits outside the disc, upper-right
-    const pivotX = CX + DISC_R * 1.35;
-    const pivotY = CY - DISC_R * 0.95;
-
-    // The arm itself has a FIXED length and only swings (rotates about the pivot) —
-    // it never extends or retracts, like a real tonearm. To make the needle land at
-    // a given distance from the disc center as it tracks inward, we solve for the
-    // pivot angle via the law of cosines on the pivot/center/needle triangle (sides:
-    // armLength, d = pivot-to-center distance, needleTargetR).
-    const armLength = DISC_R * 1.6;
-    const d = Math.hypot(CX - pivotX, CY - pivotY);
-    const beta = Math.atan2(CY - pivotY, CX - pivotX); // angle from pivot toward disc center
-
-    const cosPhi = (armLength * armLength + d * d - needleTargetR * needleTargetR) / (2 * armLength * d);
-    const phi = Math.acos(Math.max(-1, Math.min(1, cosPhi)));
-    const armAngle = beta - phi;
-
-    const needleX = pivotX + Math.cos(armAngle) * armLength;
-    const needleY = pivotY + Math.sin(armAngle) * armLength;
-
-    ctx.save();
-
-    // Headshell counterweight nub at the pivot
-    ctx.beginPath();
-    ctx.arc(pivotX, pivotY, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#2a2a30';
-    ctx.fill();
-    ctx.strokeStyle = PAL.tonearm;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Arm shaft
-    ctx.beginPath();
-    ctx.moveTo(pivotX, pivotY);
-    ctx.lineTo(needleX, needleY);
-    ctx.strokeStyle = PAL.tonearm;
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    // Headshell box at the needle end, oriented along the arm angle
-    ctx.translate(needleX, needleY);
-    ctx.rotate(armAngle);
-    ctx.fillStyle = '#1c1c20';
-    ctx.fillRect(-10, -4, 14, 8);
-    ctx.strokeStyle = PAL.tonearm;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-10, -4, 14, 8);
-
-    // Needle tip glint
-    ctx.beginPath();
-    ctx.arc(4, 0, 2, 0, Math.PI * 2);
-    ctx.fillStyle = '#e8e8f0';
-    ctx.fill();
-
-    ctx.restore();
-}
-
-// ─── Draw ───────────────────────────────────────────────────────────────────────
-function draw(now) {
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#0a0a12';
-    ctx.fillRect(0, 0, W, H);
-
-    discAngle += RPM_ANGULAR_VEL * dtMs * P_SPEED;
-
-    trackProgress += (dtMs / TRACK_DURATION_MS) * P_SPEED;
-    if (trackProgress > 1) trackProgress = 0; // needle lifts and resets to outer edge
-
-    updateDust(dtMs);
-
-    drawLampCone(P_LAMP_GLOW);
-    drawPlinth();
-    drawDiscOutline();
-    drawGrooves(discAngle);
-    drawLabel(discAngle);
-    drawTonearm(trackProgress);
-    drawDust();
-}
-
-// ─── Loop ───────────────────────────────────────────────────────────────────────
-let lastTs = 0;
-let raf = null;
-let dtMs = 16.67;
-
-function frame(ts) {
-    dtMs = Math.min(ts - lastTs, 100);
-    lastTs = ts;
-    draw(ts);
-    raf = requestAnimationFrame(frame);
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
 }
 
 function startAnimation() {
-    resize();
-    initDust();
-    canvas.style.opacity = '1';
-    lastTs = performance.now();
-    raf = requestAnimationFrame(frame);
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>

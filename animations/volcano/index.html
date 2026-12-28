@@ -1,551 +1,426 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Volcanic Flow</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Volcano</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #06040a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #volcano-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(16, 6, 4, 0.92);
-            border: 1px solid rgba(230, 90, 30, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #c06840;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #f06020;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #703818;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(230, 90, 30, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #f06020; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="volcano-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Volcano v2.0 — Living stratovolcano landscape in pure text.
+//
+// - Multi-plane mountain silhouettes & sculpted basalt cone over a calm obsidian
+//   lake reflecting inverted lava veins, crater glow, and volcanic lightning.
+// - Eruption lifecycle: smoldering calm -> buildup -> Strombolian lava fountain
+//   & ballistic magma bombs -> cooling branching lava rivers.
+// - Billowing underlit ash plume with dirty-thunderstorm volcanic lightning.
+// - Five palettes driving EVERY layer (incl. Kawah Ijen blue sulfur flames).
 
-const P_SPEED           = parseFloat(_params.get('speed')          || '1');
-const P_PALETTE         = _params.get('palette')                   || 'classic';
-const P_FLOW_INTENSITY  = parseFloat(_params.get('flowIntensity')  || '1.0');
-const P_ERUPTION_RATE   = parseFloat(_params.get('eruptionRate')   || '1.0');
-const P_SMOKE_DENSITY   = parseFloat(_params.get('smokeDensity')   || '1.0');
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('volcano-canvas');
-const ctx    = canvas.getContext('2d');
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
 
-const FONT_SIZE = 15;
-let CHAR_W = 9.0, CHAR_H = 18.75;
-let cols = 0, rows = 0;
-let W = 0, H = 0;
+const P_SPEED     = numParam('speed', 1, 0.2, 4);
+const _rawPal     = _params.get('palette') || 'classic';
+const P_PALETTE   = _rawPal === 'blueFlame' ? 'sulfur' : _rawPal;
+const P_FLOW      = numParam('flowIntensity', 1, 0, 2);
+const P_ERUPTION  = numParam('eruptionRate', 1, 0, 2);
+const P_SMOKE     = numParam('smokeDensity', 1, 0, 2);
+const P_LIGHTNING = numParam('lightning', 1, 0, 2);
+const P_CYCLE     = numParam('cycleTime', 3, 0, 15);
+const P_GLOW      = numParam('glowIntensity', 1, 0, 2);
+
+const PALETTES = {
+  classic:  { skyTop: [6, 5, 14],  skyBot: [26, 10, 12], rock: [44, 34, 34], rockFar: [28, 22, 28], hot: [255, 246, 198], mid: [255, 118, 26], cool: [168, 32, 18], smoke: [78, 66, 68],   bolt: [224, 212, 255] },
+  sulfur:   { skyTop: [4, 8, 18],  skyBot: [10, 22, 42], rock: [34, 38, 46], rockFar: [22, 26, 36], hot: [212, 246, 255], mid: [62, 158, 255], cool: [188, 212, 54], smoke: [64, 78, 92],   bolt: [164, 242, 255] },
+  obsidian: { skyTop: [8, 6, 22],  skyBot: [36, 16, 28], rock: [42, 34, 48], rockFar: [24, 20, 34], hot: [255, 224, 186], mid: [232, 82, 86],  cool: [122, 26, 52], smoke: [66, 56, 74],   bolt: [255, 206, 246] },
+  neon:     { skyTop: [10, 4, 24], skyBot: [38, 8, 48],  rock: [44, 24, 62], rockFar: [26, 14, 42], hot: [255, 240, 255], mid: [255, 58, 196], cool: [64, 232, 255], smoke: [74, 46, 98],   bolt: [96, 252, 255] },
+  mono:     { skyTop: [6, 6, 8],   skyBot: [20, 20, 22], rock: [54, 54, 56], rockFar: [32, 32, 34], hot: [252, 252, 252], mid: [196, 196, 196],cool: [112, 112, 112],smoke: [92, 92, 96],   bolt: [248, 248, 248] },
+};
+const PAL = PALETTES[P_PALETTE] || PALETTES.classic;
+document.body.style.background = `rgb(${PAL.skyTop[0]},${PAL.skyTop[1]},${PAL.skyTop[2]})`;
+
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.0, COLS = 0, ROWS = 0;
+let lakeRow = 0, peakRow = 0, peakCol = 0;
+let coneH = new Int16Array(0), farH = new Int16Array(0);
+let stars = [], bombs = [], smoke = [], bolt = null;
+let simTime = 0, cyclePhase = 0.56, eruptLvl = 0.72, boltTimer = 3.5;
+
+const glyphCache = new Map();
+function sprite(ch, col) {
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + FS + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6500) glyphCache.clear();
+    const w = Math.ceil(FS * 0.68) + 2, h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, c, r, col, alpha) {
+  if (alpha <= 0.02 || c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+function buildTerrain() {
+  lakeRow = Math.floor(ROWS * 0.80);
+  peakRow = Math.floor(ROWS * 0.34);
+  peakCol = Math.floor(COLS * 0.5);
+  coneH = new Int16Array(COLS);
+  farH = new Int16Array(COLS);
+  const coneW = Math.max(12, COLS * 0.34);
+  for (let c = 0; c < COLS; c++) {
+    const dx = Math.abs(c - peakCol);
+    // Flat crater rim + concave stratovolcano slope
+    const u = Math.max(0, (dx - 3.2) / coneW);
+    const slope = Math.exp(-Math.pow(u * 1.35, 1.45)) * (lakeRow - peakRow);
+    const ridge = Math.sin(c * 0.35) * 0.8;
+    coneH[c] = clamp(Math.round(lakeRow - slope + ridge), peakRow, lakeRow);
+
+    const far = (lakeRow - peakRow) * (0.36 + 0.14 * Math.sin(c * 0.09) + 0.08 * Math.cos(c * 0.21));
+    farH[c] = Math.round(lakeRow - far);
+  }
+  stars = [];
+  for (let i = 0; i < 65; i++) {
+    stars.push({ c: Math.random() * COLS, r: Math.random() * (lakeRow * 0.65), ph: Math.random() * Math.PI * 2 });
+  }
+  // Pre-seed billowing ash plume & active bombs for lively frame 1
+  smoke = [];
+  for (let i = 0; i < Math.round(55 * P_SMOKE); i++) {
+    smoke.push({
+      x: peakCol + (Math.random() - 0.5) * 14,
+      y: peakRow - 1 - Math.random() * (peakRow * 0.85),
+      vx: 1.4 + Math.random() * 1.8,
+      vy: -2.2 - Math.random() * 1.6,
+      age: Math.random() * 5,
+      life: 5 + Math.random() * 3,
+    });
+  }
+  bombs = [];
+  for (let i = 0; i < Math.round(8 * P_ERUPTION); i++) {
+    bombs.push({
+      x: peakCol + (Math.random() - 0.5) * 5,
+      y: peakRow - 1 - Math.random() * 5,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -6 - Math.random() * 8,
+      age: Math.random() * 0.5,
+    });
+  }
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, css(PAL.skyTop, 1));
+  g.addColorStop(0.75, css(PAL.skyBot, 1));
+  g.addColorStop(1, css(PAL.skyTop, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
 
 function resize() {
-    canvas.width  = W = window.innerWidth;
-    canvas.height = H = window.innerHeight;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
-    cols = Math.floor(W / CHAR_W);
-    rows = Math.floor(H / CHAR_H);
-    computeVolcanoGeometry();
-    generateMountainSilhouette();
-    generateLavaChannel();
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 46), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+  glyphCache.clear();
+  buildTerrain();
+  paintBackdrop();
 }
 window.addEventListener('resize', resize);
-
-// ─── 2D Perlin Noise (ported from incense) ─────────────────────────────────────
-const PERLIN_SIZE = 256;
-const perm  = new Uint8Array(512);
-const grad2 = [[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
-
-(function initPerlin() {
-    const p = new Uint8Array(PERLIN_SIZE);
-    for (let i = 0; i < PERLIN_SIZE; i++) p[i] = i;
-    for (let i = PERLIN_SIZE - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [p[i], p[j]] = [p[j], p[i]];
-    }
-    for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
-})();
-
-function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
-function lerp(a, b, t) { return a + t * (b - a); }
-function dot2(gi, x, y) { const g = grad2[gi & 7]; return g[0]*x + g[1]*y; }
-
-function perlin2(x, y) {
-    const xi = Math.floor(x) & 255, yi = Math.floor(y) & 255;
-    const xf = x - Math.floor(x),   yf = y - Math.floor(y);
-    const u  = fade(xf), v = fade(yf);
-    const aa = perm[perm[xi  ] + yi  ], ab = perm[perm[xi  ] + yi+1];
-    const ba = perm[perm[xi+1] + yi  ], bb = perm[perm[xi+1] + yi+1];
-    return lerp(
-        lerp(dot2(aa, xf,   yf  ), dot2(ba, xf-1, yf  ), u),
-        lerp(dot2(ab, xf,   yf-1), dot2(bb, xf-1, yf-1), u), v);
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
 }
 
-function fbm2(x, y, octaves) {
-    let value = 0, amp = 1, freq = 1, total = 0;
-    for (let i = 0; i < octaves; i++) {
-        value += amp * perlin2(x * freq, y * freq);
-        total += amp; amp *= 0.5; freq *= 2.0;
-    }
-    return value / total;
-}
+function update(dt) {
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
+  if (P_CYCLE > 0) {
+    cyclePhase = (cyclePhase + sDt / (P_CYCLE * 60)) % 1;
+    eruptLvl = clamp(0.28 + Math.pow(0.5 - 0.5 * Math.cos(cyclePhase * Math.PI * 2), 1.6) * 0.82, 0.25, 1.1);
+  } else {
+    eruptLvl = 1.0;
+  }
 
-// ─── Noise texture (baked once at init) ────────────────────────────────────────
-const NOISE_SIZE = 256;
-const NOISE_TEX  = new Float32Array(NOISE_SIZE * NOISE_SIZE);
-
-function bakeNoiseTex() {
-    const inv = 4 / NOISE_SIZE;
-    for (let y = 0; y < NOISE_SIZE; y++) {
-        for (let x = 0; x < NOISE_SIZE; x++) {
-            const nx = x * inv, ny = y * inv;
-            NOISE_TEX[y * NOISE_SIZE + x] = fbm2(nx, ny, 3);
-        }
-    }
-}
-
-function sampleNoise(worldX, worldY, t) {
-    const u = ((worldX * 0.02 * 64) | 0) & 255;
-    const v = ((worldY * 0.02 * 64 + t * 30) | 0) & 255;
-    return NOISE_TEX[(v << 8) | u];
-}
-
-// ─── Volcano base geometry ──────────────────────────────────────────────────────
-let baseY     = 0;
-let craterX   = 0;
-let craterY   = 0;
-let peakRow   = 0;
-
-function computeVolcanoGeometry() {
-    baseY      = (rows - 3) * CHAR_H;
-    peakRow    = Math.floor(rows * 0.18);
-    craterX    = Math.floor(cols * 0.5) * CHAR_W;
-    craterY    = peakRow * CHAR_H + CHAR_H * 1.5;
-}
-
-// ─── Lava color palettes + LUT (shared paletteLerp/buildColorLUT for all 3 systems) ──
-const LAVA_PALETTES = {
-    classic:  [{t:0.0,r:0xff,g:0xf8,b:0xc0},{t:0.3,r:0xff,g:0xc8,b:0x30},{t:0.6,r:0xe0,g:0x50,b:0x10},{t:1.0,r:0x30,g:0x10,b:0x08}],
-    sulfur:   [{t:0.0,r:0xf8,g:0xff,b:0xb0},{t:0.3,r:0xe0,g:0xe8,b:0x40},{t:0.6,r:0xa0,g:0xb0,b:0x20},{t:1.0,r:0x30,g:0x30,b:0x08}],
-    obsidian: [{t:0.0,r:0xff,g:0xd0,b:0xc0},{t:0.3,r:0xe0,g:0x60,b:0x50},{t:0.6,r:0x90,g:0x20,b:0x30},{t:1.0,r:0x10,g:0x08,b:0x10}],
-    blueFlame:[{t:0.0,r:0xe0,g:0xf8,b:0xff},{t:0.3,r:0x80,g:0xd0,b:0xff},{t:0.6,r:0x30,g:0x90,b:0xff},{t:1.0,r:0x08,g:0x10,b:0x30}],
-    mono:     [{t:0.0,r:0xf8,g:0xf8,b:0xf8},{t:0.3,r:0xc0,g:0xc0,b:0xc0},{t:0.6,r:0x80,g:0x80,b:0x80},{t:1.0,r:0x20,g:0x20,b:0x20}],
-};
-const ACTIVE_LAVA_PALETTE = LAVA_PALETTES[P_PALETTE] || LAVA_PALETTES.classic;
-
-function paletteLerp(palette, t) {
-    t = Math.max(0, Math.min(1, t));
-    for (let i = 0; i < palette.length - 1; i++) {
-        if (t <= palette[i+1].t) {
-            const m = (t - palette[i].t) / (palette[i+1].t - palette[i].t);
-            return [
-                Math.round(palette[i].r + m * (palette[i+1].r - palette[i].r)),
-                Math.round(palette[i].g + m * (palette[i+1].g - palette[i].g)),
-                Math.round(palette[i].b + m * (palette[i+1].b - palette[i].b)),
-            ];
-        }
-    }
-    const last = palette[palette.length - 1];
-    return [last.r, last.g, last.b];
-}
-
-function buildColorLUT(palette) {
-    const lut = new Array(256);
-    for (let i = 0; i < 256; i++) {
-        const [r, g, b] = paletteLerp(palette, i / 255);
-        lut[i] = `rgb(${r},${g},${b})`;
-    }
-    return lut;
-}
-
-const LAVA_LUT = buildColorLUT(ACTIVE_LAVA_PALETTE);
-
-// ─── Mountain silhouette ────────────────────────────────────────────────────────
-let mountainProfile = [];
-const MOUNTAIN_SAMPLE_EVERY = 4;
-
-function generateMountainSilhouette() {
-    mountainProfile = [];
-    const apexHeight = baseY - peakRow * CHAR_H;
-    const halfWidth  = Math.max(craterX, W - craterX) * 0.95;
-    for (let x = 0; x <= W; x += MOUNTAIN_SAMPLE_EVERY) {
-        const distFromPeak = Math.abs(x - craterX) / halfWidth;
-        let h = apexHeight * Math.max(0, 1 - Math.pow(distFromPeak, 1.3));
-        h += Math.sin(x * 0.07) * 6 + Math.sin(x * 0.21 + 1.7) * 3;
-        h = Math.max(0, h);
-        mountainProfile.push({ x, h });
-    }
-}
-
-function drawMountainSilhouette() {
-    if (mountainProfile.length === 0) return;
-    ctx.fillStyle = '#140a08';
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, baseY);
-    for (let i = 0; i < mountainProfile.length; i++) {
-        const p = mountainProfile[i];
-        ctx.lineTo(p.x, baseY - p.h);
-    }
-    ctx.lineTo(W, baseY);
-    ctx.closePath();
-    ctx.fill();
-}
-
-// ─── Lava channel path ──────────────────────────────────────────────────────────
-let lavaChannel = [];
-
-function generateLavaChannel() {
-    lavaChannel = [];
-    const steps = 28;
-    const totalDrop = baseY - craterY;
-    for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const y = craterY + t * totalDrop;
-        const sway = Math.sin(t * Math.PI * 3.2) * (10 + t * 28);
-        const x = craterX + sway;
-        lavaChannel.push({ x, y });
-    }
-}
-
-// ─── Ambient sky glow + crater glow ────────────────────────────────────────────
-let craterPulse = 0.6;
-
-function drawSkyGlow() {
-    const gx = craterX, gy = craterY;
-    const r  = Math.max(W, H) * 0.9;
-    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, r);
-    grad.addColorStop(0,   `rgba(120,40,10,${0.10 + 0.05 * craterPulse})`);
-    grad.addColorStop(0.5, `rgba(60,20,5,${0.05 + 0.03 * craterPulse})`);
-    grad.addColorStop(1,   'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-}
-
-function drawCraterGlow(animTime) {
-    craterPulse = 0.55 + 0.45 * Math.sin(animTime * 1.6);
-    const r = CHAR_W * (8 + craterPulse * 4);
-    const grad = ctx.createRadialGradient(craterX, craterY, 0, craterX, craterY, r);
-    grad.addColorStop(0,   `rgba(255,200,80,${0.55 * craterPulse})`);
-    grad.addColorStop(0.4, `rgba(255,120,20,${0.30 * craterPulse})`);
-    grad.addColorStop(1,   'rgba(255,80,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(craterX - r, craterY - r, r * 2, r * 2);
-}
-
-// ─── Lava particle stream (SOA pattern) ────────────────────────────────────────
-const MAX_LAVA = 500;
-const lX          = new Float32Array(MAX_LAVA);
-const lY          = new Float32Array(MAX_LAVA);
-const lAge        = new Float32Array(MAX_LAVA);
-const lMaxAge      = new Float32Array(MAX_LAVA);
-const lAlive       = new Uint8Array(MAX_LAVA);
-const lChannelPos  = new Float32Array(MAX_LAVA);
-
-let lavaRing = 0;
-let lavaSpawnAccum = 0;
-
-function channelPointAt(pos) {
-    const idx = Math.max(0, Math.min(lavaChannel.length - 1, pos * (lavaChannel.length - 1)));
-    const i0  = Math.floor(idx);
-    const i1  = Math.min(lavaChannel.length - 1, i0 + 1);
-    const f   = idx - i0;
-    const p0  = lavaChannel[i0], p1 = lavaChannel[i1];
-    return { x: p0.x + (p1.x - p0.x) * f, y: p0.y + (p1.y - p0.y) * f };
-}
-
-function spawnLavaParticle() {
-    let p = lavaRing;
-    let skips = 0;
-    while (lAlive[p] && skips < 10) { p = (p + 1) % MAX_LAVA; skips++; }
-    lavaRing = (p + 1) % MAX_LAVA;
-    lAlive[p]      = 1;
-    lChannelPos[p] = 0;
-    const start    = channelPointAt(0);
-    lX[p]          = start.x;
-    lY[p]          = start.y;
-    lAge[p]        = 0;
-    lMaxAge[p]     = 4000 + Math.random() * 2500;
-}
-
-const LAVA_CHARS = ['#', '@', '%', '*'];
-
-function updateAndDrawLava(animTime, dt) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.globalAlpha = 1;
-
-    for (let i = 0; i < MAX_LAVA; i++) {
-        if (!lAlive[i]) continue;
-
-        lAge[i] += dt;
-        const ageNorm = lAge[i] / lMaxAge[i];
-        if (ageNorm >= 1.0) { lAlive[i] = 0; continue; }
-
-        lChannelPos[i] = ageNorm;
-        const base = channelPointAt(lChannelPos[i]);
-        const n    = sampleNoise(base.x, base.y, animTime);
-        const sway = n * CHAR_W * 1.2;
-
-        lX[i] = base.x + sway;
-        lY[i] = base.y;
-
-        ctx.fillStyle = LAVA_LUT[(ageNorm * 255) | 0];
-        ctx.globalAlpha = Math.max(0.35, 1.0 - ageNorm * 0.3);
-        const charIdx = ageNorm < 0.5 ? 0 : 1 + Math.floor(Math.random() * 3);
-        ctx.fillText(LAVA_CHARS[charIdx], lX[i], lY[i]);
-    }
-    ctx.globalAlpha = 1;
-}
-
-function spawnLava(scaledDt) {
-    const baseRate = 0.05 * P_FLOW_INTENSITY;
-    lavaSpawnAccum += baseRate * scaledDt;
-    while (lavaSpawnAccum >= 1.0) {
-        lavaSpawnAccum -= 1.0;
-        spawnLavaParticle();
-    }
-}
-
-// ─── Eruption spark/ember pool (incense spark pattern) ────────────────────────
-const SPARK_PALETTE = [
-    { t: 0.0, r: 0xff, g: 0xf4, b: 0xc0 },
-    { t: 0.3, r: 0xff, g: 0xb0, b: 0x30 },
-    { t: 0.7, r: 0xe0, g: 0x50, b: 0x10 },
-    { t: 1.0, r: 0x50, g: 0x20, b: 0x10 },
-];
-const SPARK_LUT = buildColorLUT(SPARK_PALETTE);
-
-const MAX_SPARKS = 60;
-const sparks = [];
-let sparkTimer = 2000 + Math.random() * 3000;
-
-function triggerEruptionFlash() {
-    craterPulse = Math.min(1.4, craterPulse + 0.8);
-}
-
-function updateAndDrawSparks(dt) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.age += dt;
-        if (s.age >= s.maxAge || s.y < -CHAR_H) { sparks.splice(i, 1); continue; }
-        s.x  += s.vx * dt * 0.06;
-        s.y  += s.vy * dt * 0.06;
-        s.vy += 0.0028 * dt;
-        const ageNorm = s.age / s.maxAge;
-        const life = 1.0 - ageNorm;
-        ctx.globalAlpha = life * life;
-        ctx.fillStyle = SPARK_LUT[(ageNorm * 255) | 0];
-        ctx.fillText(s.char, s.x, s.y);
-    }
-    ctx.globalAlpha = 1;
-}
-
-function spawnSparks(scaledDt) {
-    if (P_ERUPTION_RATE <= 0) return;
-    sparkTimer -= scaledDt;
-    if (sparkTimer <= 0) {
-        sparkTimer = (4000 + Math.random() * 4000) / P_ERUPTION_RATE;
-        triggerEruptionFlash();
-        const burst = 6 + Math.floor(Math.random() * 10);
-        for (let i = 0; i < burst && sparks.length < MAX_SPARKS; i++) {
-            sparks.push({
-                x: craterX, y: craterY,
-                vx: (Math.random() - 0.5) * 3.2,
-                vy: -(2.0 + Math.random() * 2.5),
-                age: 0,
-                maxAge: 500 + Math.random() * 500,
-                char: ['*', '.', "'", '`'][Math.floor(Math.random() * 4)],
-            });
-        }
-    }
-}
-
-// ─── Smoke plume (incense-style SOA + alpha-bucketed rendering) ───────────────
-const SMOKE_PALETTE = [
-    { t: 0.0,  r: 0x80, g: 0x78, b: 0x68 },
-    { t: 0.33, r: 0x60, g: 0x5a, b: 0x52 },
-    { t: 0.66, r: 0x44, g: 0x42, b: 0x3e },
-    { t: 1.0,  r: 0x28, g: 0x28, b: 0x28 },
-];
-const SMOKE_LUT = buildColorLUT(SMOKE_PALETTE);
-const SMOKE_CHARS = ['@', '8', '*', '+', '=', 'o', '.', ',', "'", '`', '~'];
-
-const MAX_SMOKE = 2000;
-const sX      = new Float32Array(MAX_SMOKE);
-const sY      = new Float32Array(MAX_SMOKE);
-const sVX     = new Float32Array(MAX_SMOKE);
-const sVY     = new Float32Array(MAX_SMOKE);
-const sAge    = new Float32Array(MAX_SMOKE);
-const sMaxAge = new Float32Array(MAX_SMOKE);
-const sAlive  = new Uint8Array(MAX_SMOKE);
-const sCharN  = new Uint8Array(MAX_SMOKE);
-
-let smokeRing       = 0;
-let smokeSpawnAccum = 0;
-
-function spawnSmokeParticle() {
-    let p = smokeRing;
-    let skips = 0;
-    while (sAlive[p] && skips < 10) { p = (p + 1) % MAX_SMOKE; skips++; }
-    smokeRing = (p + 1) % MAX_SMOKE;
-    sAlive[p]  = 1;
-    sX[p]      = craterX + (Math.random() - 0.5) * CHAR_W * 6;
-    sY[p]      = craterY - (Math.random() - 0.5) * CHAR_H * 2;
-    sVX[p]     = (Math.random() - 0.5) * 0.12;
-    sVY[p]     = -(0.18 + Math.random() * 0.18);
-    sAge[p]    = 0;
-    sMaxAge[p] = 3000 + Math.random() * 3000;
-    sCharN[p]  = Math.floor(Math.random() * 4);
-}
-
-const NUM_SMOKE_BUCKETS = 16;
-const smokeBuckets = Array.from({ length: NUM_SMOKE_BUCKETS }, () => []);
-
-function updateAndDrawSmoke(animTime, dt) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-
-    for (let b = 0; b < NUM_SMOKE_BUCKETS; b++) smokeBuckets[b].length = 0;
-
-    for (let i = 0; i < MAX_SMOKE; i++) {
-        if (!sAlive[i]) continue;
-
-        sAge[i] += dt;
-        const ageNorm = sAge[i] / sMaxAge[i];
-        if (ageNorm >= 1.0 || sY[i] < -CHAR_H * 2) { sAlive[i] = 0; continue; }
-
-        const n = sampleNoise(sX[i], sY[i], animTime);
-        const diffusion = ageNorm * ageNorm * 2.0;
-        sVX[i] += n * 0.05 + (Math.random() - 0.5) * diffusion * 0.02;
-        sVX[i] *= 0.97;
-        sX[i]  += sVX[i] * dt * 0.5;
-        sY[i]  += sVY[i] * (1.0 - ageNorm * 0.5) * dt * 0.5;
-
-        const alpha = Math.pow(1.0 - ageNorm, 1.4) * 0.6;
-        if (alpha < 0.015) { sAlive[i] = 0; continue; }
-
-        if (sAge[i] % 20 < dt) {
-            sCharN[i] = ageNorm < 0.3
-                ? Math.floor(Math.random() * 4)
-                : 4 + Math.floor(Math.random() * (SMOKE_CHARS.length - 4));
-        }
-
-        smokeBuckets[Math.min(NUM_SMOKE_BUCKETS - 1, (alpha * NUM_SMOKE_BUCKETS) | 0)].push(i);
-    }
-
-    for (let b = NUM_SMOKE_BUCKETS - 1; b >= 0; b--) {
-        const bkt = smokeBuckets[b];
-        if (!bkt.length) continue;
-        ctx.globalAlpha = (b + 0.5) / NUM_SMOKE_BUCKETS;
-        for (let k = 0; k < bkt.length; k++) {
-            const i = bkt[k];
-            ctx.fillStyle = SMOKE_LUT[(sAge[i] / sMaxAge[i] * 255) | 0];
-            ctx.fillText(SMOKE_CHARS[sCharN[i]], sX[i], sY[i]);
-        }
-    }
-    ctx.globalAlpha = 1;
-}
-
-function spawnSmoke(scaledDt) {
-    const baseRate = 3.0 * P_SMOKE_DENSITY;
-    smokeSpawnAccum += baseRate * scaledDt / 16.67;
-    while (smokeSpawnAccum >= 1.0) {
-        smokeSpawnAccum -= 1.0;
-        spawnSmokeParticle();
-    }
-}
-
-// ─── Render loop ───────────────────────────────────────────────────────────────
-let animTime      = 0;
-let lastTimestamp = 0;
-
-function render(t) {
-    const dt = lastTimestamp === 0 ? 16.67 : Math.min(t - lastTimestamp, 50);
-    lastTimestamp = t;
-    const scaledDt = dt * P_SPEED;
-    animTime += scaledDt * 0.001;
-
-    ctx.clearRect(0, 0, W, H);
-    drawSkyGlow();
-    drawMountainSilhouette();
-    drawCraterGlow(animTime);
-    updateAndDrawSmoke(animTime, scaledDt);
-    updateAndDrawLava(animTime, scaledDt);
-    updateAndDrawSparks(scaledDt);
-    spawnSmoke(scaledDt);
-    spawnLava(scaledDt);
-    spawnSparks(scaledDt);
-    requestAnimationFrame(render);
-}
-
-// ─── Entry point ───────────────────────────────────────────────────────────────
-function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        bakeNoiseTex();
-        requestAnimationFrame(render);
+  // Ballistic magma bombs & fountain
+  if (P_ERUPTION > 0 && Math.random() < sDt * 11 * P_ERUPTION * eruptLvl && bombs.length < 36) {
+    bombs.push({
+      x: peakCol + (Math.random() - 0.5) * 4.5,
+      y: peakRow - 0.5,
+      vx: (Math.random() - 0.5) * 14 * eruptLvl,
+      vy: -(7 + Math.random() * 10) * eruptLvl,
+      age: 0,
     });
+  }
+  for (let i = bombs.length - 1; i >= 0; i--) {
+    const b = bombs[i];
+    b.age += sDt;
+    b.vy += 18 * sDt;
+    b.x += b.vx * sDt;
+    b.y += b.vy * sDt;
+    const ci = clamp(Math.round(b.x), 0, COLS - 1);
+    if (b.y >= coneH[ci] || b.x < 0 || b.x >= COLS || b.age > 3.5) bombs.splice(i, 1);
+  }
+
+  // Ash plume particles
+  if (P_SMOKE > 0 && Math.random() < sDt * 12 * P_SMOKE && smoke.length < 90) {
+    smoke.push({
+      x: peakCol + (Math.random() - 0.5) * 6,
+      y: peakRow - 1,
+      vx: 1.5 + Math.random() * 2.2,
+      vy: -2.0 - Math.random() * 2.0 * eruptLvl,
+      age: 0,
+      life: 5 + Math.random() * 3.5,
+    });
+  }
+  for (let i = smoke.length - 1; i >= 0; i--) {
+    const s = smoke[i];
+    s.age += sDt;
+    s.x += (s.vx + Math.sin(simTime + i) * 0.8) * sDt;
+    s.y += s.vy * sDt;
+    if (s.age > s.life || s.y < -2 || s.x > COLS + 4) smoke.splice(i, 1);
+  }
+
+  // Dirty-thunderstorm volcanic lightning inside the ash plume
+  if (P_LIGHTNING > 0) {
+    if (!bolt) {
+      boltTimer -= sDt * P_LIGHTNING * (0.6 + eruptLvl * 0.6);
+      if (boltTimer <= 0) {
+        const bx = peakCol + (Math.random() - 0.5) * 14;
+        const pts = [{ x: bx, y: Math.max(1, peakRow - 10) }];
+        let cx = bx, cy = pts[0].y;
+        for (let k = 0; k < 7; k++) {
+          cx += (Math.random() - 0.5) * 4;
+          cy += 1.4;
+          pts.push({ x: cx, y: cy });
+        }
+        bolt = { pts, life: 0.24 };
+        boltTimer = 4 + Math.random() * 7;
+      }
+    } else {
+      bolt.life -= sDt;
+      if (bolt.life <= 0) bolt = null;
+    }
+  }
 }
 
-if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
-else if (DELAYED_START) setTimeout(startAnimation, 4000);
-else setTimeout(startAnimation, 500);
+function renderGlow() {
+  if (P_GLOW <= 0.01) return;
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+  const gx = (peakCol * CW) / GLOW_SCALE, gy = (peakRow * CH) / GLOW_SCALE;
+  const r = Math.max(gw, gh) * 0.36;
+  const rg = gctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+  rg.addColorStop(0, css(PAL.mid, 0.34 * eruptLvl * P_GLOW));
+  rg.addColorStop(0.5, css(PAL.cool, 0.14 * eruptLvl * P_GLOW));
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  gctx.fillStyle = rg;
+  gctx.fillRect(0, 0, gw, gh);
+  // Lightning plume flash
+  if (bolt) {
+    const fg = gctx.createRadialGradient(gx, gy - r * 0.35, 0, gx, gy - r * 0.35, r * 0.7);
+    fg.addColorStop(0, css(PAL.bolt, 0.36 * P_GLOW));
+    fg.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillStyle = fg;
+    gctx.fillRect(0, 0, gw, gh);
+  }
+  gctx.globalCompositeOperation = 'source-over';
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  renderGlow();
+  if (P_GLOW > 0.01) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(glowLayer, 0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Stars
+  for (const st of stars) {
+    const tw = 0.5 + 0.5 * Math.sin(simTime * 1.9 + st.ph);
+    stamp(tw > 0.8 ? '+' : '·', st.c, st.r, [218, 224, 242], tw * 0.7);
+  }
+
+  // Ash plume (underlit near crater)
+  for (const s of smoke) {
+    const f = s.age / s.life;
+    const dist = Math.hypot(s.x - peakCol, s.y - peakRow);
+    const heat = clamp(1 - dist / 10, 0, 1) * eruptLvl;
+    const col = mix(PAL.smoke, PAL.mid, heat * 0.55);
+    const ch = f < 0.3 ? '▓' : (f < 0.65 ? '▒' : '░');
+    stamp(ch, s.x, s.y, col, (1 - f) * 0.62);
+  }
+
+  // Volcanic lightning bolt
+  if (bolt) {
+    for (let i = 0; i < bolt.pts.length - 1; i++) {
+      const a = bolt.pts[i], b = bolt.pts[i + 1];
+      stamp(Math.abs(b.x - a.x) > 1.2 ? (b.x > a.x ? '\\' : '/') : '|', a.x, a.y, PAL.bolt, 0.98);
+    }
+  }
+
+  // Far mountain range silhouette
+  for (let c = 0; c < COLS; c++) {
+    for (let r = farH[c]; r < lakeRow; r++) {
+      stamp(r === farH[c] ? '^' : '░', c, r, PAL.rockFar, 0.48);
+    }
+  }
+
+  // Main basalt stratovolcano cone & branching cooling lava rivers
+  const riverOffsets = [-2.2, 0.2, 2.4];
+  for (let c = 0; c < COLS; c++) {
+    const top = coneH[c];
+    for (let r = top; r < lakeRow; r++) {
+      const depth = r - top;
+      const isCraterRim = (r <= peakRow + 1 && Math.abs(c - peakCol) <= 3.6);
+      let isLava = false;
+      if (P_FLOW > 0) {
+        for (let k = 0; k < riverOffsets.length; k++) {
+          const drift = riverOffsets[k] * (1 + (r - peakRow) * 0.22) + Math.sin(r * 0.55 + k * 2.1 - simTime * 1.4) * 1.2;
+          if (Math.abs((c - peakCol) - drift) < 0.85 * clamp(P_FLOW, 0.4, 1.5)) {
+            isLava = true;
+            break;
+          }
+        }
+      }
+      if (isCraterRim || isLava) {
+        const temp = clamp((1 - (r - peakRow) / Math.max(1, lakeRow - peakRow) * 0.8) * eruptLvl + Math.sin(r * 0.8 - simTime * 4 + c) * 0.14, 0.12, 1);
+        const col = temp > 0.72 ? mix(PAL.mid, PAL.hot, (temp - 0.72) / 0.28) : mix(PAL.cool, PAL.mid, temp / 0.72);
+        const ch = temp > 0.72 ? '█' : (temp > 0.42 ? '▓' : '▒');
+        stamp(ch, c, r, col, 0.94);
+        // Obsidian lake reflection
+        const refR = lakeRow + (lakeRow - r) * 0.45;
+        if (refR < ROWS && (r + c) % 2 === 0) {
+          stamp('~', c + Math.sin(simTime * 2 + refR) * 0.4, refR, col, 0.28 * temp);
+        }
+      } else {
+        const ch = depth === 0 ? (c < peakCol ? '/' : '\\') : (hash(c * 13 + r * 29) > 0.55 ? '▓' : '▒');
+        stamp(ch, c, r, PAL.rock, 0.86);
+      }
+    }
+  }
+
+  // Ballistic magma bombs
+  for (const b of bombs) {
+    stamp('✦', b.x, b.y, PAL.hot, 0.98);
+    stamp('·', b.x - b.vx * 0.04, b.y - b.vy * 0.04, PAL.mid, 0.65);
+  }
+
+  // Obsidian lake surface ripples
+  for (let r = lakeRow; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c += 2) {
+      const w = Math.sin(c * 0.28 + simTime * 1.6 + r * 0.8);
+      if (w > 0.3) stamp('~', c, r, PAL.rockFar, 0.38);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
+}
+
+if (START_AT > 0) {
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+} else if (DELAYED_START) {
+  setTimeout(startAnimation, 3500);
+} else {
+  startAnimation();
+}
 </script>
 </body>
 </html>

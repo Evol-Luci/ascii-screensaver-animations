@@ -1,9 +1,9 @@
 {
   "id": "volcano",
-  "name": "Volcanic Flow",
-  "description": "A majestic night mountain scene dominated by a glowing crater. Lava flows continuously down a fixed channel, accompanied by sudden eruption sparks and a rising, noise-driven smoke plume against the dark sky.",
+  "name": "Volcano",
+  "description": "A living stratovolcano in pure text: terraced basalt ridges and a calm obsidian lake beneath a starry sky, cycling from smoldering fumaroles through explosive Strombolian lava fountains, ballistic magma bombs, branching cooling lava rivers, and turbulent ash plumes lit by dirty-thunderstorm volcanic lightning.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -25,7 +25,7 @@
         "classic",
         "sulfur",
         "obsidian",
-        "blueFlame",
+        "neon",
         "mono"
       ]
     },
@@ -53,6 +53,36 @@
       "key": "smokeDensity",
       "type": "range",
       "label": "Smoke Density",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "lightning",
+      "type": "range",
+      "label": "Lightning",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "cycleTime",
+      "type": "range",
+      "label": "Cycle Time",
+      "defaultValue": 3,
+      "min": 0,
+      "max": 15,
+      "step": 0.5,
+      "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
       "defaultValue": 1,
       "min": 0,
       "max": 2,
