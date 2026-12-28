@@ -1,9 +1,9 @@
 {
   "id": "terrarium",
   "name": "Terrarium",
-  "description": "An incredibly complex living ecosystem in a glass jar. Plants grow, seed, and decay; fungi recycle the litter; while snails, a centipede, and an ant colony interact in a closed simulation of water, nutrients, and light across shifting day and night cycles. Nothing goes permanently extinct.",
+  "description": "A living botanical ecosystem sealed in a handcrafted glass vessel: layered pebbles, charcoal, soil, and lush moss nourish unfurling ferns, climbing ivy, blossoms, and fruiting fungi through shifting seasons and sunbeams. Condensation beads and drips down the glass while snails, isopods, ants, nocturnal fireflies, and a prowling centipede share the closed world.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -26,7 +26,20 @@
         "tropical",
         "desert",
         "autumn",
+        "bioluminescent",
+        "victorian",
         "mono"
+      ]
+    },
+    {
+      "key": "vessel",
+      "type": "select",
+      "label": "Vessel",
+      "defaultValue": "jar",
+      "options": [
+        "jar",
+        "wardian",
+        "dome"
       ]
     },
     {
@@ -35,7 +48,7 @@
       "label": "Plant Density",
       "defaultValue": 3,
       "min": 1,
-      "max": 5,
+      "max": 6,
       "step": 1,
       "integer": true
     },
@@ -75,9 +88,9 @@
       "label": "Season Time",
       "defaultValue": 24,
       "min": 0,
-      "max": 60,
-      "step": 1,
-      "integer": true
+      "max": 120,
+      "step": 2,
+      "integer": false
     },
     {
       "key": "faunaRate",

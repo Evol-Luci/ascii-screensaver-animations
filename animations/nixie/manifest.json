@@ -1,9 +1,9 @@
 {
   "id": "nixie",
-  "name": "Nixie",
-  "description": "A vintage nixie tube clock simulation that brings retro-futuristic timekeeping to your screen. Inspired by joeparadiso/nixie-tube-clock, it features simulated cathode poisoning, rich neon glow bloom, and realistic per-tube electrical flicker.",
+  "name": "Nixie Clock",
+  "description": "Authentic IN-18 gas-discharge Nixie clock in pure text: glass tubes with exhaust tips, hexagonal anode mesh, stacked cathode silhouettes, smooth ionization crossfades, 60Hz hum flicker, cascading anti-poisoning sweeps, optional date and AM/PM strip, and walnut, brass, slate, or floating bases.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -13,11 +13,77 @@
       "defaultValue": "amber",
       "options": [
         "amber",
+        "vintage",
         "red",
         "green",
         "blue",
+        "vfd",
         "white",
         "purple"
+      ]
+    },
+    {
+      "key": "tubeStyle",
+      "type": "select",
+      "label": "Tube Style",
+      "defaultValue": "classic",
+      "options": [
+        "classic",
+        "slim",
+        "wide",
+        "dome"
+      ]
+    },
+    {
+      "key": "chassis",
+      "type": "select",
+      "label": "Chassis",
+      "defaultValue": "walnut",
+      "options": [
+        "walnut",
+        "brass",
+        "slate",
+        "floating"
+      ]
+    },
+    {
+      "key": "timeFormat",
+      "type": "select",
+      "label": "Time Format",
+      "defaultValue": "24h",
+      "options": [
+        "24h",
+        "12h"
+      ]
+    },
+    {
+      "key": "showSeconds",
+      "type": "select",
+      "label": "Show Seconds",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "showDate",
+      "type": "select",
+      "label": "Show Date",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "tubeColons",
+      "type": "select",
+      "label": "Tube Colons",
+      "defaultValue": 0,
+      "options": [
+        0,
+        1
       ]
     },
     {
@@ -35,41 +101,20 @@
       "type": "range",
       "label": "Poisoning Speed",
       "defaultValue": 1.5,
-      "min": 0.5,
+      "min": 0,
       "max": 4,
       "step": 0.1,
       "integer": false
     },
     {
-      "key": "showSeconds",
-      "type": "select",
-      "label": "Show Seconds",
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
       "defaultValue": 1,
-      "options": [
-        0,
-        1
-      ]
-    },
-    {
-      "key": "tubeStyle",
-      "type": "select",
-      "label": "Tube Style",
-      "defaultValue": "classic",
-      "options": [
-        "classic",
-        "slim",
-        "wide"
-      ]
-    },
-    {
-      "key": "tubeColons",
-      "type": "select",
-      "label": "Tube Colons",
-      "defaultValue": 0,
-      "options": [
-        0,
-        1
-      ]
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
     }
   ]
 }

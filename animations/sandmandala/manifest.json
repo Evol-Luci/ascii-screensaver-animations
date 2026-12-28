@@ -1,9 +1,9 @@
 {
   "id": "sandmandala",
   "name": "Sand Mandala",
-  "description": "A meditative simulation of a radial sand mandala. The intricate geometric pattern builds grain by grain, holds its complete form for a moment of reflection, and then slowly dissolves back into the void before rebuilding a new unique design.",
+  "description": "A candlelit sacred sand mandala laid grain by grain by symmetrical chak-pur funnels — building lotus rings, palace gates, and braided mineral patterns in ASCII and Braille before dissolving in wind, spiral vortex, or ceremonial brush sweeps.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -23,9 +23,11 @@
       "defaultValue": "tibetan",
       "options": [
         "tibetan",
+        "temple",
         "desert",
         "ocean",
         "jewel",
+        "indigo",
         "mono"
       ]
     },
@@ -42,25 +44,59 @@
       ]
     },
     {
+      "key": "complexity",
+      "type": "select",
+      "label": "Complexity",
+      "defaultValue": "intricate",
+      "options": [
+        "minimal",
+        "classic",
+        "intricate"
+      ]
+    },
+    {
+      "key": "glyphStyle",
+      "type": "select",
+      "label": "Glyph Style",
+      "defaultValue": "hybrid",
+      "options": [
+        "hybrid",
+        "ascii",
+        "braille"
+      ]
+    },
+    {
       "key": "holdTime",
       "type": "range",
       "label": "Hold Time",
-      "defaultValue": 300,
+      "defaultValue": 12,
       "min": 0,
-      "max": 900,
-      "step": 30,
+      "max": 60,
+      "step": 5,
       "integer": true
     },
     {
       "key": "dissolveStyle",
       "type": "select",
       "label": "Dissolve Style",
-      "defaultValue": "wind",
+      "defaultValue": "cycle",
       "options": [
-        "sweep",
+        "cycle",
         "wind",
+        "sweep",
+        "vortex",
         "fade"
       ]
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
     }
   ]
 }
