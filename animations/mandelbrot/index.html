@@ -1,426 +1,373 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Mandelbrot</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Mandelbrot</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #020204;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #03040a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #mandelbrot-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(8, 6, 20, 0.92);
-            border: 1px solid rgba(180, 60, 200, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #a070c0;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #cc60ff;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #603080;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(180, 60, 200, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #b060d0; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="mandelbrot-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Mandelbrot v2.0 — Continuous deep-zoom fractal observatory in pure text.
+//
+// - High-bailout smooth normalized escape (|z|² <= 65536) + analytical distance
+//   estimator edge highlighting and cardioid / period-2 bulb fast-skip.
+// - Curated float64 deep-zoom landmarks (Seahorse Valley, Elephant Valley,
+//   Double Spiral, Mini-Brot, Scepter Valley) with exponential dt-driven zoom
+//   and smooth crossfade before float64 precision floor (~1e-13).
+// - Supports mandelbrot, animated julia, burningShip, and cycle; 5 charsets
+//   (including 2x4 Braille and contour ridges); 7 multi-stop palettes.
 
-const P_SPEED   = parseFloat(_params.get('speed')   || '1');
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+
+const P_SPEED   = numParam('speed', 1, 0.2, 4);
 const P_PALETTE = _params.get('palette') || 'classic';
-const P_MAXITER = parseInt(_params.get('maxIter')    || '64', 10);
-const P_CHARSET = _params.get('charset') || 'classic';
-const P_AUTOJUMP = parseInt(_params.get('autoJump')  || '1', 10);
+const P_FRACTAL = ['mandelbrot', 'julia', 'burningShip', 'cycle'].includes(_params.get('fractal')) ? _params.get('fractal') : 'mandelbrot';
+const P_CHARSET = ['braille', 'contours', 'classic', 'blocks', 'dots'].includes(_params.get('charset')) ? _params.get('charset') : 'braille';
+const P_MAXITER = Math.round(numParam('maxIter', 128, 16, 512));
+const P_CYCLE   = numParam('colorCycle', 0.6, 0, 2);
+const P_AUTO    = (_params.get('autoJump') ?? '1') !== '0';
+const P_GLOW    = numParam('glowIntensity', 1, 0, 2);
+const P_HUD     = (_params.get('showHud') ?? '1') !== '0';
 
-const canvas = document.getElementById('mandelbrot-canvas');
-const ctx    = canvas.getContext('2d');
+const PALETTES = {
+  classic: [[8, 16, 48], [28, 92, 198], [72, 212, 242], [250, 232, 142], [218, 96, 38], [62, 18, 72]],
+  cosmic:  [[10, 6, 32], [68, 28, 148], [198, 56, 212], [255, 162, 118], [255, 242, 198], [46, 128, 224]],
+  fire:    [[24, 4, 4], [142, 18, 12], [238, 98, 22], [255, 206, 68], [255, 250, 218], [112, 14, 18]],
+  ocean:   [[4, 14, 32], [12, 58, 118], [28, 152, 184], [112, 242, 224], [228, 252, 250], [18, 86, 138]],
+  neon:    [[12, 4, 28], [138, 24, 218], [255, 58, 196], [42, 246, 255], [248, 255, 148], [72, 32, 224]],
+  copper:  [[18, 10, 6], [96, 46, 24], [186, 102, 52], [242, 196, 128], [142, 178, 152], [68, 36, 22]],
+  mono:    [[18, 18, 18], [68, 68, 68], [128, 128, 128], [196, 196, 196], [248, 248, 248], [96, 96, 96]],
+};
+const STOPS = PALETTES[P_PALETTE] || PALETTES.classic;
 
-const FONT_SIZE = 14;
-let CHAR_W = 8.4;
-let CHAR_H = 17.5;
-let cols = 0, rows = 0;
+// 256-entry RGB palette LUT
+const LUT = new Uint8Array(256 * 3);
+(function buildLut() {
+  for (let i = 0; i < 256; i++) {
+    const t = (i / 256) * STOPS.length;
+    const i0 = Math.floor(t) % STOPS.length;
+    const i1 = (i0 + 1) % STOPS.length;
+    const f = t - Math.floor(t);
+    LUT[i * 3]     = (STOPS[i0][0] + (STOPS[i1][0] - STOPS[i0][0]) * f) | 0;
+    LUT[i * 3 + 1] = (STOPS[i0][1] + (STOPS[i1][1] - STOPS[i0][1]) * f) | 0;
+    LUT[i * 3 + 2] = (STOPS[i0][2] + (STOPS[i1][2] - STOPS[i0][2]) * f) | 0;
+  }
+})();
 
-function measureFont() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
+const LANDMARKS = [
+  { name: 'SEAHORSE VALLEY', re: -0.743643887037151, im: 0.13182590420533, range: 1.8 },
+  { name: 'ELEPHANT VALLEY', re: 0.281717921930775, im: 0.5771052841488505, range: 1.8 },
+  { name: 'DOUBLE SPIRAL',   re: -0.0452407411, im: 0.9868162204352258, range: 1.8 },
+  { name: 'MINI-BROT',       re: -1.7497591451303665, im: -0.000000003685138, range: 1.8 },
+  { name: 'SCEPTER VALLEY',  re: -1.25066, im: 0.02012, range: 1.8 },
+];
+
+const FRACTAL_MODES = ['mandelbrot', 'julia', 'burningShip'];
+
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowCanvas = document.createElement('canvas');
+const gctx = glowCanvas.getContext('2d');
+let glowImg = null;
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.0, COLS = 0, ROWS = 0;
+let nuBuf = new Float32Array(0);
+const glyphCache = new Map();
+
+function sprite(ch, r, g, b) {
+  const qr = (r >> 3) << 3, qg = (g >> 3) << 3, qb = (b >> 3) << 3;
+  const key = ch + '|' + FS + '|' + qr + ',' + qg + ',' + qb;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6000) glyphCache.clear();
+    const w = Math.ceil(FS * 0.68) + 2, h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${qr},${qg},${qb})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, c, r, cr, cg, cb, alpha) {
+  if (alpha <= 0.02) return;
+  const s = sprite(ch, cr, cg, cb);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+let lmIdx = 0;
+let zoomRange = 1.6;
+let rotAngle = 0;
+let colorPhase = 0;
+let simTime = 0;
+let fadeAmt = 1;
+let activeFractal = P_FRACTAL === 'cycle' ? 'mandelbrot' : P_FRACTAL;
+let fracTimer = 0;
+
+function escapePoint(cr, ci, maxIter, mode, jcr, jci) {
+  let zr = mode === 'julia' ? cr : 0;
+  let zi = mode === 'julia' ? ci : 0;
+  const pr = mode === 'julia' ? jcr : cr;
+  const pi = mode === 'julia' ? jci : ci;
+
+  // Fast cardioid & period-2 bulb skip for Mandelbrot
+  if (mode === 'mandelbrot') {
+    const q = (pr - 0.25) * (pr - 0.25) + pi * pi;
+    if (q * (q + (pr - 0.25)) <= 0.25 * pi * pi) return -1;
+    if ((pr + 1) * (pr + 1) + pi * pi <= 0.0625) return -1;
+  }
+
+  let zr2 = zr * zr, zi2 = zi * zi;
+  let n = 0;
+  while (zr2 + zi2 <= 65536 && n < maxIter) {
+    if (mode === 'burningShip') {
+      zi = Math.abs(2 * zr * zi) + pi;
+      zr = Math.abs(zr2 - zi2 + pr);
+    } else {
+      zi = 2 * zr * zi + pi;
+      zr = zr2 - zi2 + pr;
+    }
+    zr2 = zr * zr;
+    zi2 = zi * zi;
+    n++;
+  }
+  if (n >= maxIter) return -1;
+  const logZn = Math.log(zr2 + zi2) * 0.5;
+  const nu = Math.log(Math.max(1e-6, logZn / Math.LN2)) / Math.LN2;
+  return n + 1 - nu;
 }
 
 function resize() {
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
-    measureFont();
-    cols = Math.floor(canvas.width  / CHAR_W);
-    rows = Math.floor(canvas.height / CHAR_H);
-}
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 48), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(22, Math.floor(H / CH));
 
+  backdrop.width = W; backdrop.height = H;
+  bctx.fillStyle = '#03040a';
+  bctx.fillRect(0, 0, W, H);
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowCanvas.width = COLS; glowCanvas.height = ROWS;
+  glowImg = gctx.createImageData(COLS, ROWS);
+  nuBuf = new Float32Array(COLS * ROWS);
+  glyphCache.clear();
+}
 window.addEventListener('resize', resize);
-
-const CHARSETS = {
-    classic: ' .,:;=+*#%@',
-    blocks:  ' ░▒▓█',
-    dots:    ' .:oO@',
-};
-
-const PALETTES = {
-    classic: [
-        {t:0.00, r:0,   g:0,   b:20 },
-        {t:0.10, r:20,  g:0,   b:60 },
-        {t:0.25, r:0,   g:40,  b:140},
-        {t:0.45, r:0,   g:140, b:180},
-        {t:0.65, r:0,   g:220, b:140},
-        {t:0.80, r:100, g:255, b:60 },
-        {t:0.92, r:220, g:255, b:80 },
-        {t:1.00, r:255, g:255, b:200},
-    ],
-    fire: [
-        {t:0.00, r:0,   g:0,   b:0  },
-        {t:0.15, r:60,  g:0,   b:0  },
-        {t:0.30, r:160, g:10,  b:0  },
-        {t:0.50, r:255, g:80,  b:0  },
-        {t:0.70, r:255, g:180, b:20 },
-        {t:0.88, r:255, g:240, b:100},
-        {t:1.00, r:255, g:255, b:220},
-    ],
-    ocean: [
-        {t:0.00, r:0,   g:0,   b:15 },
-        {t:0.20, r:0,   g:10,  b:60 },
-        {t:0.40, r:0,   g:50,  b:140},
-        {t:0.60, r:0,   g:120, b:220},
-        {t:0.80, r:40,  g:200, b:255},
-        {t:1.00, r:180, g:240, b:255},
-    ],
-    neon: [
-        {t:0.00, r:0,   g:0,   b:20 },
-        {t:0.15, r:60,  g:0,   b:100},
-        {t:0.35, r:180, g:0,   b:200},
-        {t:0.55, r:255, g:40,  b:120},
-        {t:0.75, r:255, g:160, b:20 },
-        {t:0.90, r:255, g:240, b:100},
-        {t:1.00, r:255, g:255, b:220},
-    ],
-    mono: [
-        {t:0.00, r:0,   g:0,   b:0  },
-        {t:0.30, r:80,  g:80,  b:80 },
-        {t:0.60, r:160, g:160, b:160},
-        {t:1.00, r:255, g:255, b:255},
-    ],
-};
-
-const charset = CHARSETS[P_CHARSET] || CHARSETS.classic;
-const palSegs = PALETTES[P_PALETTE] || PALETTES.classic;
-
-function palColor(t, animOffset) {
-    t = Math.max(0, Math.min(1, (t + animOffset) % 1));
-    const segs = palSegs;
-    for (let i = 0; i < segs.length - 1; i++) {
-        if (t <= segs[i + 1].t) {
-            const m = (t - segs[i].t) / (segs[i + 1].t - segs[i].t);
-            return [
-                Math.round(segs[i].r + m * (segs[i+1].r - segs[i].r)),
-                Math.round(segs[i].g + m * (segs[i+1].g - segs[i].g)),
-                Math.round(segs[i].b + m * (segs[i+1].b - segs[i].b)),
-            ];
-        }
-    }
-    const last = segs[segs.length - 1];
-    return [last.r, last.g, last.b];
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
 }
 
-const BOUNDARY_POINTS = [
-    {cx: -0.7436, cy: 0.1319},
-    {cx: -0.16,   cy: 1.0405},
-    {cx: -1.2500, cy: 0.0100},
-    {cx: -0.7454, cy: 0.1127},
-    {cx: -0.2351, cy: 0.8272},
-    {cx: -0.7480, cy: 0.1001},
-    {cx:  0.0016, cy: 0.8223},
-    {cx: -0.5557, cy: 0.6269},
-    {cx: -0.1011, cy: 0.9563},
-    {cx: -0.7463, cy: 0.1102},
-    {cx: -0.5000, cy: 0.5640},
-    {cx: -0.0340, cy: 0.8890},
-];
+const ASCII_CLASSIC = ' .:-=+*#%@';
+const ASCII_BLOCKS  = ' ░▒▓█';
+const ASCII_DOTS    = ' ·∘◦○●◉';
+const ASCII_CONTOUR = ' ·─│/\\+=#%@';
+const BRAILLE_BITS  = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
 
-let viewCx = -0.5;
-let viewCy = 0.0;
-let viewRange = 3.5;
-let targetCx, targetCy, targetRange;
-let zoomPhase = 0;
-const ZOOM_DURATION = 5400;
-const JUMP_PAUSE = 120;
-let animCycle = 0;
+function update(dt) {
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
+  colorPhase = (colorPhase + sDt * P_CYCLE * 14) % 256;
+  rotAngle += sDt * 0.055;
 
-function pickNewTarget() {
-    const pt = BOUNDARY_POINTS[Math.floor(Math.random() * BOUNDARY_POINTS.length)];
-    targetCx = pt.cx;
-    targetCy = pt.cy;
-    targetRange = 0.3 + Math.random() * 0.8;
-    zoomPhase = 0;
+  if (P_FRACTAL === 'cycle') {
+    fracTimer += sDt;
+    if (fracTimer > 28) {
+      fracTimer = 0;
+      activeFractal = FRACTAL_MODES[(FRACTAL_MODES.indexOf(activeFractal) + 1) % FRACTAL_MODES.length];
+      zoomRange = 1.6;
+    }
+  } else {
+    activeFractal = P_FRACTAL;
+  }
+
+  if (activeFractal === 'julia') {
+    zoomRange = 1.6 + Math.sin(simTime * 0.25) * 0.4;
+  } else {
+    // Exponential dt-driven zoom with smooth crossfade before float64 precision floor
+    zoomRange *= Math.exp(-sDt * 0.34);
+    const minRange = 1e-11;
+    if (zoomRange < 1e-10) fadeAmt = clamp((zoomRange - minRange) / 9e-11, 0, 1);
+    else fadeAmt = Math.min(1, fadeAmt + sDt * 1.4);
+    if (zoomRange <= minRange) {
+      zoomRange = 1.8;
+      if (P_AUTO) lmIdx = (lmIdx + 1) % LANDMARKS.length;
+      fadeAmt = 0.05;
+    }
+  }
 }
 
-function lerpView() {
-    zoomPhase++;
-    animCycle++;
-    const totalFrames = ZOOM_DURATION / P_SPEED;
-    let p = Math.min(1, zoomPhase / totalFrames);
-    
-    // Smooth ease-in-out curve
-    const smoothP = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
-    
-    const rate = 0.002 + 0.01 * smoothP;
-    
-    viewCx += (targetCx - viewCx) * rate * P_SPEED;
-    viewCy += (targetCy - viewCy) * rate * P_SPEED;
-    viewRange += (targetRange - viewRange) * rate * P_SPEED;
-    viewRange = Math.max(1e-13, viewRange);
+function render() {
+  if (!W || !H || !COLS || !ROWS || !glowImg) return;
+  ctx.clearRect(0, 0, W, H);
+  const gData = glowImg.data;
+  const lm = LANDMARKS[lmIdx];
+  const centerRe = activeFractal === 'julia' ? 0 : (activeFractal === 'burningShip' ? -0.45 : lm.re);
+  const centerIm = activeFractal === 'julia' ? 0 : (activeFractal === 'burningShip' ? -0.58 : lm.im);
+  const jcr = -0.745 + Math.cos(simTime * 0.22) * 0.14;
+  const jci = 0.186 + Math.sin(simTime * 0.18) * 0.12;
 
-    if (p >= 1 && P_AUTOJUMP) {
-        if (zoomPhase > totalFrames + JUMP_PAUSE) {
-            viewCx = targetCx;
-            viewCy = targetCy;
-            viewRange = targetRange;
-            pickNewTarget();
+  const zoomDepth = Math.max(0, Math.log10(2.0 / Math.max(1e-14, zoomRange)));
+  const effIter = Math.min(600, Math.round(P_MAXITER + zoomDepth * 26));
+  const aspect = W / Math.max(1, H);
+  const spanX = zoomRange * aspect;
+  const spanY = zoomRange;
+  const ca = Math.cos(rotAngle), sa = Math.sin(rotAngle);
+
+  let ptr = 0;
+  for (let r = 0; r < ROWS; r++) {
+    const ny = (r / (ROWS - 1) - 0.5) * spanY * 2;
+    for (let c = 0; c < COLS; c++) {
+      const nx = (c / (COLS - 1) - 0.5) * spanX * 2;
+      const cr = centerRe + nx * ca - ny * sa;
+      const ci = centerIm + nx * sa + ny * ca;
+      const nu = escapePoint(cr, ci, effIter, activeFractal, jcr, jci);
+      nuBuf[r * COLS + c] = nu;
+
+      if (nu < 0) {
+        gData[ptr] = 0; gData[ptr + 1] = 0; gData[ptr + 2] = 0; gData[ptr + 3] = 0;
+        ptr += 4;
+        continue;
+      }
+
+      const logVal = Math.log(1 + nu) * 0.42;
+      const lutIdx = ((Math.floor(logVal * 180 + colorPhase)) % 256 + 256) % 256;
+      const crg = LUT[lutIdx * 3], cgg = LUT[lutIdx * 3 + 1], cbg = LUT[lutIdx * 3 + 2];
+      const bright = clamp(0.32 + Math.sin(logVal * 3.1) * 0.25 + (1 - Math.exp(-nu * 0.05)) * 0.45, 0.16, 1) * fadeAmt;
+
+      let ch;
+      if (P_CHARSET === 'braille') {
+        const l2 = Math.floor(logVal * 36) & 255;
+        let bits = 0;
+        for (let py = 0; py < 4; py++) {
+          for (let px = 0; px < 2; px++) {
+            const sub = escapePoint(
+              cr + ((px - 0.5) * spanX / COLS) * ca,
+              ci + ((py - 1.5) * spanY / (ROWS * 2)) * ca,
+              effIter, activeFractal, jcr, jci
+            );
+            if (sub >= 0) bits |= BRAILLE_BITS[py][px];
+          }
         }
+        ch = bits ? String.fromCharCode(0x2800 + bits) : '·';
+      } else if (P_CHARSET === 'blocks') {
+        ch = ASCII_BLOCKS[clamp(Math.floor(bright * (ASCII_BLOCKS.length - 1)), 1, ASCII_BLOCKS.length - 1)];
+      } else if (P_CHARSET === 'dots') {
+        ch = ASCII_DOTS[clamp(Math.floor(bright * (ASCII_DOTS.length - 1)), 1, ASCII_DOTS.length - 1)];
+      } else if (P_CHARSET === 'contours') {
+        ch = ASCII_CONTOUR[clamp(Math.floor((logVal * 3 % 1) * (ASCII_CONTOUR.length - 1)), 1, ASCII_CONTOUR.length - 1)];
+      } else {
+        ch = ASCII_CLASSIC[clamp(Math.floor(bright * (ASCII_CLASSIC.length - 1)), 1, ASCII_CLASSIC.length - 1)];
+      }
+
+      stamp(ch, c, r, crg, cgg, cbg, bright);
+      gData[ptr] = crg;
+      gData[ptr + 1] = cgg;
+      gData[ptr + 2] = cbg;
+      gData[ptr + 3] = clamp(bright * P_GLOW * 95, 0, 180) | 0;
+      ptr += 4;
     }
-    if (!P_AUTOJUMP) {
-        if (viewRange < 1e-8) {
-            viewCx = -0.5;
-            viewCy = 0;
-            viewRange = 3.5;
-        }
-    }
-}
+  }
 
-function mandelbrotIter(cx, cy, maxIter) {
-    let zr = 0, zi = 0;
-    let zr2 = 0, zi2 = 0;
-    let i = 0;
-    while (zr2 + zi2 <= 4 && i < maxIter) {
-        zi = 2 * zr * zi + cy;
-        zr = zr2 - zi2 + cx;
-        zr2 = zr * zr;
-        zi2 = zi * zi;
-        i++;
-    }
-    if (i === maxIter) return -1;
-    const logZn = Math.log(zr2 + zi2) * 0.5;
-    const nu = Math.log(logZn / Math.log(2)) / Math.log(2);
-    return i + 1 - nu;
-}
-
-let buffer = null;
-let colorBuf = null;
-
-function renderFrame() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#000004';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-
-    const aspect = (cols * CHAR_W) / (rows * CHAR_H);
-    const rangeY = viewRange;
-    const rangeX = viewRange * aspect;
-    const minRe = viewCx - rangeX * 0.5;
-    const maxRe = viewCx + rangeX * 0.5;
-    const minIm = viewCy - rangeY * 0.5;
-    const maxIm = viewCy + rangeY * 0.5;
-    const reStep = (maxRe - minRe) / cols;
-    const imStep = (maxIm - minIm) / rows;
-    const maxI = Math.max(16, Math.min(512, Math.floor(P_MAXITER * (1 + 3 * Math.min(1, 1 - viewRange / 3.5)))));
-    const cLen = charset.length;
-    const colorAnim = animCycle * 0.0003;
-
-    const sz = cols * rows;
-    if (!buffer || buffer.length !== sz) {
-        buffer = new Array(sz);
-        colorBuf = new Array(sz);
-    }
-
-    // HSL Color cycling helper
-    function hslShift(r, g, b, shiftAmount) {
-        // Simple RGB to pseudo-HSL shift and back for performance
-        // This is a fast approximation for screensaver purposes
-        const shift = Math.sin(shiftAmount) * 40;
-        return [
-            Math.min(255, Math.max(0, r + shift)),
-            Math.min(255, Math.max(0, g + shift * 0.5)),
-            Math.min(255, Math.max(0, b - shift * 0.5))
-        ];
-    }
-
-    let idx = 0;
-    for (let gy = 0; gy < rows; gy++) {
-        const ci = maxIm - gy * imStep;
-        for (let gx = 0; gx < cols; gx++) {
-            const cr = minRe + gx * reStep;
-            const iter = mandelbrotIter(cr, ci, maxI);
-
-            let ch, color;
-            if (iter < 0) {
-                // Interior set rendering
-                const pulse = Math.sin(animCycle * 0.05 + cr * 10 + ci * 10);
-                if (pulse > 0.8) {
-                    ch = '·';
-                    color = [20, 20, 40];
-                } else if (pulse > 0.6) {
-                    ch = '.';
-                    color = [10, 10, 20];
-                } else {
-                    ch = ' ';
-                    color = null;
-                }
-            } else {
-                const t = Math.min(1, iter / maxI);
-                
-                // Edge glow detection (simple approximation based on iteration count vs max)
-                let isEdge = false;
-                if (iter > maxI * 0.85) {
-                    isEdge = true;
-                }
-
-                const mapped = Math.pow(t, 0.8);
-                const ci2 = Math.floor(mapped * (cLen - 1));
-                ch = isEdge ? '+' : charset[Math.max(0, Math.min(ci2, cLen - 1))];
-                
-                let brightness = 0.6 + 0.4 * (1 - t);
-                if (isEdge) brightness *= 1.5; // Boost edge brightness
-
-                color = palColor(t, colorAnim);
-                
-                // Smooth HSL wave
-                const shiftAmt = t * 10 + animCycle * 0.02;
-                color = hslShift(color[0], color[1], color[2], shiftAmt);
-
-                color = [
-                    Math.min(255, Math.round(color[0] * brightness)),
-                    Math.min(255, Math.round(color[1] * brightness)),
-                    Math.min(255, Math.round(color[2] * brightness)),
-                ];
-            }
-
-            buffer[idx] = ch;
-            colorBuf[idx] = color;
-            idx++;
-        }
-    }
-
-    idx = 0;
-    for (let gy = 0; gy < rows; gy++) {
-        let runStart = -1;
-        let runColor = null;
-        for (let gx = 0; gx <= cols; gx++) {
-            const c = gx < cols ? colorBuf[idx] : null;
-            const ch = gx < cols ? buffer[idx] : ' ';
-            if (c !== runColor || gx === cols) {
-                if (runStart >= 0 && runColor && runStart < gx) {
-                    ctx.globalAlpha = 1;
-                    ctx.fillStyle = `rgb(${runColor[0]},${runColor[1]},${runColor[2]})`;
-                    const str = [];
-                    for (let k = runStart; k < gx; k++) str.push(buffer[gy * cols + k]);
-                    ctx.fillText(str.join(''), runStart * CHAR_W, gy * CHAR_H);
-                }
-                runStart = (c && ch !== ' ') ? gx : -1;
-                runColor = c;
-            }
-            if (ch === ' ') { runStart = -1; runColor = null; }
-            idx++;
-        }
-    }
-
+  if (P_GLOW > 0.01) {
+    gctx.putImageData(glowImg, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1;
+    ctx.drawImage(glowCanvas, 0, 0, W, H);
+    ctx.restore();
+  }
 
-    // Zoom depth indicator (HUD)
-    const zoomLevel = Math.max(1, 3.5 / viewRange);
-    let zoomText = 'x' + Math.floor(zoomLevel).toString();
-    if (zoomLevel > 1000) zoomText = 'x' + (zoomLevel / 1000).toFixed(1) + 'k';
-    if (zoomLevel > 1000000) zoomText = 'x' + (zoomLevel / 1000000).toFixed(2) + 'M';
-    if (zoomLevel > 1000000000) zoomText = 'x' + (zoomLevel / 1000000000).toFixed(2) + 'B';
-    
-    ctx.globalAlpha = 0.4;
-    ctx.fillStyle = '#a0a0c0';
-    ctx.fillText('DEPTH: ' + zoomText, 20, canvas.height - 30);
-    ctx.globalAlpha = 1;
+  if (P_HUD) {
+    const label = activeFractal === 'mandelbrot' ? lm.name : activeFractal.toUpperCase();
+    const mag = zoomDepth.toFixed(1);
+    const txt = `${label}  ·  10^${mag}x`;
+    for (let i = 0; i < txt.length; i++) {
+      stamp(txt[i], 2 + i, ROWS - 2, 224, 232, 246, 0.72);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
-let lastFrameTime = 0;
-const TARGET_FRAME_MS = 67;
-
-function loop(t) {
-    const elapsed = t - lastFrameTime;
-    if (elapsed >= TARGET_FRAME_MS) {
-        lastFrameTime = t;
-        lerpView();
-        renderFrame();
-    }
-    requestAnimationFrame(loop);
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
 }
 
 function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        pickNewTarget();
-        lastFrameTime = performance.now();
-        requestAnimationFrame(loop);
-    });
+  if (rafId !== null) return;
+  resize();
+  zoomRange = 1.4; // crisp rich opening view on frame 1
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>

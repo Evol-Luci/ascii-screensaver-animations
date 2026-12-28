@@ -1,9 +1,9 @@
 {
   "id": "mandelbrot",
   "name": "Mandelbrot",
-  "description": "A deeply zooming ASCII fractal explorer. The simulation automatically navigates the Mandelbrot set, intelligently jumping between interesting boundary regions and rendering the infinitely complex mathematical shapes in crisp terminal characters.",
+  "description": "A continuous deep-zoom fractal observatory in pure text: smooth high-bailout coloring, cardioid fast-skip, curated float64 landmarks from Seahorse Valley to Mini-Brots, exponential zoom with crossfade, Mandelbrot, animated Julia, and Burning Ship modes, 2x4 Braille and contour charsets, and seven palettes.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -23,37 +23,83 @@
       "defaultValue": "classic",
       "options": [
         "classic",
+        "cosmic",
         "fire",
         "ocean",
         "neon",
+        "copper",
         "mono"
       ]
     },
     {
-      "key": "maxIter",
-      "type": "range",
-      "label": "Max Iter",
-      "defaultValue": 64,
-      "min": 16,
-      "max": 256,
-      "step": 16,
-      "integer": true
+      "key": "fractal",
+      "type": "select",
+      "label": "Fractal",
+      "defaultValue": "mandelbrot",
+      "options": [
+        "mandelbrot",
+        "julia",
+        "burningShip",
+        "cycle"
+      ]
     },
     {
       "key": "charset",
       "type": "select",
       "label": "Charset",
-      "defaultValue": "classic",
+      "defaultValue": "braille",
       "options": [
+        "braille",
+        "contours",
         "classic",
         "blocks",
         "dots"
       ]
     },
     {
+      "key": "maxIter",
+      "type": "range",
+      "label": "Max Iter",
+      "defaultValue": 128,
+      "min": 32,
+      "max": 512,
+      "step": 16,
+      "integer": true
+    },
+    {
+      "key": "colorCycle",
+      "type": "range",
+      "label": "Color Cycle",
+      "defaultValue": 0.6,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
       "key": "autoJump",
       "type": "select",
       "label": "Auto Jump",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "showHud",
+      "type": "select",
+      "label": "Show Hud",
       "defaultValue": 1,
       "options": [
         0,

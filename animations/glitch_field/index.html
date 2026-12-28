@@ -6,181 +6,376 @@
   <title>ASCII Glitch Field</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #0a0a12; overflow: hidden; width: 100vw; height: 100vh; }
-    body.screensaver-mode { cursor: none; }
-    #scene { display: block; opacity: 0; transition: opacity 2s ease-in; }
-    .credits-popup {
-      position: fixed; bottom: 32px; right: 32px;
-      background: rgba(10,10,18,0.92); border: 1px solid rgba(150,170,200,0.4);
-      border-radius: 8px; padding: 20px 24px;
-      font-family: 'JetBrains Mono','Courier New',monospace;
-      font-size: 12px; color: #a8b8d0; max-width: 280px;
-      opacity: 0; transition: opacity 2s ease-in-out; z-index: 100; line-height: 1.6;
+
+    body {
+      background: #040806;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 { font-size: 14px; font-weight: 700; color: #c8d8f0;
-      letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
-    .credits-popup .credits-label { font-size: 10px; color: #7888a0;
-      text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 4px; }
-    .credits-popup hr { border: none; border-top: 1px solid rgba(150,170,200,0.3); margin: 12px 0; }
-    .credits-popup a { color: #a8c0e8; text-decoration: none; }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.8s ease-in;
+    }
   </style>
 </head>
 <body>
+<canvas id="backdrop"></canvas>
 <canvas id="scene"></canvas>
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Glitch Field v2.0 — Structured mainframe signal degradation in pure text.
+//
+// - Coherent ghost mainframe display (telemetry headers, scrolling hex dump,
+//   live 2x4 Braille carrier waveforms) cycling through LOCK -> DRIFT -> CASCADE -> RESYNC.
+// - Rolling horizontal sync-tear bands, palette-aware chromatic aberration ghost
+//   stamps (achromatic in mono), datamosh macroblock corruption, and CRT bloom.
 
-// --- per-animation params ---
-const P_SPEED = parseFloat(_params.get('speed') || '1');
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+
+const P_SPEED   = numParam('speed', 1, 0.2, 4);
 const P_PALETTE = _params.get('palette') || 'terminal';
-const P_DENSITY = parseFloat(_params.get('density') || '0.8');
-const P_CORRUPT_RATE = parseFloat(_params.get('corruptionRate') || '0.2');
-const P_SCAN_BANDS = parseInt(_params.get('scanBands') || '3', 10);
-const P_CHAOS = parseFloat(_params.get('chaos') || '1');
+const P_SIGNAL  = ['cycle', 'telemetry', 'hexdump', 'waveform'].includes(_params.get('signalMode')) ? _params.get('signalMode') : 'cycle';
+const P_DENSITY = numParam('density', 0.8, 0, 1);
+const P_CORRUPT = numParam('corruptionRate', 0.2, 0, 1);
+const P_BANDS   = Math.round(numParam('scanBands', 3, 0, 6));
+const P_CHAOS   = numParam('chaos', 1, 0, 2);
+const P_GLOW    = numParam('glowIntensity', 1, 0, 2);
 
-const canvas = document.getElementById('scene');
-const ctx = canvas.getContext('2d');
-
-// --- Font measure & grid ---
-const FONT_SIZE = 15;
-let CHAR_W = 9, CHAR_H = 18, cols = 0, rows = 0;
-function measureFont() {
-  ctx.font = `${FONT_SIZE}px 'JetBrains Mono','Courier New',monospace`;
-  CHAR_W = ctx.measureText('M').width;
-  CHAR_H = FONT_SIZE * 1.25;
-}
-function resize() {
-  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-  measureFont();
-  cols = Math.floor(canvas.width / CHAR_W);
-  rows = Math.floor(canvas.height / CHAR_H);
-  allocGrid();
-}
-window.addEventListener('resize', resize);
-
-// --- Inline ValueNoise + helpers ---
-const Easing = {
-  smoothstep: t => t * t * (3 - 2 * t),
-};
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-
-class ValueNoise {
-  constructor(seed = 1) {
-    this._seed = seed;
-    this._perm = new Uint8Array(256);
-    let s = seed;
-    for (let i = 0; i < 256; i++) this._perm[i] = i;
-    for (let i = 255; i > 0; i--) {
-      s = (s * 1103515245 + 12345) & 0x7fffffff;
-      const j = s % (i + 1);
-      [this._perm[i], this._perm[j]] = [this._perm[j], this._perm[i]];
-    }
-  }
-  _hash(i) {
-    return this._perm[i & 255] / 255;
-  }
-  noise1D(x) {
-    const i0 = Math.floor(x), t = x - i0;
-    const a = this._hash(i0), b = this._hash(i0 + 1);
-    return lerp(a, b, Easing.smoothstep(t)) * 2 - 1;
-  }
-  noise2D(x, y) {
-    const n1 = this.noise1D(x + y * 57.0);
-    const n2 = this.noise1D(x * 1.3 - y * 0.7 + 11.0);
-    return (n1 + n2) / 2;
-  }
-}
-
-// --- Grid allocation ---
-const GLYPHS = "01░▒▓█#@%&/\\<>=+*";
-let cells, corruption;
-const noise = new ValueNoise(7);
-
-function allocGrid() {
-  cells = new Uint16Array(cols * rows);
-  corruption = new Float32Array(cols * rows);
-  for (let i = 0; i < cells.length; i++) cells[i] = (Math.random() * GLYPHS.length) | 0;
-}
-
-// --- Palettes & update ---
 const PALETTES = {
-  terminal: { base: '64,255,128' }, amber: { base: '255,176,0' },
-  vapor: { base: '255,80,200' },    mono: { base: '170,170,170' },
+  terminal:  { bgIn: [8, 22, 14],  bgOut: [3, 8, 5],   main: [74, 242, 138], hi: [212, 255, 224], r: [255, 76, 92],   b: [68, 206, 255],  mono: false },
+  amber:     { bgIn: [24, 16, 6],  bgOut: [8, 5, 2],   main: [255, 178, 52], hi: [255, 238, 178], r: [255, 112, 42],  b: [242, 218, 92],  mono: false },
+  vapor:     { bgIn: [20, 8, 28],  bgOut: [6, 2, 10],  main: [255, 92, 212], hi: [148, 252, 255], r: [255, 62, 138],  b: [62, 244, 255],  mono: false },
+  broadcast: { bgIn: [10, 16, 26], bgOut: [3, 5, 10],  main: [98, 218, 248], hi: [255, 238, 142], r: [255, 68, 68],   b: [64, 162, 255],  mono: false },
+  cobalt:    { bgIn: [8, 16, 36],  bgOut: [3, 5, 14],  main: [96, 172, 255], hi: [218, 242, 255], r: [178, 118, 255], b: [62, 232, 242],  mono: false },
+  mono:      { bgIn: [18, 18, 20], bgOut: [5, 5, 6],   main: [208, 208, 208],hi: [252, 252, 252], r: [168, 168, 168], b: [142, 142, 142], mono: true },
 };
 const PAL = PALETTES[P_PALETTE] || PALETTES.terminal;
+document.body.style.background = `rgb(${PAL.bgOut[0]},${PAL.bgOut[1]},${PAL.bgOut[2]})`;
 
-let tSec = 0;
-function update(dt) {
-  tSec += dt * P_SPEED;
-  for (let b = 0; b < P_SCAN_BANDS; b++) {
-    const bandY = ((Math.sin(tSec * 0.3 + b * 2.1) * 0.5 + 0.5) * rows) | 0;
-    const half = 2 + ((noise.noise1D(tSec + b) + 1) * 2) | 0;
-    for (let y = Math.max(0, bandY - half); y < Math.min(rows, bandY + half); y++)
-      for (let x = 0; x < cols; x++) {
-        const idx = y * cols + x;
-        corruption[idx] = Math.min(1, corruption[idx] + P_CORRUPT_RATE * P_CHAOS * dt * 6);
-        if (Math.random() < P_CORRUPT_RATE * P_CHAOS * dt * 4)
-          cells[idx] = (Math.random() * GLYPHS.length) | 0;
-      }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+const GLITCH_CHARS = '░▒▓█#%@&*+=/\\|?!$01';
+const HEX = '0123456789ABCDEF';
+const SIGNALS = ['telemetry', 'hexdump', 'waveform'];
+
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.0, COLS = 0, ROWS = 0;
+let bands = [], blocks = [];
+let simTime = 0, stateTimer = 0, sigState = 'DRIFT'; // LOCK, DRIFT, CASCADE, RESYNC
+let activeSignal = P_SIGNAL === 'cycle' ? 'telemetry' : P_SIGNAL;
+let signalTimer = 0, scrollLine = 0;
+
+const glyphCache = new Map();
+function sprite(ch, col) {
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + FS + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6500) glyphCache.clear();
+    const w = Math.ceil(FS * 0.68) + 2, h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
   }
-  for (let i = 0; i < corruption.length; i++) corruption[i] *= 0.96;
+  return s;
 }
 
-// --- Render ---
-function render() {
-  ctx.fillStyle = '#0a0a12'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.font = `${FONT_SIZE}px 'JetBrains Mono','Courier New',monospace`;
-  ctx.textBaseline = 'top';
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const idx = y * cols + x;
-      const lit = noise.noise2D(x * 0.15, y * 0.15 + tSec * 0.2) * 0.5 + 0.5 < P_DENSITY;
-      if (!lit && corruption[idx] < 0.05) continue;
-      const c = corruption[idx];
-      if (c > 0.6 && Math.random() < 0.15 * P_CHAOS) continue;
-      const ch = GLYPHS[cells[idx]];
-      const px = x * CHAR_W + c * P_CHAOS * 6 * Math.sign(Math.sin(tSec * 7 + y));
-      const py = y * CHAR_H;
-      if (c > 0.4) {
-        ctx.fillStyle = `rgba(255,40,40,${0.5 * c})`; ctx.fillText(ch, px - 2 * c * P_CHAOS, py);
-        ctx.fillStyle = `rgba(40,120,255,${0.5 * c})`; ctx.fillText(ch, px + 2 * c * P_CHAOS, py);
-      }
-      const a = 0.4 + 0.6 * c;
-      ctx.fillStyle = `rgba(${PAL.base},${a})`;
-      ctx.fillText(ch, px, py);
+function stamp(ch, c, r, col, alpha) {
+  if (alpha <= 0.02 || c < -2 || c > COLS + 2 || r < 0 || r >= ROWS) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+function initBands() {
+  bands = [];
+  for (let i = 0; i < P_BANDS; i++) {
+    bands.push({
+      y: Math.random() * Math.max(10, ROWS),
+      h: 1 + Math.floor(Math.random() * 3),
+      vy: (Math.random() < 0.5 ? 1 : -1) * (2.5 + Math.random() * 6),
+      shift: (Math.random() < 0.5 ? 1 : -1) * (2 + Math.floor(Math.random() * 5)),
+    });
+  }
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.65);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+  // Subtle CRT scanlines
+  bctx.fillStyle = 'rgba(0,0,0,0.22)';
+  for (let y = 0; y < H; y += 3) bctx.fillRect(0, y, W, 1);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 46), 9, 16);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.12;
+  COLS = Math.max(44, Math.floor(W / CW));
+  ROWS = Math.max(20, Math.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+  glyphCache.clear();
+  initBands();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
+}
+
+function hash2(a, b) {
+  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function update(dt) {
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
+  stateTimer += sDt;
+  scrollLine += sDt * 2.2;
+
+  if (P_SIGNAL === 'cycle') {
+    signalTimer += sDt;
+    if (signalTimer > 14) {
+      signalTimer = 0;
+      activeSignal = SIGNALS[(SIGNALS.indexOf(activeSignal) + 1) % SIGNALS.length];
+    }
+  } else {
+    activeSignal = P_SIGNAL;
+  }
+
+  // LOCK -> DRIFT -> CASCADE -> RESYNC pacing
+  const stateLen = sigState === 'LOCK' ? 4.2 : sigState === 'DRIFT' ? 3.2 : sigState === 'CASCADE' ? 1.8 : 1.5;
+  if (stateTimer > stateLen) {
+    stateTimer = 0;
+    const order = ['LOCK', 'DRIFT', 'CASCADE', 'RESYNC'];
+    sigState = order[(order.indexOf(sigState) + 1) % 4];
+    if (P_CHAOS < 0.15) sigState = 'LOCK';
+  }
+
+  for (const b of bands) {
+    b.y = (b.y + b.vy * sDt + ROWS) % ROWS;
+    if (Math.random() < sDt * 2.2) {
+      b.shift = (Math.random() < 0.5 ? 1 : -1) * Math.round((1 + Math.random() * 5) * (sigState === 'CASCADE' ? 1.8 : 0.8) * P_CHAOS);
     }
   }
+
+  // Datamosh macroblock corruption
+  if (Math.random() < sDt * (sigState === 'CASCADE' ? 6 : 2) * P_CHAOS && blocks.length < 10) {
+    blocks.push({
+      x: Math.floor(Math.random() * Math.max(4, COLS - 10)),
+      y: Math.floor(Math.random() * Math.max(4, ROWS - 4)),
+      w: 4 + Math.floor(Math.random() * 10),
+      h: 2 + Math.floor(Math.random() * 3),
+      life: 0.25 + Math.random() * 0.65,
+      mode: Math.random() < 0.35 ? 'void' : 'smear',
+    });
+  }
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    blocks[i].life -= sDt;
+    if (blocks[i].life <= 0) blocks.splice(i, 1);
+  }
 }
 
-// --- Main loop ---
-let lastTime = 0;
-function loop() {
-  const now = performance.now();
-  const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
-  lastTime = now;
+function buildRowText(r) {
+  const lineNum = r + Math.floor(scrollLine);
+  if (r === 1 || r === ROWS - 2) {
+    const label = sigState === 'CASCADE' ? ' SYNC LOST ' : (sigState === 'LOCK' ? ' CARRIER 59.94Hz LOCK ' : ' ECC DRIFT ');
+    return '┌' + '─'.repeat(Math.max(2, Math.floor((COLS - label.length - 4) / 2))) + label + '─'.repeat(Math.max(2, Math.floor((COLS - label.length - 4) / 2))) + '┐';
+  }
+  if (activeSignal === 'hexdump') {
+    const addr = ((lineNum * 16) & 0xFFFF).toString(16).padStart(4, '0').toUpperCase();
+    let hex = '';
+    const pairs = Math.min(16, Math.floor((COLS - 10) / 3));
+    for (let i = 0; i < pairs; i++) {
+      const h1 = HEX[Math.floor(hash2(lineNum, i * 2) * 16)];
+      const h2 = HEX[Math.floor(hash2(lineNum, i * 2 + 1) * 16)];
+      hex += h1 + h2 + ' ';
+    }
+    return `0x${addr}: ${hex}`;
+  }
+  if (activeSignal === 'waveform') {
+    let s = '';
+    const yNorm = (r / Math.max(1, ROWS - 1)) * 2 - 1;
+    for (let c = 0; c < COLS; c++) {
+      const w1 = Math.sin(c * 0.14 + simTime * 3.8) * 0.52;
+      const w2 = Math.cos(c * 0.08 - simTime * 2.2) * 0.34;
+      const d = Math.abs(yNorm - (w1 + w2));
+      if (d < 0.08) s += '⣿';
+      else if (d < 0.16) s += '═';
+      else if (d < 0.28) s += '·';
+      else if (Math.abs(yNorm) < 0.04 && c % 2 === 0) s += '─';
+      else s += ' ';
+    }
+    return s;
+  }
+  // telemetry default spanning full width
+  const barN = Math.max(4, Math.min(20, Math.floor(COLS * 0.22)));
+  const fill = Math.floor((0.5 + 0.45 * Math.sin(lineNum * 0.4 + simTime * 1.4)) * barN);
+  const meter = '█'.repeat(fill) + '░'.repeat(barN - fill);
+  const code = HEX[Math.abs(lineNum) % 16] + HEX[Math.abs(lineNum * 7) % 16];
+  const addr = ((lineNum * 16) & 0xFFFF).toString(16).padStart(4, '0').toUpperCase();
+  const hPair = HEX[Math.floor(hash2(lineNum, 3) * 16)] + HEX[Math.floor(hash2(lineNum, 7) * 16)];
+  const hPair2 = HEX[Math.floor(hash2(lineNum, 11) * 16)] + HEX[Math.floor(hash2(lineNum, 15) * 16)];
+  const left = `CH${String((r % 8) + 1).padStart(2, '0')} [${meter}] SIG:${code} Δ${(Math.sin(r + simTime) * 4.2).toFixed(2)}`;
+  const right = `0x${addr}: ${hPair} ${hPair2}  ${sigState === 'LOCK' ? 'OK' : 'ERR'}`;
+  const pad = Math.max(2, COLS - left.length - right.length - 1);
+  return left + ' '.repeat(pad) + right;
+}
+
+function renderGlow() {
+  if (P_GLOW <= 0.01) return;
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+  const boost = sigState === 'CASCADE' ? 1.55 : 1.0;
+  for (const b of bands) {
+    const gy = (b.y / ROWS) * gh;
+    gctx.fillStyle = css(PAL.main, 0.18 * P_GLOW * boost);
+    gctx.fillRect(0, gy, gw, Math.max(2, b.h * (gh / ROWS)));
+  }
+  gctx.globalCompositeOperation = 'source-over';
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  renderGlow();
+  if (P_GLOW > 0.01) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(glowLayer, 0, 0, W, H);
+    ctx.restore();
+  }
+
+  const chaosAmp = sigState === 'CASCADE' ? 1.5 * P_CHAOS : (sigState === 'DRIFT' ? 0.55 * P_CHAOS : 0.12 * P_CHAOS);
+
+  for (let r = 0; r < ROWS; r++) {
+    if (hash2(r, 99) > P_DENSITY && r !== 1 && r !== ROWS - 2 && activeSignal !== 'waveform') continue;
+    let shift = 0;
+    let inBand = false;
+    for (const b of bands) {
+      if (r >= Math.floor(b.y) && r < Math.floor(b.y) + b.h) {
+        shift = b.shift;
+        inBand = true;
+        break;
+      }
+    }
+    const line = buildRowText(r);
+    for (let c = 0; c < Math.min(COLS, line.length); c++) {
+      let ch = line[c];
+      if (ch === ' ') continue;
+      let col = (r === 1 || r === ROWS - 2 || inBand) ? PAL.hi : PAL.main;
+      let alpha = inBand ? 0.96 : 0.68;
+
+      // Occasional bit-rot corruption
+      const corruptRoll = hash2(c * 1.3 + Math.floor(simTime * 12), r * 2.1);
+      if (corruptRoll < P_CORRUPT * chaosAmp * 0.25) {
+        ch = GLITCH_CHARS[Math.floor(hash2(c, simTime * 30 + r) * GLITCH_CHARS.length)];
+        col = PAL.hi;
+        alpha = 0.92;
+      }
+
+      // Check datamosh macroblocks
+      let masked = false;
+      for (const blk of blocks) {
+        if (c >= blk.x && c < blk.x + blk.w && r >= blk.y && r < blk.y + blk.h) {
+          if (blk.mode === 'void') { masked = true; break; }
+          ch = '▓'; col = PAL.hi; alpha = 0.85;
+        }
+      }
+      if (masked) continue;
+
+      const dc = c + shift;
+      // Chromatic aberration ghosting on torn bands (achromatic in mono!)
+      if (inBand && Math.abs(shift) >= 1) {
+        stamp(ch, dc - 1, r, PAL.r, 0.42);
+        stamp(ch, dc + 1, r, PAL.b, 0.42);
+      }
+      stamp(ch, dc, r, col, alpha);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
   update(dt);
   render();
-  requestAnimationFrame(loop);
+  rafId = requestAnimationFrame(tick);
 }
 
 function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  update(0.016);
+  render();
+  backdrop.style.opacity = '1';
   canvas.style.opacity = '1';
-  document.fonts.ready.then(() => {
-    resize();
-    loop();
-  });
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
-if (START_AT > 0)        setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
-else if (DELAYED_START)  setTimeout(startAnimation, 4000);
-else                     setTimeout(startAnimation, 500);
+if (START_AT > 0) {
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+} else if (DELAYED_START) {
+  setTimeout(startAnimation, 3500);
+} else {
+  startAnimation();
+}
 </script>
 </body>
 </html>

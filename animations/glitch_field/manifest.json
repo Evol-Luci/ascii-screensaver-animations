@@ -1,10 +1,10 @@
 {
   "id": "glitch_field",
   "name": "Glitch Field",
-  "description": "A broken digital reality simulation perfect for cyberpunk aesthetics. It features a character grid torn apart by drifting corruption bands, RGB color splitting, simulated scanline tearing, and visual packet loss.",
+  "description": "Structured mainframe signal degradation in pure text: telemetry meters, scrolling hex dumps, and live carrier waveforms alternate between calm signal lock and violent sync-tear cascades with palette-aware chromatic aberration, datamosh corruption blocks, and CRT scanline bloom.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
-  "preview": "preview.jpg",
+  "version": "2.0.0",
+  "preview": "preview.gif",
   "params": [
     {
       "key": "speed",
@@ -25,7 +25,21 @@
         "terminal",
         "amber",
         "vapor",
+        "broadcast",
+        "cobalt",
         "mono"
+      ]
+    },
+    {
+      "key": "signalMode",
+      "type": "select",
+      "label": "Signal Mode",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "telemetry",
+        "hexdump",
+        "waveform"
       ]
     },
     {
@@ -62,6 +76,16 @@
       "key": "chaos",
       "type": "range",
       "label": "Chaos",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
       "defaultValue": 1,
       "min": 0,
       "max": 2,
