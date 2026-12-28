@@ -702,86 +702,6 @@
       ]
     },
     {
-      "id": "nixie",
-      "name": "Nixie",
-      "description": "A vintage nixie tube clock simulation that brings retro-futuristic timekeeping to your screen. Inspired by joeparadiso/nixie-tube-clock, it features simulated cathode poisoning, rich neon glow bloom, and realistic per-tube electrical flicker.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/preview.gif",
-      "params": [
-        {
-          "key": "glowColor",
-          "type": "select",
-          "label": "Glow Color",
-          "defaultValue": "amber",
-          "options": [
-            "amber",
-            "red",
-            "green",
-            "blue",
-            "white",
-            "purple"
-          ]
-        },
-        {
-          "key": "flickerIntensity",
-          "type": "range",
-          "label": "Flicker Intensity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "poisoningSpeed",
-          "type": "range",
-          "label": "Poisoning Speed",
-          "defaultValue": 1.5,
-          "min": 0.5,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "showSeconds",
-          "type": "select",
-          "label": "Show Seconds",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "tubeStyle",
-          "type": "select",
-          "label": "Tube Style",
-          "defaultValue": "classic",
-          "options": [
-            "classic",
-            "slim",
-            "wide"
-          ]
-        },
-        {
-          "key": "tubeColons",
-          "type": "select",
-          "label": "Tube Colons",
-          "defaultValue": 0,
-          "options": [
-            0,
-            1
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/preview.gif"
-      ]
-    },
-    {
       "id": "planet",
       "name": "Planet",
       "description": "A dynamic rotating planet sphere suspended in space. The simulation features a visible atmosphere, optional planetary rings, and a glowing polar aurora that shifts as the globe slowly turns on its axis.",
@@ -893,185 +813,6 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/preview.gif"
-      ]
-    },
-    {
-      "id": "sandmandala",
-      "name": "Sand Mandala",
-      "description": "A meditative simulation of a radial sand mandala. The intricate geometric pattern builds grain by grain, holds its complete form for a moment of reflection, and then slowly dissolves back into the void before rebuilding a new unique design.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "tibetan",
-          "options": [
-            "tibetan",
-            "desert",
-            "ocean",
-            "jewel",
-            "mono"
-          ]
-        },
-        {
-          "key": "symmetry",
-          "type": "select",
-          "label": "Symmetry",
-          "defaultValue": 8,
-          "options": [
-            4,
-            6,
-            8,
-            12
-          ]
-        },
-        {
-          "key": "holdTime",
-          "type": "range",
-          "label": "Hold Time",
-          "defaultValue": 300,
-          "min": 0,
-          "max": 900,
-          "step": 30,
-          "integer": true
-        },
-        {
-          "key": "dissolveStyle",
-          "type": "select",
-          "label": "Dissolve Style",
-          "defaultValue": "wind",
-          "options": [
-            "sweep",
-            "wind",
-            "fade"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/preview.gif"
-      ]
-    },
-    {
-      "id": "terrarium",
-      "name": "Terrarium",
-      "description": "An incredibly complex living ecosystem in a glass jar. Plants grow, seed, and decay; fungi recycle the litter; while snails, a centipede, and an ant colony interact in a closed simulation of water, nutrients, and light across shifting day and night cycles. Nothing goes permanently extinct.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "mossy",
-          "options": [
-            "mossy",
-            "tropical",
-            "desert",
-            "autumn",
-            "mono"
-          ]
-        },
-        {
-          "key": "plantDensity",
-          "type": "range",
-          "label": "Plant Density",
-          "defaultValue": 3,
-          "min": 1,
-          "max": 5,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "condensation",
-          "type": "range",
-          "label": "Condensation",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "growthCycle",
-          "type": "select",
-          "label": "Growth Cycle",
-          "defaultValue": "loop",
-          "options": [
-            "loop",
-            "static"
-          ]
-        },
-        {
-          "key": "cycleTime",
-          "type": "range",
-          "label": "Cycle Time",
-          "defaultValue": 8,
-          "min": 0,
-          "max": 30,
-          "step": 0.5,
-          "integer": false
-        },
-        {
-          "key": "seasonTime",
-          "type": "range",
-          "label": "Season Time",
-          "defaultValue": 24,
-          "min": 0,
-          "max": 60,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "faunaRate",
-          "type": "range",
-          "label": "Fauna Rate",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "predatorRate",
-          "type": "range",
-          "label": "Predator Rate",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 3,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/preview.gif"
       ]
     },
     {
@@ -3799,6 +3540,359 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fluid/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fluid/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/fluid/preview.gif"
+      ]
+    },
+    {
+      "id": "nixie",
+      "name": "Nixie Clock",
+      "description": "Authentic IN-18 gas-discharge Nixie clock in pure text: glass tubes with exhaust tips, hexagonal anode mesh, stacked cathode silhouettes, smooth ionization crossfades, 60Hz hum flicker, cascading anti-poisoning sweeps, optional date and AM/PM strip, and walnut, brass, slate, or floating bases.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/preview.gif",
+      "params": [
+        {
+          "key": "glowColor",
+          "type": "select",
+          "label": "Glow Color",
+          "defaultValue": "amber",
+          "options": [
+            "amber",
+            "vintage",
+            "red",
+            "green",
+            "blue",
+            "vfd",
+            "white",
+            "purple"
+          ]
+        },
+        {
+          "key": "tubeStyle",
+          "type": "select",
+          "label": "Tube Style",
+          "defaultValue": "classic",
+          "options": [
+            "classic",
+            "slim",
+            "wide",
+            "dome"
+          ]
+        },
+        {
+          "key": "chassis",
+          "type": "select",
+          "label": "Chassis",
+          "defaultValue": "walnut",
+          "options": [
+            "walnut",
+            "brass",
+            "slate",
+            "floating"
+          ]
+        },
+        {
+          "key": "timeFormat",
+          "type": "select",
+          "label": "Time Format",
+          "defaultValue": "24h",
+          "options": [
+            "24h",
+            "12h"
+          ]
+        },
+        {
+          "key": "showSeconds",
+          "type": "select",
+          "label": "Show Seconds",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "showDate",
+          "type": "select",
+          "label": "Show Date",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "tubeColons",
+          "type": "select",
+          "label": "Tube Colons",
+          "defaultValue": 0,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "flickerIntensity",
+          "type": "range",
+          "label": "Flicker Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "poisoningSpeed",
+          "type": "range",
+          "label": "Poisoning Speed",
+          "defaultValue": 1.5,
+          "min": 0,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/nixie/preview.gif"
+      ]
+    },
+    {
+      "id": "sandmandala",
+      "name": "Sand Mandala",
+      "description": "A candlelit sacred sand mandala laid grain by grain by symmetrical chak-pur funnels \u2014 building lotus rings, palace gates, and braided mineral patterns in ASCII and Braille before dissolving in wind, spiral vortex, or ceremonial brush sweeps.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "tibetan",
+          "options": [
+            "tibetan",
+            "temple",
+            "desert",
+            "ocean",
+            "jewel",
+            "indigo",
+            "mono"
+          ]
+        },
+        {
+          "key": "symmetry",
+          "type": "select",
+          "label": "Symmetry",
+          "defaultValue": 8,
+          "options": [
+            4,
+            6,
+            8,
+            12
+          ]
+        },
+        {
+          "key": "complexity",
+          "type": "select",
+          "label": "Complexity",
+          "defaultValue": "intricate",
+          "options": [
+            "minimal",
+            "classic",
+            "intricate"
+          ]
+        },
+        {
+          "key": "glyphStyle",
+          "type": "select",
+          "label": "Glyph Style",
+          "defaultValue": "hybrid",
+          "options": [
+            "hybrid",
+            "ascii",
+            "braille"
+          ]
+        },
+        {
+          "key": "holdTime",
+          "type": "range",
+          "label": "Hold Time",
+          "defaultValue": 12,
+          "min": 0,
+          "max": 60,
+          "step": 5,
+          "integer": true
+        },
+        {
+          "key": "dissolveStyle",
+          "type": "select",
+          "label": "Dissolve Style",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "wind",
+            "sweep",
+            "vortex",
+            "fade"
+          ]
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sandmandala/preview.gif"
+      ]
+    },
+    {
+      "id": "terrarium",
+      "name": "Terrarium",
+      "description": "A living botanical ecosystem sealed in a handcrafted glass vessel: layered pebbles, charcoal, soil, and lush moss nourish unfurling ferns, climbing ivy, blossoms, and fruiting fungi through shifting seasons and sunbeams. Condensation beads and drips down the glass while snails, isopods, ants, nocturnal fireflies, and a prowling centipede share the closed world.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "mossy",
+          "options": [
+            "mossy",
+            "tropical",
+            "desert",
+            "autumn",
+            "bioluminescent",
+            "victorian",
+            "mono"
+          ]
+        },
+        {
+          "key": "vessel",
+          "type": "select",
+          "label": "Vessel",
+          "defaultValue": "jar",
+          "options": [
+            "jar",
+            "wardian",
+            "dome"
+          ]
+        },
+        {
+          "key": "plantDensity",
+          "type": "range",
+          "label": "Plant Density",
+          "defaultValue": 3,
+          "min": 1,
+          "max": 6,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "condensation",
+          "type": "range",
+          "label": "Condensation",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "growthCycle",
+          "type": "select",
+          "label": "Growth Cycle",
+          "defaultValue": "loop",
+          "options": [
+            "loop",
+            "static"
+          ]
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "defaultValue": 8,
+          "min": 0,
+          "max": 30,
+          "step": 0.5,
+          "integer": false
+        },
+        {
+          "key": "seasonTime",
+          "type": "range",
+          "label": "Season Time",
+          "defaultValue": 24,
+          "min": 0,
+          "max": 120,
+          "step": 2,
+          "integer": false
+        },
+        {
+          "key": "faunaRate",
+          "type": "range",
+          "label": "Fauna Rate",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "predatorRate",
+          "type": "range",
+          "label": "Predator Rate",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/terrarium/preview.gif"
       ]
     }
   ]
