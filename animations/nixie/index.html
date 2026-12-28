@@ -3,533 +3,731 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nixie Clock</title>
+  <title>ASCII Nixie Clock</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
+      background: #070504;
       overflow: hidden;
       width: 100vw;
       height: 100vh;
     }
 
-    body.screensaver-mode { cursor: none; }
-
-    #nixie-canvas {
-      display: block;
-      opacity: 0;
-      transition: opacity 3s ease-in;
-    }
-
-    .credits-popup {
+    #backdrop, #scene {
       position: fixed;
-      bottom: 32px;
-      right: 32px;
-      background: rgba(6, 4, 2, 0.94);
-      border: 1px solid rgba(120, 70, 10, 0.35);
-      border-radius: 8px;
-      padding: 20px 24px;
-      font-family: 'JetBrains Mono', 'Courier New', monospace;
-      font-size: 12px;
-      color: #9a7040;
-      max-width: 290px;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
       opacity: 0;
-      transition: opacity 2s ease-in-out;
-      z-index: 100;
-      line-height: 1.6;
+      transition: opacity 0.8s ease-in;
     }
-    .credits-popup.visible { opacity: 1; }
-    .credits-popup h2 {
-      font-size: 14px;
-      font-weight: 700;
-      color: #ccaa60;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      margin-bottom: 4px;
-    }
-    .credits-popup .credits-label {
-      font-size: 10px;
-      color: '#604820';
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin-top: 10px;
-      margin-bottom: 4px;
-    }
-    .credits-popup hr {
-      border: none;
-      border-top: 1px solid rgba(120, 70, 10, 0.25);
-      margin: 10px 0;
-    }
-    .credits-popup a { color: #886030; text-decoration: none; }
   </style>
 </head>
 <body>
-<canvas id="nixie-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-'use strict';
+// Nixie v2.0 — Authentic IN-18 gas-discharge Nixie clock in pure ASCII.
+//
+// - Glass tube envelopes with exhaust tip, curved specular reflections, ceramic
+//   pin sockets, and locally-lit hexagonal anode wire mesh.
+// - Physically stacked cathode digits (0–9 in authentic IN-18 depth order) so
+//   unlit filaments in front subtly silhouette across the active glowing digit.
+// - Smooth ionization crossfade, 60Hz hum shimmer, dt-independent aged-ballast
+//   flicker, and periodic staggered left-to-right anti-poisoning slot sweeps.
+// - Desk chassis (walnut, brass, slate, floating) with warm neon reflections,
+//   INS-1 separator bulbs or colon tubes, and optional date / AM-PM strip.
 
-// ─── Parameters ──────────────────────────────────────────────────────────────
-const _p             = new URLSearchParams(location.search);
-const P_GLOW         = _p.get('glowColor')        || 'amber';
-const P_FLICKER      = parseFloat(_p.get('flickerIntensity') || '1');
-const P_POISON       = parseFloat(_p.get('poisoningSpeed')   || '1.5');
-const P_SHOW_SECS    = parseInt(_p.get('showSeconds')        || '1', 10);
-const P_TUBE_STYLE   = _p.get('tubeStyle')        || 'classic';
-const P_TUBE_COLONS  = parseInt(_p.get('tubeColons')         || '0', 10);
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Palettes ─────────────────────────────────────────────────────────────────
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function boolParam(name, fallback) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  return raw !== '0' && raw !== 'false';
+}
+
+const _rawGlow = _params.get('glowColor') || 'amber';
+const P_GLOW_COLOR = _rawGlow === 'orange' ? 'amber' : _rawGlow;
+const P_STYLE      = ['classic', 'slim', 'wide', 'dome'].includes(_params.get('tubeStyle')) ? _params.get('tubeStyle') : 'classic';
+const P_CHASSIS    = ['walnut', 'brass', 'slate', 'floating'].includes(_params.get('chassis')) ? _params.get('chassis') : 'walnut';
+const P_TIME_FMT   = _params.get('timeFormat') === '12h' ? '12h' : '24h';
+const P_SECONDS    = boolParam('showSeconds', true);
+const P_DATE       = boolParam('showDate', true);
+const P_COLONS     = boolParam('tubeColons', false);
+const P_FLICKER    = numParam('flickerIntensity', 1, 0, 2);
+const P_POISON     = numParam('poisoningSpeed', 1.5, 0, 4);
+const P_GLOW       = numParam('glowIntensity', 1, 0, 2);
+
 const PALETTES = {
-  amber: {
-    bright:     '#ffd870',
-    core:       '#ffaa00',
-    outer:      '#cc5500',
-    ghostRgb:   '110,55,0',
-    tubeBg:     [26, 14, 3],
-    ambientRgb: '255,95,0',
-    bg:         '#070402',
-    border:     'rgba(100,60,10,0.4)',
-  },
-  red: {
-    bright:     '#ff9988',
-    core:       '#ff2222',
-    outer:      '#aa0000',
-    ghostRgb:   '110,0,0',
-    tubeBg:     [26, 4, 4],
-    ambientRgb: '230,0,0',
-    bg:         '#060202',
-    border:     'rgba(100,10,10,0.4)',
-  },
-  green: {
-    bright:     '#88ffcc',
-    core:       '#00ff66',
-    outer:      '#008833',
-    ghostRgb:   '0,90,25',
-    tubeBg:     [4, 22, 9],
-    ambientRgb: '0,200,80',
-    bg:         '#020602',
-    border:     'rgba(10,80,20,0.4)',
-  },
-  blue: {
-    bright:     '#99ddff',
-    core:       '#22aaff',
-    outer:      '#0044cc',
-    ghostRgb:   '0,44,110',
-    tubeBg:     [4, 10, 30],
-    ambientRgb: '0,90,255',
-    bg:         '#020406',
-    border:     'rgba(10,30,100,0.4)',
-  },
-  white: {
-    bright:     '#ffffff',
-    core:       '#ddeeff',
-    outer:      '#7788aa',
-    ghostRgb:   '70,80,100',
-    tubeBg:     [10, 12, 18],
-    ambientRgb: '160,180,255',
-    bg:         '#050507',
-    border:     'rgba(50,60,80,0.4)',
-  },
-  purple: {
-    bright:     '#ee99ff',
-    core:       '#cc44ff',
-    outer:      '#7700bb',
-    ghostRgb:   '80,0,110',
-    tubeBg:     [14, 4, 22],
-    ambientRgb: '160,0,255',
-    bg:         '#040206',
-    border:     'rgba(60,10,90,0.4)',
-  },
+  amber:   { core: [255, 224, 152], mid: [255, 132, 32],  halo: [215, 72, 12],   bgIn: [24, 14, 8],   bgOut: [7, 4, 3],   wire: [76, 56, 40] },
+  vintage: { core: [255, 198, 136], mid: [248, 86, 26],   halo: [188, 38, 14],   bgIn: [26, 12, 8],   bgOut: [8, 4, 3],   wire: [78, 52, 42] },
+  red:     { core: [255, 196, 178], mid: [248, 56, 46],   halo: [184, 20, 24],   bgIn: [24, 10, 10],  bgOut: [7, 3, 3],   wire: [78, 46, 46] },
+  green:   { core: [214, 255, 208], mid: [68, 242, 128],  halo: [20, 168, 72],   bgIn: [9, 24, 14],   bgOut: [3, 8, 5],   wire: [44, 74, 52] },
+  blue:    { core: [214, 244, 255], mid: [72, 186, 255],  halo: [26, 98, 220],   bgIn: [9, 18, 28],   bgOut: [3, 6, 10],  wire: [44, 62, 82] },
+  vfd:     { core: [218, 255, 248], mid: [62, 236, 214],  halo: [18, 164, 162],  bgIn: [8, 22, 24],   bgOut: [3, 7, 9],   wire: [42, 72, 74] },
+  white:   { core: [255, 252, 244], mid: [222, 218, 210], halo: [164, 160, 152], bgIn: [20, 20, 22],  bgOut: [6, 6, 7],   wire: [68, 68, 72] },
+  purple:  { core: [246, 212, 255], mid: [192, 92, 255],  halo: [118, 36, 212],  bgIn: [18, 10, 28],  bgOut: [6, 3, 10],  wire: [66, 48, 82] },
+};
+const PAL = PALETTES[P_GLOW_COLOR] || PALETTES.amber;
+document.body.style.background = `rgb(${PAL.bgOut[0]},${PAL.bgOut[1]},${PAL.bgOut[2]})`;
+
+const CHASSIS = {
+  walnut:   { body: [56, 34, 20], trim: [108, 72, 42], top: [78, 48, 28], grain: [40, 22, 12], chars: ['=', '~', '-', ':'] },
+  brass:    { body: [96, 76, 38], trim: [176, 142, 74], top: [132, 106, 54], grain: [66, 50, 24], chars: ['-', '=', ':', '.'] },
+  slate:    { body: [42, 46, 52], trim: [96, 104, 114], top: [62, 68, 78], grain: [28, 31, 36], chars: ['░', '▒', '-', '.'] },
+  floating: null,
 };
 
-const PAL = PALETTES[P_GLOW] || PALETTES.amber;
+// Authentic IN-18 cathode stacking order (front -> back)
+const IN18_ORDER = [3, 8, 9, 4, 0, 5, 7, 2, 6, 1];
+const STYLE_CFG = {
+  classic: { aspect: 0.56, dome: 0.14, meshAlpha: 0.24 },
+  slim:    { aspect: 0.44, dome: 0.18, meshAlpha: 0.26 },
+  wide:    { aspect: 0.68, dome: 0.12, meshAlpha: 0.22 },
+  dome:    { aspect: 0.58, dome: 0.30, meshAlpha: 0.20 },
+};
+const ST = STYLE_CFG[P_STYLE];
 
-// ─── Screensaver mode ─────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
 
-// ─── Canvas ───────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('nixie-canvas');
-const ctx    = canvas.getContext('2d');
-document.body.style.background = PAL.bg;
+// 7x11 pure-text cathode filament wireframes (uniform crisp tube-digit proportions)
+const DIGITS = {
+  '0': [
+    '  ###  ',
+    ' #   # ',
+    '#     #',
+    '#     #',
+    '#     #',
+    '#     #',
+    '#     #',
+    '#     #',
+    '#     #',
+    ' #   # ',
+    '  ###  ',
+  ],
+  '1': [
+    '   #   ',
+    '  ##   ',
+    '   #   ',
+    '   #   ',
+    '   #   ',
+    '   #   ',
+    '   #   ',
+    '   #   ',
+    '   #   ',
+    '   #   ',
+    '  ###  ',
+  ],
+  '2': [
+    '  ###  ',
+    ' #   # ',
+    '     # ',
+    '     # ',
+    '    #  ',
+    '   #   ',
+    '  #    ',
+    ' #     ',
+    '#      ',
+    '#      ',
+    '###### ',
+  ],
+  '3': [
+    '  ###  ',
+    ' #   # ',
+    '     # ',
+    '     # ',
+    '  ###  ',
+    '     # ',
+    '     # ',
+    '     # ',
+    '     # ',
+    ' #   # ',
+    '  ###  ',
+  ],
+  '4': [
+    '    #  ',
+    '   ##  ',
+    '  # #  ',
+    ' #  #  ',
+    '#   #  ',
+    '###### ',
+    '    #  ',
+    '    #  ',
+    '    #  ',
+    '    #  ',
+    '    #  ',
+  ],
+  '5': [
+    '###### ',
+    '#      ',
+    '#      ',
+    '#      ',
+    '#####  ',
+    '     # ',
+    '     # ',
+    '     # ',
+    '     # ',
+    ' #   # ',
+    '  ###  ',
+  ],
+  '6': [
+    '  ###  ',
+    ' #   # ',
+    '#      ',
+    '#      ',
+    '#####  ',
+    '#    # ',
+    '#    # ',
+    '#    # ',
+    '#    # ',
+    ' #   # ',
+    '  ###  ',
+  ],
+  '7': [
+    '###### ',
+    '     # ',
+    '     # ',
+    '    #  ',
+    '    #  ',
+    '   #   ',
+    '   #   ',
+    '  #    ',
+    '  #    ',
+    '  #    ',
+    '  #    ',
+  ],
+  '8': [
+    '  ###  ',
+    ' #   # ',
+    '#     #',
+    '#     #',
+    ' #   # ',
+    '  ###  ',
+    ' #   # ',
+    '#     #',
+    '#     #',
+    ' #   # ',
+    '  ###  ',
+  ],
+  '9': [
+    '  ###  ',
+    ' #   # ',
+    '#    # ',
+    '#    # ',
+    ' ##### ',
+    '     # ',
+    '     # ',
+    '     # ',
+    '     # ',
+    ' #   # ',
+    '  ###  ',
+  ],
+};
 
-let W, H;
-let tubeW, tubeH, tubeR, gap, colonW, fontSize;
-let elements = [];
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
 
-const TUBE_ASPECT = ({ classic: 0.54, slim: 0.40, wide: 0.70 })[P_TUBE_STYLE] || 0.54;
-const NUM_TUBES   = P_SHOW_SECS ? 6 : 4;
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.5, COLS = 0, ROWS = 0;
+let layout = null;
 
-function buildLayout() {
-  const colonCount = P_SHOW_SECS ? 2 : 1;
+const glyphCache = new Map();
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * Math.max(1, ch.length) + size * 0.32) + 2;
+    const h = Math.ceil(size * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr);
+    c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
 
-  // Derive tube size so the full clock fits within 92% of screen width
-  const colonFactor  = P_TUBE_COLONS ? 1.0 : 0.40;
-  const numElements  = NUM_TUBES + colonCount;
-  const widthInTubeW = NUM_TUBES + colonCount * colonFactor + (numElements - 1) * 0.18;
-  tubeH    = Math.min(H * 0.55, (W * 0.92) / (widthInTubeW * TUBE_ASPECT));
-  tubeW    = tubeH * TUBE_ASPECT;
-  tubeR    = tubeW * 0.20;
-  gap      = tubeW * 0.18;
-  colonW   = tubeW * colonFactor;
-  fontSize = tubeH * 0.58;
+function stamp(ch, colIdx, rowIdx, col, alpha, size) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col, size);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2, s.w, s.h);
+}
 
-  // Sequence: H1 H2 : M1 M2 [: S1 S2]
-  const seq = P_SHOW_SECS
-    ? ['t','t',':','t','t',':','t','t']
-    : ['t','t',':','t','t'];
+// ─── Layout Computation ──────────────────────────────────────────────────────
+function computeLayout() {
+  const numTubes = P_SECONDS ? 6 : 4;
+  const numGaps = P_SECONDS ? 2 : 1;
+  const marginCols = Math.max(4, Math.floor(COLS * 0.06));
+  const availCols = COLS - marginCols * 2;
+  const gapW = P_COLONS ? 5 : 3;
+  const innerGap = 1;
 
-  // Total width
-  let totalW = 0;
-  for (let i = 0; i < seq.length; i++) {
-    if (i > 0) totalW += gap;
-    totalW += seq[i] === ':' ? colonW : tubeW;
+  // Determine tube width & height in grid cells
+  const maxTubeW = Math.floor((availCols - numGaps * gapW - (numTubes - numGaps - 1) * innerGap) / numTubes);
+  const tubeW = clamp(maxTubeW, 9, 17);
+  const tubeH = clamp(Math.round(tubeW * (CW / CH) / ST.aspect), 13, Math.max(13, Math.floor(ROWS * 0.56)));
+
+  const totalW = numTubes * tubeW + numGaps * gapW + (numTubes - numGaps - 1) * innerGap;
+  const startCol = Math.floor((COLS - totalW) / 2);
+  const chassisH = P_CHASSIS === 'floating' ? 0 : clamp(Math.round(ROWS * 0.14), 4, 6);
+  const baseRow = Math.floor((ROWS - tubeH - chassisH) / 2) + tubeH;
+  const topRow = baseRow - tubeH;
+
+  const tubes = [];
+  let cx = startCol;
+  for (let i = 0; i < numTubes; i++) {
+    tubes.push({ x: cx, y: topRow, w: tubeW, h: tubeH, cx: cx + (tubeW - 1) / 2, cy: topRow + (tubeH - 1) / 2 });
+    cx += tubeW;
+    if (i === 1 || (P_SECONDS && i === 3)) cx += gapW;
+    else cx += innerGap;
   }
 
-  let x       = (W - totalW) / 2;
-  const y     = (H - tubeH) / 2;
-  let tubeIdx = 0;
-  elements    = [];
+  const colons = [];
+  colons.push(tubes[1].x + tubeW + (gapW - 1) / 2);
+  if (P_SECONDS) colons.push(tubes[3].x + tubeW + (gapW - 1) / 2);
 
-  for (let i = 0; i < seq.length; i++) {
-    if (i > 0) x += gap;
-    if (seq[i] === ':') {
-      elements.push({ type: 'colon', x, y, w: colonW, h: tubeH });
-      x += colonW;
-    } else {
-      elements.push({ type: 'tube', x, y, w: tubeW, h: tubeH, index: tubeIdx++ });
-      x += tubeW;
+  return {
+    numTubes, tubeW, tubeH, totalW, startCol, topRow, baseRow, chassisH, tubes, colons,
+    chassisX: Math.max(2, startCol - 4),
+    chassisW: Math.min(COLS - 4, totalW + 8),
+  };
+}
+
+// ─── Static Backdrop (Vignette + Desk Chassis + Sockets + Glass Outlines) ──────
+function drawBackText(ch, colIdx, rowIdx, col, alpha) {
+  if (alpha <= 0.01) return;
+  bctx.globalAlpha = clamp(alpha, 0, 1);
+  bctx.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`;
+  bctx.fillText(ch, (colIdx + 0.5) * CW, (rowIdx + 0.5) * CH);
+}
+
+function paintBackdrop() {
+  if (!W || !H || !layout) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.44, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.65);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+
+  bctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  bctx.textAlign = 'center';
+  bctx.textBaseline = 'middle';
+
+  // Subtle desk horizon & dark studio surface
+  const desk = CHASSIS[P_CHASSIS];
+  if (desk) {
+    const chTop = layout.baseRow + 1;
+    const chBot = chTop + layout.chassisH - 1;
+    // Engraved maker plate (cleared woodgrain backing so text is razor-sharp)
+    const badge = 'IN-18  NIXIE  CHRONO';
+    const hasBadge = layout.chassisW > badge.length + 6;
+    const bx = Math.floor(layout.chassisX + (layout.chassisW - badge.length) / 2);
+    const by = Math.min(chBot - 1, chTop + 2);
+    for (let r = chTop; r <= chBot; r++) {
+      for (let c = layout.chassisX; c < layout.chassisX + layout.chassisW; c++) {
+        const isL = c === layout.chassisX;
+        const isR = c === layout.chassisX + layout.chassisW - 1;
+        const isT = r === chTop;
+        const isB = r === chBot;
+        if (isT && isL) drawBackText('╔', c, r, desk.trim, 0.92);
+        else if (isT && isR) drawBackText('╗', c, r, desk.trim, 0.92);
+        else if (isB && isL) drawBackText('╚', c, r, desk.trim, 0.92);
+        else if (isB && isR) drawBackText('╝', c, r, desk.trim, 0.92);
+        else if (isT) drawBackText('═', c, r, desk.trim, 0.88);
+        else if (isB) drawBackText('═', c, r, desk.trim, 0.72);
+        else if (isL || isR) drawBackText('║', c, r, desk.trim, 0.80);
+        else if (hasBadge && r === by && c >= bx - 1 && c <= bx + badge.length) {
+          continue; // clear woodgrain behind plate
+        } else {
+          const grainIdx = Math.abs(Math.floor(Math.sin(c * 0.6 + r * 2.1) * 4)) % desk.chars.length;
+          const tint = r === chTop + 1 ? desk.top : ((c + r * 3) % 5 === 0 ? desk.grain : desk.body);
+          drawBackText(desk.chars[grainIdx], c, r, tint, 0.82);
+        }
+      }
+    }
+    if (hasBadge) {
+      for (let i = 0; i < badge.length; i++) drawBackText(badge[i], bx + i, by, desk.trim, 0.88);
     }
   }
+
+  // Ceramic sockets & glass tube outlines
+  for (const t of layout.tubes) {
+    // Top glass exhaust tip
+    const midC = Math.round(t.cx);
+    drawBackText('▲', midC, t.y - 1, [118, 128, 138], 0.55);
+    for (let r = t.y; r < t.y + t.h; r++) {
+      const isTop = r === t.y;
+      const isBot = r === t.y + t.h - 1;
+      for (let c = t.x; c < t.x + t.w; c++) {
+        const isL = c === t.x, isR = c === t.x + t.w - 1;
+        if (isTop && isL) drawBackText('╭', c, r, [120, 128, 136], 0.62);
+        else if (isTop && isR) drawBackText('╮', c, r, [120, 128, 136], 0.62);
+        else if (isBot && isL) drawBackText('└', c, r, [96, 102, 110], 0.72);
+        else if (isBot && isR) drawBackText('┘', c, r, [96, 102, 110], 0.72);
+        else if (isTop) drawBackText('─', c, r, [120, 128, 136], 0.56);
+        else if (isBot) drawBackText('▄', c, r, [74, 72, 70], 0.85);
+        else if (isL) drawBackText('│', c, r, [142, 152, 162], 0.55);
+        else if (isR) drawBackText('│', c, r, [104, 112, 122], 0.42);
+        else if (c === t.x + 1 && r > t.y + 1 && r < t.y + t.h - 2) {
+          // Curved glass specular edge highlight
+          drawBackText('▏', c, r, [186, 198, 212], 0.16);
+        }
+      }
+    }
+    // Pin socket bar
+    for (let c = t.x + 1; c < t.x + t.w - 1; c++) {
+      drawBackText((c - t.x) % 2 === 0 ? '╩' : '═', c, t.y + t.h, [86, 82, 78], 0.72);
+    }
+  }
+  bctx.globalAlpha = 1;
 }
 
-function resize() {
-  W = canvas.width  = window.innerWidth;
-  H = canvas.height = window.innerHeight;
-  buildLayout();
-}
-window.addEventListener('resize', resize);
+// ─── Tube Discharge & Anti-Poisoning State ───────────────────────────────────
+let curDigits = [0, 0, 0, 0, 0, 0];
+let prevDigits = [0, 0, 0, 0, 0, 0];
+let fadeAge = [1, 1, 1, 1, 1, 1];
+let flicker = [1, 1, 1, 1, 1, 1];
+let flickTarget = [1, 1, 1, 1, 1, 1];
+let flickTimer = [0, 0, 0, 0, 0, 0];
 
-// ─── State ────────────────────────────────────────────────────────────────────
-const displayDigit = new Array(NUM_TUBES).fill(0);
-const targetDigit  = new Array(NUM_TUBES).fill(0);
+// Periodic anti-cathode-poisoning slot-machine sweep (decoupled from per-second ticks!)
+let poisonSweepActive = false;
+let poisonSweepTimer = 28;
+let poisonElapsed = 0;
+let poisonDisplay = [0, 0, 0, 0, 0, 0];
+let simTime = 0;
 
-// Cathode poisoning per tube
-const poisonActive = new Array(NUM_TUBES).fill(false);
-const poisonSeq    = Array.from({ length: NUM_TUBES }, () => []);
-const poisonShown  = new Array(NUM_TUBES).fill(0);
-const poisonTimer  = new Array(NUM_TUBES).fill(0);
-// Each digit in the poison sequence stays visible for this long (ms)
-const POISON_STEP  = 48 / Math.max(0.3, P_POISON);
-
-// Flicker per tube
-const flickAlpha   = new Array(NUM_TUBES).fill(1);
-const flickTarget  = new Array(NUM_TUBES).fill(1);
-const flickRemain  = new Array(NUM_TUBES).fill(0);
-const flickNext    = new Array(NUM_TUBES).fill(0)
-  .map(() => 1000 + Math.random() * 5000);
-
-let lastCalSec = -1;
-
-function getDigits() {
+function readClockDigits() {
   const now = new Date();
-  const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
-  return P_SHOW_SECS
-    ? [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10, Math.floor(s / 10), s % 10]
-    : [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10];
-}
-
-function startPoison(i, from, to) {
-  // Build a rapid spin: a few loops then land exactly on `to`
-  const seq = [];
-  let d = from;
-  // One full rotation from `from`, then keep going until we hit `to`
-  for (let k = 0; k < 12; k++) {
-    d = (d + 1) % 10;
-    seq.push(d);
-    if (k >= 9 && d === to) break;
+  let h = now.getHours();
+  const isPM = h >= 12;
+  if (P_TIME_FMT === '12h') {
+    h = h % 12;
+    if (h === 0) h = 12;
   }
-  // Ensure we land on target even if loop ran out
-  while (seq[seq.length - 1] !== to) {
-    d = (d + 1) % 10;
-    seq.push(d);
-  }
-  poisonSeq[i]    = seq;
-  poisonShown[i]  = seq[0];
-  poisonTimer[i]  = 0;
-  poisonActive[i] = true;
+  const m = now.getMinutes();
+  const s = now.getSeconds();
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const days = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const dateStr = `${days[now.getDay()]} ${months[now.getMonth()]} ${String(now.getDate()).padStart(2, '0')} ${now.getFullYear()}`;
+  return {
+    digits: [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10, Math.floor(s / 10), s % 10],
+    ms: now.getMilliseconds(),
+    isPM,
+    dateStr,
+  };
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y,     x + w, y + r,     r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-  ctx.lineTo(x + r, y + h);
-  ctx.arcTo(x,     y + h, x,     y + h - r, r);
-  ctx.lineTo(x,     y + r);
-  ctx.arcTo(x,     y,     x + r, y,          r);
-  ctx.closePath();
-}
+let clockInfo = readClockDigits();
+curDigits = clockInfo.digits.slice();
+prevDigits = clockInfo.digits.slice();
 
-// ─── Draw tube ────────────────────────────────────────────────────────────────
-function drawTube(x, y, w, h, digit, alpha, showGhosts = true) {
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  const [tr, tg, tb] = PAL.tubeBg;
+function update(dt) {
+  simTime += dt;
+  clockInfo = readClockDigits();
+  const n = layout ? layout.numTubes : 6;
 
-  ctx.save();
-
-  // Ambient glow radiating from tube onto background
-  ctx.globalAlpha = alpha * 0.85;
-  const aGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 2.4);
-  aGlow.addColorStop(0,   `rgba(${PAL.ambientRgb},0.14)`);
-  aGlow.addColorStop(0.4, `rgba(${PAL.ambientRgb},0.04)`);
-  aGlow.addColorStop(1,   `rgba(${PAL.ambientRgb},0)`);
-  ctx.fillStyle = aGlow;
-  ctx.fillRect(cx - w * 2.5, cy - w * 2.5, w * 5, w * 5);
-
-  // Tube body with subtle left/right shadow to suggest cylinder depth
-  ctx.globalAlpha = 1;
-  const bodyGrad = ctx.createLinearGradient(x, y, x + w, y);
-  bodyGrad.addColorStop(0,    `rgba(${tr - 6},${tg - 4},${tb - 1},0.99)`);
-  bodyGrad.addColorStop(0.15, `rgba(${tr},${tg},${tb},0.98)`);
-  bodyGrad.addColorStop(0.85, `rgba(${tr},${tg},${tb},0.98)`);
-  bodyGrad.addColorStop(1,    `rgba(${tr - 6},${tg - 4},${tb - 1},0.99)`);
-
-  roundRect(x, y, w, h, tubeR);
-  ctx.fillStyle = bodyGrad;
-  ctx.fill();
-  ctx.strokeStyle = PAL.border;
-  ctx.lineWidth   = 1;
-  ctx.stroke();
-
-  // Clip everything inside the tube
-  ctx.clip();
-
-  ctx.font         = `300 ${fontSize}px 'JetBrains Mono', 'Courier New', monospace`;
-  ctx.textAlign    = 'center';
-  ctx.textBaseline = 'middle';
-  const dy = fontSize * 0.04; // slight optical vertical nudge
-
-  // ── Ghost digits: all inactive cathodes barely visible ──
-  if (showGhosts) {
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur  = 0;
-    ctx.globalAlpha = 0.05;
-    ctx.fillStyle   = `rgb(${PAL.ghostRgb})`;
-    for (let d = 0; d <= 9; d++) {
-      if (d !== digit) ctx.fillText(d, cx, cy + dy);
-    }
-  }
-
-  // ── Active digit — 4 glow passes for authentic neon bloom ──
-
-  // Pass 1: wide diffuse outer bloom
-  ctx.globalAlpha = alpha * 0.20;
-  ctx.shadowColor = PAL.outer;
-  ctx.shadowBlur  = 40;
-  ctx.fillStyle   = PAL.core;
-  ctx.fillText(digit, cx, cy + dy);
-
-  // Pass 2: medium halo
-  ctx.globalAlpha = alpha * 0.50;
-  ctx.shadowBlur  = 20;
-  ctx.fillText(digit, cx, cy + dy);
-
-  // Pass 3: tight inner glow
-  ctx.globalAlpha = alpha * 0.82;
-  ctx.shadowBlur  = 8;
-  ctx.fillStyle   = PAL.core;
-  ctx.fillText(digit, cx, cy + dy);
-
-  // Pass 4: crisp bright cathode wire
-  ctx.globalAlpha = alpha;
-  ctx.shadowBlur  = 3;
-  ctx.shadowColor = PAL.bright;
-  ctx.fillStyle   = PAL.bright;
-  ctx.fillText(digit, cx, cy + dy);
-
-  ctx.restore();
-
-  // ── Glass highlight — applied outside clip ──
-  ctx.save();
-  // Left-side vertical sheen
-  const sheen = ctx.createLinearGradient(x, y, x + w * 0.48, y);
-  sheen.addColorStop(0,   'rgba(255,255,255,0.075)');
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0.018)');
-  sheen.addColorStop(1,   'rgba(255,255,255,0)');
-  roundRect(x, y, w, h, tubeR);
-  ctx.fillStyle = sheen;
-  ctx.fill();
-
-  // Top edge rim highlight
-  const rim = ctx.createLinearGradient(x, y, x, y + h * 0.08);
-  rim.addColorStop(0,   'rgba(255,255,255,0.06)');
-  rim.addColorStop(1,   'rgba(255,255,255,0)');
-  roundRect(x, y, w, h, tubeR);
-  ctx.fillStyle = rim;
-  ctx.fill();
-
-  ctx.restore();
-}
-
-// ─── Draw colon ───────────────────────────────────────────────────────────────
-function drawColon(x, y, w, h, now) {
-  const cx   = x + w / 2;
-  const dotR = Math.max(3.5, w * 0.14);
-  const y1   = y + h * 0.34;
-  const y2   = y + h * 0.66;
-
-  // Smooth 1Hz pulse
-  const pulse = (Math.sin(now * Math.PI * 0.002) + 1) * 0.5;
-  const alpha = 0.35 + pulse * 0.65;
-
-  ctx.save();
-
-  for (const dy of [y1, y2]) {
-    // Ambient glow
-    ctx.globalAlpha = alpha * 0.55;
-    const ag = ctx.createRadialGradient(cx, dy, 0, cx, dy, dotR * 5);
-    ag.addColorStop(0,   `rgba(${PAL.ambientRgb},0.18)`);
-    ag.addColorStop(1,   `rgba(${PAL.ambientRgb},0)`);
-    ctx.fillStyle = ag;
-    ctx.fillRect(cx - dotR * 5, dy - dotR * 5, dotR * 10, dotR * 10);
-
-    // Glow halo
-    ctx.globalAlpha = alpha;
-    ctx.shadowColor = PAL.outer;
-    ctx.shadowBlur  = 14;
-    ctx.fillStyle   = PAL.core;
-    ctx.beginPath();
-    ctx.arc(cx, dy, dotR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Bright dot center
-    ctx.shadowBlur  = 4;
-    ctx.shadowColor = PAL.bright;
-    ctx.fillStyle   = PAL.bright;
-    ctx.beginPath();
-    ctx.arc(cx, dy, dotR * 0.52, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.restore();
-}
-
-// ─── Update ───────────────────────────────────────────────────────────────────
-function update(now, dt) {
-  // Detect second boundary and update target digits
-  const calSec = new Date().getSeconds();
-  if (calSec !== lastCalSec) {
-    lastCalSec = calSec;
-    const digits = getDigits();
-    for (let i = 0; i < NUM_TUBES; i++) {
-      if (digits[i] !== targetDigit[i] && !poisonActive[i]) {
-        startPoison(i, displayDigit[i], digits[i]);
-        targetDigit[i] = digits[i];
+  // Periodic anti-poisoning sweep
+  if (P_POISON > 0) {
+    if (!poisonSweepActive) {
+      poisonSweepTimer -= dt * P_POISON;
+      if (poisonSweepTimer <= 0) {
+        poisonSweepActive = true;
+        poisonElapsed = 0;
+      }
+    } else {
+      poisonElapsed += dt;
+      const totalDur = 1.6 + n * 0.24;
+      let allDone = true;
+      for (let i = 0; i < n; i++) {
+        const lockAt = 0.9 + i * 0.24;
+        if (poisonElapsed < lockAt) {
+          poisonDisplay[i] = Math.floor(poisonElapsed * 18 + i * 3) % 10;
+          allDone = false;
+        } else {
+          poisonDisplay[i] = clockInfo.digits[i];
+        }
+      }
+      if (allDone || poisonElapsed > totalDur) {
+        poisonSweepActive = false;
+        poisonSweepTimer = 38;
       }
     }
+  } else {
+    poisonSweepActive = false;
   }
 
-  // Advance cathode poisoning sequences
-  for (let i = 0; i < NUM_TUBES; i++) {
-    if (!poisonActive[i]) continue;
-    poisonTimer[i] += dt;
-    while (poisonTimer[i] >= POISON_STEP && poisonActive[i]) {
-      poisonTimer[i] -= POISON_STEP;
-      poisonSeq[i].shift();
-      if (poisonSeq[i].length === 0) {
-        poisonActive[i]  = false;
-        displayDigit[i]  = targetDigit[i];
-      } else {
-        poisonShown[i] = poisonSeq[i][0];
-      }
+  for (let i = 0; i < n; i++) {
+    const target = poisonSweepActive ? poisonDisplay[i] : clockInfo.digits[i];
+    if (target !== curDigits[i]) {
+      prevDigits[i] = curDigits[i];
+      curDigits[i] = target;
+      fadeAge[i] = 0;
     }
-  }
+    fadeAge[i] = Math.min(1, fadeAge[i] + dt * 5.2);
 
-  // Per-tube flicker
-  if (P_FLICKER > 0) {
-    for (let i = 0; i < NUM_TUBES; i++) {
-      if (now >= flickNext[i]) {
-        // Dip alpha briefly
-        flickTarget[i] = 0.25 + Math.random() * 0.55;
-        flickRemain[i] = 25 + Math.random() * 90;
-        // Schedule next, inversely proportional to intensity
-        flickNext[i] = now + (3500 + Math.random() * 7000) / P_FLICKER;
-      }
-      if (flickRemain[i] > 0) {
-        flickRemain[i] -= dt;
-        if (flickRemain[i] <= 0) flickTarget[i] = 1;
-      }
-      // Smooth lerp toward target
-      flickAlpha[i] += (flickTarget[i] - flickAlpha[i]) * 0.30;
+    // dt-independent 60Hz hum + aged-ballast flicker
+    flickTimer[i] -= dt;
+    if (flickTimer[i] <= 0) {
+      flickTimer[i] = 0.04 + Math.random() * 0.14;
+      const dip = P_FLICKER > 0 && Math.random() < 0.08 * P_FLICKER ? Math.random() * 0.28 * P_FLICKER : 0;
+      flickTarget[i] = clamp(1 - dip + (Math.random() - 0.5) * 0.06 * P_FLICKER, 0.45, 1.08);
+    }
+    const hum = 1 + Math.sin(simTime * 112 + i * 1.9) * 0.018;
+    flicker[i] = lerp(flicker[i], flickTarget[i] * hum, 1 - Math.exp(-dt * 18));
+  }
+}
+
+// ─── Resize (0×0 Safe) ───────────────────────────────────────────────────────
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 42), 9, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.12;
+  COLS = Math.max(46, Math.floor(W / CW));
+  ROWS = Math.max(20, Math.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+
+  glyphCache.clear();
+  layout = computeLayout();
+  paintBackdrop();
+}
+
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => {
+    glyphCache.clear();
+    if (W >= 4 && H >= 4) {
+      ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+      const m = ctx.measureText('M').width;
+      if (m > 0) CW = m;
+      layout = computeLayout();
+      paintBackdrop();
+    }
+  });
+}
+
+// ─── Rendering ───────────────────────────────────────────────────────────────
+function drawDigitBitmap(digit, tube, col, alpha, chOverride) {
+  const rows = DIGITS[String(digit)];
+  if (!rows || alpha <= 0.015) return;
+  const dw = rows[0].length, dh = rows.length;
+  const innerW = tube.w - 3, innerH = tube.h - 3;
+  const scaleX = innerW / dw, scaleY = innerH / dh;
+  const s = Math.min(scaleX, scaleY);
+  const startX = tube.cx - (dw * s - s) / 2;
+  const startY = tube.cy - (dh * s - s) / 2;
+
+  for (let r = 0; r < dh; r++) {
+    for (let c = 0; c < dw; c++) {
+      if (rows[r][c] !== '#') continue;
+      const gx = startX + c * s;
+      const gy = startY + r * s;
+      stamp(chOverride || '█', gx, gy, col, alpha);
     }
   }
 }
 
-// ─── Draw ─────────────────────────────────────────────────────────────────────
-function draw(now) {
+function renderGlow() {
+  if (P_GLOW <= 0.01 || !layout) return;
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+
+  for (let i = 0; i < layout.tubes.length; i++) {
+    const t = layout.tubes[i];
+    const gx = ((t.cx + 0.5) * CW) / GLOW_SCALE;
+    const gy = ((t.cy + 0.5) * CH) / GLOW_SCALE;
+    const rx = (t.w * CW * 0.95) / GLOW_SCALE;
+    const ry = (t.h * CH * 0.72) / GLOW_SCALE;
+    const fl = flicker[i] * P_GLOW;
+
+    const rg = gctx.createRadialGradient(gx, gy, 0, gx, gy, Math.max(rx, ry));
+    rg.addColorStop(0, css(PAL.mid, 0.34 * fl));
+    rg.addColorStop(0.45, css(PAL.halo, 0.16 * fl));
+    rg.addColorStop(1, css(PAL.halo, 0));
+    gctx.fillStyle = rg;
+    gctx.fillRect(gx - rx * 1.4, gy - ry * 1.4, rx * 2.8, ry * 2.8);
+
+    // Warm inverted neon reflection on desk chassis top
+    if (P_CHASSIS !== 'floating') {
+      const refY = ((layout.baseRow + 1.8) * CH) / GLOW_SCALE;
+      const rr = rx * 0.85;
+      const rg2 = gctx.createRadialGradient(gx, refY, 0, gx, refY, rr);
+      rg2.addColorStop(0, css(PAL.mid, 0.20 * fl));
+      rg2.addColorStop(1, css(PAL.halo, 0));
+      gctx.fillStyle = rg2;
+      gctx.fillRect(gx - rr, refY - rr * 0.6, rr * 2, rr * 1.2);
+    }
+  }
+  gctx.globalCompositeOperation = 'source-over';
+}
+
+function render() {
+  if (!W || !H || !layout) return;
   ctx.clearRect(0, 0, W, H);
 
-  // Background
-  ctx.fillStyle = PAL.bg;
-  ctx.fillRect(0, 0, W, H);
+  // Offscreen volumetric neon bloom + desk reflections
+  renderGlow();
+  if (P_GLOW > 0.01) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(glowLayer, 0, 0, W, H);
+    ctx.restore();
+  }
 
-  // Vignette to frame the clock
-  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.18, W / 2, H / 2, H * 0.85);
-  vig.addColorStop(0,   'rgba(0,0,0,0)');
-  vig.addColorStop(1,   'rgba(0,0,0,0.60)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
+  // Tubes: hexagonal anode mesh, stacked cathode silhouettes, active plasma filament
+  for (let i = 0; i < layout.tubes.length; i++) {
+    const t = layout.tubes[i];
+    const active = curDigits[i];
+    const prev = prevDigits[i];
+    const fade = fadeAge[i];
+    const fl = flicker[i];
+    const activeDepth = IN18_ORDER.indexOf(active);
 
-  for (const el of elements) {
-    if (el.type === 'colon') {
-      if (P_TUBE_COLONS) {
-        const pulse = (Math.sin(now * Math.PI * 0.002) + 1) * 0.5;
-        drawTube(el.x, el.y, el.w, el.h, ':', 0.65 + pulse * 0.35, false);
-      } else {
-        drawColon(el.x, el.y, el.w, el.h, now);
+    // Hexagonal anode wire mesh subtly lit from within
+    const meshCol = mix(PAL.wire, PAL.mid, 0.16 * fl);
+    for (let r = t.y + 1; r < t.y + t.h - 1; r++) {
+      for (let c = t.x + 2; c < t.x + t.w - 1; c++) {
+        if ((c + r) % 2 === 0) {
+          stamp((r % 2 === 0 ? '/' : '\\'), c, r, meshCol, ST.meshAlpha * 0.45);
+        }
       }
-    } else {
-      const i = el.index;
-      const d = poisonActive[i] ? poisonShown[i] : displayDigit[i];
-      drawTube(el.x, el.y, el.w, el.h, d, flickAlpha[i]);
+    }
+
+    // Back cathodes (behind active digit)
+    for (let d = 0; d < IN18_ORDER.length; d++) {
+      const digit = IN18_ORDER[d];
+      if (digit === active || d <= activeDepth) continue;
+      drawDigitBitmap(digit, t, PAL.wire, 0.10, '·');
+    }
+
+    // Previous digit ionization decay
+    if (fade < 1 && prev !== active) {
+      drawDigitBitmap(prev, t, PAL.mid, (1 - fade) * 0.55 * fl, '▒');
+    }
+
+    // Active glowing digit: outer neon plasma -> bright mid -> incandescent filament core
+    const curAlpha = clamp((0.35 + fade * 0.65) * fl, 0.2, 1);
+    drawDigitBitmap(active, t, PAL.halo, curAlpha * 0.52, '▓');
+    drawDigitBitmap(active, t, PAL.mid, curAlpha * 0.88, '█');
+    drawDigitBitmap(active, t, PAL.core, curAlpha * 0.62, '┼');
+
+    // Front cathodes (in front of active digit) subtly occlude with dark wire silhouette
+    for (let d = 0; d < activeDepth; d++) {
+      const digit = IN18_ORDER[d];
+      if (digit === active) continue;
+      drawDigitBitmap(digit, t, PAL.wire, 0.14, ':');
     }
   }
-}
 
-// ─── Loop ─────────────────────────────────────────────────────────────────────
-let lastTs = 0;
-
-function frame(now) {
-  const dt = Math.min(now - lastTs, 100);
-  lastTs = now;
-  update(now, dt);
-  draw(now);
-  requestAnimationFrame(frame);
-}
-
-function start() {
-  resize();
-  // Seed display with current time — no flash of zeros
-  const digits = getDigits();
-  for (let i = 0; i < NUM_TUBES; i++) {
-    displayDigit[i] = digits[i];
-    targetDigit[i]  = digits[i];
+  // INS-1 neon separator bulbs or colon tubes
+  const colonPulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.cos((clockInfo.ms / 1000) * Math.PI * 2), 1.4);
+  for (const cx of layout.colons) {
+    const rTop = layout.topRow + Math.round(layout.tubeH * 0.34);
+    const rBot = layout.topRow + Math.round(layout.tubeH * 0.66);
+    if (P_COLONS) {
+      for (let r = layout.topRow + 2; r < layout.baseRow - 1; r++) {
+        stamp('│', cx - 1, r, [110, 118, 126], 0.35);
+        stamp('│', cx + 1, r, [110, 118, 126], 0.35);
+      }
+    }
+    stamp('◉', cx, rTop, PAL.mid, colonPulse * 0.92);
+    stamp('·', cx, rTop, PAL.core, colonPulse * 0.95);
+    stamp('◉', cx, rBot, PAL.mid, colonPulse * 0.92);
+    stamp('·', cx, rBot, PAL.core, colonPulse * 0.95);
   }
-  lastTs = performance.now();
-  requestAnimationFrame(frame);
-  setTimeout(() => { canvas.style.opacity = '1'; }, 120);
+
+  // Optional Date & AM/PM strip below chassis
+  const infoRow = layout.baseRow + layout.chassisH + 2;
+  if (infoRow < ROWS) {
+    const parts = [];
+    if (P_TIME_FMT === '12h') parts.push(clockInfo.isPM ? 'PM' : 'AM');
+    if (P_DATE) parts.push(clockInfo.dateStr);
+    if (parts.length) {
+      const txt = parts.join('   ·   ');
+      const sx = Math.floor((COLS - txt.length) / 2);
+      for (let i = 0; i < txt.length; i++) {
+        stamp(txt[i], sx + i, infoRow, mix(PAL.wire, PAL.mid, 0.58), 0.72);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
-// Wait for font before first paint so digit sizing is accurate
-if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(start);
+// ─── Main Loop & Startup ─────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  update(0.016);
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
+}
+
+if (START_AT > 0) {
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+} else if (DELAYED_START) {
+  setTimeout(startAnimation, 3500);
 } else {
-  setTimeout(start, 250);
+  startAnimation();
 }
 </script>
 </body>

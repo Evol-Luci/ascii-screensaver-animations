@@ -1,1569 +1,692 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Terrarium</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Terrarium</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #070a08;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #terrarium-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(8, 14, 10, 0.92);
-            border: 1px solid rgba(80, 160, 110, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #7ab090;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #40c080;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #305838;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(80, 160, 110, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #40c080; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="terrarium-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// ─── Screensaver mode ──────────────────────────────────────────────────────────
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Terrarium v2.0 — A living botanical ecosystem sealed in a handcrafted glass vessel.
+//
+// - Three contoured pure-text vessels: jar (corked bell jar), wardian (Victorian
+//   conservatory), and dome (cloche on wood plinth) with specular glass reflections.
+// - Layered substrate cross-section (pebbles, charcoal seam, mycelium humus, moss).
+// - Viewport-scaled flora (unfurling ferns, climbing ivy, saplings/succulents,
+//   spore-puffing mushrooms, seasonal blossoms) across four seasons & sunbeams.
+// - Closed-loop condensation beads & wet streaks, articulated snails, isopods,
+//   foraging ants, nocturnal fireflies, and a patrolling centipede.
 
-const P_SPEED          = parseFloat(_params.get('speed')        || '1');
-const P_PALETTE        = _params.get('palette')                 || 'mossy';
-const P_PLANT_DENSITY  = Math.max(1, Math.min(5, parseInt(_params.get('plantDensity') || '3', 10)));
-const P_CONDENSATION   = parseFloat(_params.get('condensation') || '1.0');
-const P_GROWTH_CYCLE   = _params.get('growthCycle')             || 'loop';
-const P_CYCLE_TIME     = parseFloat(_params.get('cycleTime')    || '8');
-const P_SEASON_TIME    = parseFloat(_params.get('seasonTime')   || '24');
-const P_FAUNA_RATE     = parseFloat(_params.get('faunaRate')    || '1');
-const P_PREDATOR_RATE  = parseFloat(_params.get('predatorRate') || '1');
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// ─── Canvas ────────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('terrarium-canvas');
-const ctx    = canvas.getContext('2d');
-
-const FONT_SIZE = 16;
-let CHAR_W = 9.6, CHAR_H = 20;
-let cols = 0, rows = 0;
-let W = 0, H = 0;
-
-function resize() {
-    canvas.width  = W = window.innerWidth;
-    canvas.height = H = window.innerHeight;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
-    cols = Math.floor(W / CHAR_W);
-    rows = Math.floor(H / CHAR_H);
-    computeTerrariumGeometry();
-    generateSoilPattern();
-    if (plants.length) spawnPlants();
-    if (condensationDroplets.length) spawnCondensationDroplets();
-    for (const r of rainDrops) {
-        r.col = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, r.col));
-        r.y   = Math.min(soilTopRow - 1,   Math.max(glassTopRow + 1,  r.y));
-    }
-    for (const s of seeds) {
-        s.col = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, s.col));
-        s.y   = Math.min(soilTopRow,        Math.max(glassTopRow + 1,  s.y));
-    }
-    for (const l of litter) {
-        l.col = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, l.col));
-        l.row = Math.min(glassBottomRow - 1, Math.max(soilTopRow, l.row));
-    }
-    // prune mycelium cells that fell outside the new soil band
-    for (const key of [...mycelium.keys()]) {
-        const ci = key.indexOf(',');
-        const c = parseInt(key), r = parseInt(key.slice(ci + 1));
-        if (c <= glassLeftCol || c >= glassRightCol || r < soilTopRow || r >= glassBottomRow) mycelium.delete(key);
-    }
-    for (const m of mushrooms) {
-        m.col = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, m.col));
-        m.row = Math.min(glassBottomRow - 1, Math.max(soilTopRow, m.row));
-    }
-    for (const d of detritivores) {
-        d.x = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, d.x));
-        d.y = Math.min(glassBottomRow - 1, Math.max(soilTopRow, d.y));
-    }
-    for (const g of grazers) {
-        g.x = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, g.x));
-        g.y = Math.min(glassBottomRow - 1, Math.max(glassTopRow + 1, g.y));
-        if (g.plant && plants.indexOf(g.plant) < 0) { g.plant = null; g.state = 'SEEK'; g.y = soilTopRow; }
-    }
-    if (centipede) for (const seg of centipede.body) {
-        seg.x = Math.min(glassRightCol + 1, Math.max(glassLeftCol - 1, seg.x));
-        seg.y = Math.min(glassBottomRow - 1, Math.max(soilTopRow - 0.5, seg.y));
-    }
-    if (nest) {
-        nest.col = Math.min(glassRightCol - 2, Math.max(glassLeftCol + 2, nest.col));
-        nest.row = soilTopRow;
-        for (const a of ants) {
-            a.x = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, a.x));
-            a.y = soilTopRow;
-        }
-        pheromone.clear();   // trail coordinates no longer match the new soil band
-    }
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
 }
-window.addEventListener('resize', resize);
-
-// ─── Terrarium glass geometry ───────────────────────────────────────────────────
-let glassLeftCol = 0, glassRightCol = 0, glassTopRow = 0, glassBottomRow = 0;
-let soilTopRow = 0;
-
-function computeTerrariumGeometry() {
-    const marginColsX = Math.max(4, Math.floor(cols * 0.12));
-    const marginRowsY = Math.max(3, Math.floor(rows * 0.08));
-    glassLeftCol    = marginColsX;
-    glassRightCol   = cols - marginColsX;
-    glassTopRow     = marginRowsY;
-    glassBottomRow  = rows - marginRowsY;
-    soilTopRow      = glassBottomRow - Math.max(3, Math.floor((glassBottomRow - glassTopRow) * 0.22));
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
 }
 
-// ─── Glass outline ──────────────────────────────────────────────────────────────
-const GLASS_COLOR = 'rgba(140, 190, 210, 0.35)';
-const GLASS_EDGE_GLOW = 'rgba(180, 220, 230, 0.12)';
+const P_SPEED    = numParam('speed', 1, 0.2, 4);
+const P_PALETTE  = _params.get('palette') || 'mossy';
+const P_VESSEL   = ['jar', 'wardian', 'dome'].includes(_params.get('vessel')) ? _params.get('vessel') : 'jar';
+const P_PLANTS   = clamp(Math.round(numParam('plantDensity', 3, 1, 6)), 1, 6);
+const P_CONDENSE = numParam('condensation', 1, 0, 2);
+const P_GROWTH   = _params.get('growthCycle') === 'static' ? 'static' : 'loop';
+const P_CYCLE    = numParam('cycleTime', 8, 0, 30);      // minutes per day-night cycle
+const P_SEASON   = numParam('seasonTime', 24, 0, 120);   // minutes per year of seasons
+const P_FAUNA    = numParam('faunaRate', 1, 0, 3);
+const P_PREDATOR = numParam('predatorRate', 1, 0, 3);
 
-function drawGlassOutline() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = GLASS_COLOR;
-
-    ctx.fillText('╭', glassLeftCol * CHAR_W, glassTopRow * CHAR_H);
-    ctx.fillText('╮', glassRightCol * CHAR_W, glassTopRow * CHAR_H);
-    for (let c = glassLeftCol + 1; c < glassRightCol; c++) {
-        ctx.fillText('─', c * CHAR_W, glassTopRow * CHAR_H);
-    }
-    for (let r = glassTopRow + 1; r < glassBottomRow; r++) {
-        ctx.fillText('│', glassLeftCol * CHAR_W, r * CHAR_H);
-        ctx.fillText('│', glassRightCol * CHAR_W, r * CHAR_H);
-    }
-    ctx.fillText('╰', glassLeftCol * CHAR_W, glassBottomRow * CHAR_H);
-    ctx.fillText('╯', glassRightCol * CHAR_W, glassBottomRow * CHAR_H);
-    for (let c = glassLeftCol + 1; c < glassRightCol; c++) {
-        ctx.fillText('─', c * CHAR_W, glassBottomRow * CHAR_H);
-    }
-
-    const gx0 = glassLeftCol * CHAR_W, gx1 = glassRightCol * CHAR_W;
-    const gy0 = glassTopRow * CHAR_H, gy1 = glassBottomRow * CHAR_H;
-    ctx.fillStyle = GLASS_EDGE_GLOW;
-    ctx.fillRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
-}
-
-// ─── Soil + moss base ───────────────────────────────────────────────────────────
-let soilGlyphs = [];
-const SOIL_CHARS = ['.', ',', '·', '°', '▒'];
-const MOSS_CHARS = ['"', "'", '~', '░'];
-
-function generateSoilPattern() {
-    soilGlyphs = [];
-    for (let row = soilTopRow; row < glassBottomRow; row++) {
-        const rowNorm = (row - soilTopRow) / Math.max(1, glassBottomRow - soilTopRow);
-        for (let col = glassLeftCol + 1; col < glassRightCol; col++) {
-            if (Math.random() < 0.55) {
-                const isMossLayer = rowNorm < 0.35;
-                const char = isMossLayer
-                    ? MOSS_CHARS[Math.floor(Math.random() * MOSS_CHARS.length)]
-                    : SOIL_CHARS[Math.floor(Math.random() * SOIL_CHARS.length)];
-                soilGlyphs.push({ col, row, char, moss: isMossLayer });
-            }
-        }
-    }
-}
-
-function drawSoilAndMoss() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    const soilCol = rgbStr(lerpRGB(C._soilDry, C._soilWet, soilMoisture));
-    const mossLerp = lerpRGB(parseRGB('#3a6a3e'), parseRGB('#2a5230'), soilMoisture);
-    const mossCol = rgbStr(mossLerp);
-    for (const g of soilGlyphs) {
-        ctx.globalAlpha = g.moss ? 0.85 : 0.7;
-        ctx.fillStyle = g.moss ? mossCol : soilCol;
-        ctx.fillText(g.char, g.col * CHAR_W, g.row * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Background day/night/warmth wash ────────────────────────────────────────────
-function drawBackgroundWash() {
-    const night = (1 - lightLevel);
-    if (night > 0.01) {
-        ctx.globalAlpha = night * 0.5;
-        ctx.fillStyle = rgbStr(C._nightTint);
-        ctx.fillRect(0, 0, W, H);
-    }
-    if (warmthLevel > 0.01) {
-        ctx.globalAlpha = warmthLevel * 0.12;
-        ctx.fillStyle = rgbStr(C._warmTint);
-        ctx.fillRect(0, 0, W, H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Plant palettes ─────────────────────────────────────────────────────────────
 const PALETTES = {
-    mossy: {
-        stem:      ['#2a4a1a', '#34581f', '#3d6024'],
-        twig:      ['#4a7a2a', '#578a30', '#609038'],
-        leafDark:  ['#1e4a1e', '#225522', '#1a4018'],
-        leafMid:   ['#3a8a30', '#449438', '#4ea03e'],
-        leafLight: ['#6ec850', '#7ed860', '#8ee870'],
-        nightTint: '#0a1420', warmTint: '#3a2410',
-        soilWet: '#241a10', soilDry: '#4a3422',
-        myc: '#9aa890', mushCap: '#b8503a', mushStem: '#d8cab0',
-        litter: '#6a5238', detritivore: '#8a7a60', grazer: '#b0a85a',
-        predator: '#b03a28', ant: '#8a5a32', seed: '#d8c878',
-    },
-    tropical: {
-        stem:      ['#2a3a1a', '#34481f', '#3d5024'],
-        twig:      ['#4a6a2a', '#5a7a30', '#688838'],
-        leafDark:  ['#0a5a3a', '#0e6840', '#0a5030'],
-        leafMid:   ['#18a060', '#20b070', '#28c078'],
-        leafLight: ['#50e0a0', '#60f0b0', '#78ffc0'],
-        nightTint: '#06141c', warmTint: '#2a2810',
-        soilWet: '#1a160e', soilDry: '#3d3020',
-        myc: '#90b0a0', mushCap: '#d05060', mushStem: '#e0d8c0',
-        litter: '#5a4a30', detritivore: '#7a8a70', grazer: '#a8c060',
-        predator: '#c04040', ant: '#7a5030', seed: '#c0e890',
-    },
-    desert: {
-        stem:      ['#5a4a2a', '#6a5832', '#785f38'],
-        twig:      ['#8a7040', '#9a8048', '#a89050'],
-        leafDark:  ['#5a7a30', '#688838', '#4a6a28'],
-        leafMid:   ['#8aaa50', '#9aba58', '#a8c860'],
-        leafLight: ['#c0d880', '#d0e890', '#e0f0a0'],
-        nightTint: '#101424', warmTint: '#4a3014',
-        soilWet: '#3a2c18', soilDry: '#6a5230',
-        myc: '#c0b890', mushCap: '#c87040', mushStem: '#e8dcb8',
-        litter: '#8a6e40', detritivore: '#a89060', grazer: '#c8b060',
-        predator: '#b85028', ant: '#6a4622', seed: '#e8d088',
-    },
-    autumn: {
-        stem:      ['#4a3018', '#5a3a20', '#684228'],
-        twig:      ['#8a5020', '#9a5828', '#a86030'],
-        leafDark:  ['#8a3000', '#9a3808', '#a04010'],
-        leafMid:   ['#d06010', '#e07018', '#f08020'],
-        leafLight: ['#ffb040', '#ffc050', '#ffd060'],
-        nightTint: '#1a1018', warmTint: '#5a2c0c',
-        soilWet: '#2c1c10', soilDry: '#523622',
-        myc: '#b0a080', mushCap: '#d85820', mushStem: '#e8d4a8',
-        litter: '#7a5028', detritivore: '#9a7848', grazer: '#c89048',
-        predator: '#c84818', ant: '#6a3818', seed: '#f0c060',
-    },
-    mono: {
-        stem:      ['#3a3a3a', '#484848', '#555555'],
-        twig:      ['#666666', '#757575', '#848484'],
-        leafDark:  ['#555555', '#606060', '#4a4a4a'],
-        leafMid:   ['#888888', '#909090', '#9a9a9a'],
-        leafLight: ['#cccccc', '#d5d5d5', '#e0e0e0'],
-        nightTint: '#10141a', warmTint: '#2a2a2a',
-        soilWet: '#2a2a2a', soilDry: '#4a4a4a',
-        myc: '#9a9a9a', mushCap: '#b0b0b0', mushStem: '#d0d0d0',
-        litter: '#6a6a6a', detritivore: '#888888', grazer: '#a8a8a8',
-        predator: '#c0c0c0', ant: '#707070', seed: '#d8d8d8',
-    },
+  mossy: {
+    bgIn: [24, 34, 26], bgOut: [8, 12, 9], glass: [188, 224, 206], beam: [232, 248, 206],
+    cork: [148, 108, 68], soil: [78, 56, 40], charcoal: [52, 54, 56], pebble: [122, 126, 118],
+    moss: [74, 158, 86], leaf: [62, 168, 82], autumn: [198, 118, 54], blossom: [248, 214, 218],
+    stem: [118, 92, 62], fungi: [216, 198, 166], firefly: [232, 248, 116], critter: [198, 162, 112], pred: [196, 88, 58],
+  },
+  tropical: {
+    bgIn: [16, 36, 34], bgOut: [5, 13, 12], glass: [168, 234, 226], beam: [212, 250, 228],
+    cork: [132, 92, 56], soil: [66, 46, 36], charcoal: [46, 52, 52], pebble: [112, 126, 122],
+    moss: [44, 178, 112], leaf: [48, 198, 122], autumn: [214, 154, 58], blossom: [255, 118, 158],
+    stem: [92, 112, 62], fungi: [244, 184, 128], firefly: [142, 255, 218], critter: [232, 168, 96], pred: [228, 96, 72],
+  },
+  desert: {
+    bgIn: [36, 26, 18], bgOut: [12, 8, 5], glass: [224, 212, 186], beam: [255, 228, 172],
+    cork: [162, 118, 72], soil: [148, 108, 66], charcoal: [82, 66, 52], pebble: [168, 146, 114],
+    moss: [128, 148, 86], leaf: [108, 168, 98], autumn: [204, 132, 72], blossom: [252, 162, 108],
+    stem: [136, 114, 78], fungi: [218, 182, 132], firefly: [255, 214, 128], critter: [214, 162, 102], pred: [204, 98, 62],
+  },
+  autumn: {
+    bgIn: [36, 24, 18], bgOut: [12, 8, 6], glass: [222, 210, 196], beam: [255, 206, 142],
+    cork: [146, 98, 58], soil: [78, 50, 34], charcoal: [54, 46, 44], pebble: [132, 116, 102],
+    moss: [124, 142, 68], leaf: [218, 116, 46], autumn: [198, 58, 42], blossom: [252, 196, 92],
+    stem: [104, 76, 52], fungi: [214, 152, 112], firefly: [255, 212, 98], critter: [208, 148, 96], pred: [192, 68, 46],
+  },
+  bioluminescent: {
+    bgIn: [10, 20, 28], bgOut: [4, 7, 12], glass: [142, 218, 224], beam: [112, 232, 226],
+    cork: [92, 82, 96], soil: [44, 42, 58], charcoal: [36, 38, 48], pebble: [86, 108, 122],
+    moss: [44, 188, 162], leaf: [56, 212, 186], autumn: [148, 118, 248], blossom: [188, 128, 255],
+    stem: [72, 112, 122], fungi: [84, 248, 234], firefly: [98, 255, 232], critter: [164, 218, 242], pred: [252, 112, 198],
+  },
+  victorian: {
+    bgIn: [24, 28, 22], bgOut: [9, 10, 8], glass: [198, 178, 128], beam: [248, 224, 168],
+    cork: [168, 132, 72], soil: [72, 52, 38], charcoal: [52, 48, 42], pebble: [128, 120, 102],
+    moss: [68, 146, 82], leaf: [54, 156, 84], autumn: [186, 132, 54], blossom: [246, 224, 176],
+    stem: [128, 102, 62], fungi: [216, 196, 146], firefly: [252, 222, 128], critter: [198, 164, 108], pred: [196, 98, 56],
+  },
+  mono: {
+    bgIn: [26, 26, 28], bgOut: [9, 9, 10], glass: [196, 196, 196], beam: [228, 228, 228],
+    cork: [132, 132, 132], soil: [74, 74, 74], charcoal: [48, 48, 48], pebble: [126, 126, 126],
+    moss: [148, 148, 148], leaf: [176, 176, 176], autumn: [142, 142, 142], blossom: [242, 242, 242],
+    stem: [112, 112, 112], fungi: [212, 212, 212], firefly: [248, 248, 248], critter: [198, 198, 198], pred: [232, 232, 232],
+  },
 };
-const C = PALETTES[P_PALETTE] || PALETTES.mossy;
+const PAL = PALETTES[P_PALETTE] || PALETTES.mossy;
+document.body.style.background = `rgb(${PAL.bgOut[0]},${PAL.bgOut[1]},${PAL.bgOut[2]})`;
 
-function rnd(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function coin(p = 0.5) { return Math.random() < p; }
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
 
-// ─── Color helpers ───────────────────────────────────────────────────────────────
-function parseRGB(s) {
-    if (s[0] === '#') {
-        const n = parseInt(s.slice(1), 16);
-        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    }
-    const m = s.match(/(\d+(\.\d+)?)/g);
-    return [parseFloat(m[0]), parseFloat(m[1]), parseFloat(m[2])];
-}
-function lerp(a, b, t) { return a + (b - a) * t; }
-function lerpRGB(c1, c2, t) {
-    return [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
-}
-function rgbStr(c, a) {
-    return a === undefined
-        ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`
-        : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
-}
-C._nightTint = parseRGB(C.nightTint);  C._warmTint = parseRGB(C.warmTint);
-C._soilWet   = parseRGB(C.soilWet);    C._soilDry  = parseRGB(C.soilDry);
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowLayer = document.createElement('canvas');
+const gctx = glowLayer.getContext('2d');
+const GLOW_SCALE = 4;
 
-// ─── Environmental coupling bus ──────────────────────────────────────────────────
-let dayPhase = 0.5, lightLevel = 1, warmthLevel = 0;
-let seasonPhase = 0.0, seasonWetness = 0.6;
-let humidity = 0.5, soilMoisture = 0.6, soilNutrients = 0.6, vitality = 0.6;
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13.4, COLS = 0, ROWS = 0;
+let V = null; // vessel geometry in grid cells
 
-function computeVitality() {
-    vitality = Math.max(0.15, Math.min(1,
-        0.15 + 0.85 * soilMoisture * soilNutrients * (0.4 + 0.6 * lightLevel) * (0.5 + 0.5 * seasonWetness)));
-    return vitality;
-}
-
-function updateEnvironment(scaledDt) {
-    if (P_CYCLE_TIME > 0) { dayPhase = (dayPhase + scaledDt / (P_CYCLE_TIME * 60000)) % 1; }
-    else dayPhase = 0.5;
-    lightLevel  = 0.5 - 0.5 * Math.cos(dayPhase * Math.PI * 2);
-    warmthLevel = Math.abs(Math.sin(dayPhase * Math.PI * 2));
-
-    if (P_SEASON_TIME > 0) {
-        seasonPhase = (seasonPhase + scaledDt / (P_SEASON_TIME * 60000)) % 1;
-        seasonWetness = 0.5 - 0.5 * Math.cos(seasonPhase * Math.PI * 2);
-    } else seasonWetness = 0.6;
-
-    updateWaterCycle(scaledDt);
-    computeVitality();
+const glyphCache = new Map();
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.64 * Math.max(1, ch.length) + size * 0.36) + 2;
+    const h = Math.ceil(size * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr);
+    c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
 }
 
-// Water cycle — evaporation lifts soil moisture into the air as humidity;
-// humidity condenses on the glass (glassWater); when it overflows it rains,
-// returning water to the soil. A closed loop with seasonal dry-down.
-let glassWater = 0;
-let rainActive = false;
-let rainDrops  = [];
-
-function updateWaterCycle(scaledDt) {
-    if (rainActive) return;   // during rain, the soil refill is handled in updateAndDrawRain
-    // evaporation: light pulls moisture out of the soil and into the air
-    const ev = 0.00002 * scaledDt * lightLevel * soilMoisture;
-    humidity     = Math.min(1, humidity + ev * 3);
-    soilMoisture = Math.max(0, soilMoisture - ev);
-    // dry-season draws the soil down even without sun
-    soilMoisture = Math.max(0, soilMoisture - 0.000004 * scaledDt * (1 - seasonWetness) * lightLevel);
-    // groundwater wicks the soil back toward a seasonal baseline so it never
-    // fully desertifies (keeps the system recoverable even with rain disabled)
-    const floor = 0.12 + 0.18 * seasonWetness;
-    if (soilMoisture < floor) soilMoisture += (floor - soilMoisture) * 0.00004 * scaledDt;
-    // condensation collects on the glass, proportional to humidity
-    if (P_CONDENSATION > 0) {
-        glassWater += 0.00003 * scaledDt * humidity;
-        if (glassWater > 1.0) startRain();
-    }
-    humidity     = Math.max(0, Math.min(1, humidity));
-    soilMoisture = Math.max(0, Math.min(1, soilMoisture));
+function stamp(ch, colIdx, rowIdx, col, alpha) {
+  if (alpha <= 0.015) return;
+  const s = sprite(ch, col, FS);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2, s.w, s.h);
 }
 
-function condensationTarget() {
-    return Math.round(8 * P_CONDENSATION * (0.3 + 0.7 * humidity));
+// ─── Vessel Geometry & Entities ──────────────────────────────────────────────
+function vesselBoundsAt(row) {
+  const { left, right, top, bottom, cx, hw } = V;
+  if (row < top || row > bottom) return null;
+  const t = (row - top) / Math.max(1, bottom - top);
+  if (P_VESSEL === 'dome') {
+    if (t < 0.35) {
+      const k = Math.sin((t / 0.35) * Math.PI * 0.5);
+      const span = Math.max(2, Math.round(hw * k));
+      return [Math.round(cx - span), Math.round(cx + span)];
+    }
+    return [left, right];
+  }
+  if (P_VESSEL === 'wardian') {
+    if (t < 0.24) {
+      const k = 0.24 + (t / 0.24) * 0.76;
+      const span = Math.max(3, Math.round(hw * k));
+      return [Math.round(cx - span), Math.round(cx + span)];
+    }
+    return [left, right];
+  }
+  // jar (corked bell jar)
+  if (t < 0.12) {
+    const span = Math.max(4, Math.round(hw * 0.42));
+    return [Math.round(cx - span), Math.round(cx + span)];
+  }
+  if (t < 0.24) {
+    const k = 0.42 + ((t - 0.12) / 0.12) * 0.58;
+    const span = Math.max(4, Math.round(hw * Math.pow(k, 0.7)));
+    return [Math.round(cx - span), Math.round(cx + span)];
+  }
+  return [left, right];
 }
 
-function startRain() {
-    rainActive = true;
-    rainDrops  = [];
-    const span = Math.max(2, glassRightCol - glassLeftCol - 2);
-    const n    = Math.max(8, Math.round(span * 0.5));
-    for (let i = 0; i < n; i++) {
-        rainDrops.push({
-            col:   glassLeftCol + 1 + Math.random() * span,
-            y:     glassTopRow + 1 + Math.random() * Math.max(1, soilTopRow - glassTopRow - 2),
-            speed: 0.25 + Math.random() * 0.25,
-            char:  RAIN_CHARS[Math.floor(Math.random() * RAIN_CHARS.length)],
-        });
-    }
+let plants = [], mushrooms = [], droplets = [], spores = [], fireflies = [], critters = [], predator = null;
+let predTimer = 26;
+let simTime = 0, dayPhase = 0.48, seasonPhase = 0.32, lightLevel = 1.0, nightGlow = 0.0;
+
+function computeVessel() {
+  const vw = clamp(Math.floor(COLS * 0.62), 34, 86);
+  const vh = clamp(Math.floor(ROWS * 0.80), 18, 42);
+  const left = Math.floor((COLS - vw) / 2);
+  const top = Math.max(2, Math.floor((ROWS - vh) / 2));
+  const bottom = top + vh;
+  const soilRows = clamp(Math.round(vh * 0.20), 4, 6);
+  const soilTop = bottom - soilRows;
+  V = { left, right: left + vw, top, bottom, cx: left + vw * 0.5, hw: vw * 0.5, soilRows, soilTop };
 }
 
-const RAIN_CHARS = ['│', '╿', '.', '│'];
-
-function updateAndDrawRain(scaledDt) {
-    if (!rainActive) return;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#9fc4d8';
-    for (let i = rainDrops.length - 1; i >= 0; i--) {
-        const r = rainDrops[i];
-        r.y += r.speed * (scaledDt / 16.67);
-        if (r.y >= soilTopRow) {
-            soilMoisture = Math.min(1, soilMoisture + 0.012);
-            rainDrops.splice(i, 1);
-            continue;
-        }
-        ctx.globalAlpha = 0.45 + Math.random() * 0.3;
-        ctx.fillText(r.char, r.col * CHAR_W, r.y * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-    if (rainDrops.length === 0) {
-        rainActive = false;
-        glassWater = 0;
-        humidity   = Math.max(0, humidity - 0.4);   // air dries out after a downpour
-    }
-}
-
-// ─── Plant generation (adapted from bonsai's generateTree/shoot/leafClump) ─────
-const LEAF_CHARS = ['*', '&', '"', "'", '`', ','];
-
-function generatePlant(originCol, originRow, maxHeightRows, padScale) {
-    const ops = [];
-
-    function put(x, y, char, color) {
-        x = Math.round(x);
-        y = Math.round(y);
-        if (x <= glassLeftCol || x >= glassRightCol || y <= glassTopRow || y > originRow) return;
-        ops.push({ x, y, char, color, key: `${x},${y}` });
-    }
-
-    function pad(cx, cy, w, h) {
-        for (let dy = -(h + 1); dy <= (h + 1); dy++) {
-            for (let dx = -(w + 1); dx <= (w + 1); dx++) {
-                const norm = (dx / w) * (dx / w) * 0.75 + (dy / h) * (dy / h) * 1.6;
-                if (norm > 1.2) continue;
-                const isEdge = norm > 0.80;
-                if (!coin(isEdge ? 0.5 : 0.85)) continue;
-                const col = Math.random() < 0.12
-                    ? rnd(C.leafLight)
-                    : Math.random() < 0.55 ? rnd(C.leafMid) : rnd(C.leafDark);
-                put(cx + dx, cy + dy, rnd(LEAF_CHARS), col);
-            }
-        }
-    }
-
-    function leafClump(cx, cy, padSz) {
-        const w = Math.max(2, padSz + 1 + Math.floor(Math.random() * 2));
-        const h = Math.max(1, Math.floor(padSz / 2) + 1);
-        pad(cx, cy, w, h);
-        if (padSz >= 2 && coin(0.6)) {
-            const ox = Math.round((Math.random() - 0.5) * w * 0.7);
-            pad(cx + ox, cy - 1, Math.max(1, w - 1), h);
-        }
-    }
-
-    function shoot(x, y, dx, life, depth, padSz) {
-        const origLife = life;
-        while (life > 0) {
-            life--;
-            const prog = 1 - life / origLife;
-            const mx = coin(prog < 0.6 ? 0.3 : 0.55) ? dx : 0;
-            const my = -1;
-            const ch = mx === 0 ? '|' : (mx < 0 ? '/' : '\\');
-            const col = depth === 0 ? (prog < 0.4 ? rnd(C.stem) : rnd(C.twig)) : rnd(C.twig);
-            put(x, y, ch, col);
-            x += mx;
-            y += my;
-
-            if (depth === 0 && life > 2 && coin(0.22)) {
-                const subLife = Math.max(2, Math.floor(life * 0.5));
-                shoot(x, y, coin() ? -1 : 1, subLife, 1, Math.max(1, padSz - 1));
-            }
-        }
-        leafClump(x, y, padSz);
-    }
-
-    const trunkH = Math.max(3, Math.min(7, maxHeightRows));
-    let sx = originCol, sy = originRow;
-    for (let i = 0; i < trunkH; i++) {
-        const wob = coin(0.15) ? (coin() ? -1 : 1) : 0;
-        put(sx, sy, wob === 0 ? '|' : (wob < 0 ? '/' : '\\'), rnd(C.stem));
-        if (i > 1 && i % 2 === 0 && coin(0.5)) {
-            const branchPad = Math.max(1, Math.round(padScale * 2));
-            shoot(sx, sy, coin() ? -1 : 1, 2 + Math.floor(Math.random() * 2), 0, branchPad);
-        }
-        sx += wob;
-        sy -= 1;
-    }
-
-    leafClump(sx, sy, Math.max(1, Math.round(padScale * 2.5)));
-
-    return ops;
-}
-
-// ─── Litter store (dead plant matter; shared substrate for fungi/fauna) ─────────
-const LITTER_CHARS = ['≈', '~', '*', '.'];
-const LITTER_CAP   = 120;
-let litter = [];          // {col,row,char,mass}
-let fertileCol = null;    // last spot a plant died — biases next germination
-
-function addLitter(col, mass) {
-    if (litter.length >= LITTER_CAP) return;
-    litter.push({
-        col:  Math.round(col),
-        row:  soilTopRow + Math.floor(Math.random() * 2),
-        char: rnd(LITTER_CHARS),
-        mass,
+function buildEcosystem() {
+  plants = [];
+  const innerL = V.left + 4, innerR = V.right - 4;
+  const maxH = Math.max(6, V.soilTop - V.top - 5);
+  const types = ['fern', 'sapling', 'ivy', 'fern', 'sapling', 'succulent'];
+  for (let i = 0; i < P_PLANTS; i++) {
+    const frac = P_PLANTS === 1 ? 0.5 : i / (P_PLANTS - 1);
+    const x = Math.round(lerp(innerL, innerR, clamp(frac + (hash(i * 17.3) - 0.5) * 0.12, 0.05, 0.95)));
+    plants.push({
+      x,
+      type: types[i % types.length],
+      height: Math.round(maxH * rand(0.42, 0.88)),
+      growth: P_GROWTH === 'static' ? 1 : rand(0.72, 1.0), // pre-seeded lushness
+      phase: rand(0, Math.PI * 2),
+      blossom: hash(i * 23.1) > 0.45,
+      side: i % 2 === 0 ? 1 : -1,
     });
-}
+  }
 
-function drawLitter() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.litter;
-    for (const l of litter) {
-        ctx.globalAlpha = 0.25 + 0.55 * Math.min(1, l.mass);
-        ctx.fillText(l.char, l.col * CHAR_W, l.row * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── PlantInstance: env-driven life cycle ──────────────────────────────────────
-// SPROUT → GROWING → MATURE → (SEEDING ↔ MATURE) → WILTING → litter
-const LEAF_SET = new Set(LEAF_CHARS);
-
-class PlantInstance {
-    constructor(originCol, maxHeightRows, padScale, slotIdx) {
-        this.originCol     = originCol;
-        this.maxHeightRows = maxHeightRows;
-        this.padScale      = padScale;
-        this.slotIdx       = slotIdx;
-        this.lifespan      = 70000 + Math.random() * 60000;   // ms (scaled) of MATURE life
-        this.start();
-    }
-
-    start() {
-        this.drawOps      = generatePlant(this.originCol, soilTopRow, this.maxHeightRows, this.padScale);
-        this.drawn        = new Map();
-        this.phase        = 'SPROUT';
-        this.growProgress = 0;
-        this.revealed     = 0;
-        this.health       = 1;
-        this.age          = 0;
-        this.wiltStress   = 0;
-        this.fadeAlpha    = 1;
-        this.seedTimer    = 6000 + Math.random() * 8000;
-        this.dead         = false;
-    }
-
-    // reveal drawOps up to floor(growProgress * len)
-    revealTo(progress) {
-        const target = Math.floor(Math.max(0, Math.min(1, progress)) * this.drawOps.length);
-        while (this.revealed < target) {
-            const op = this.drawOps[this.revealed++];
-            this.drawn.set(op.key, { char: op.char, color: op.color });
-        }
-    }
-
-    mass() { return Math.min(1.4, this.drawOps.length / 70); }
-
-    update(scaledDt) {
-        const f = scaledDt / 16.67;
-        this.age += scaledDt;
-
-        if (this.phase === 'SPROUT') {
-            this.revealTo(0.06);                       // just the base of the stem
-            if (vitality > 0.3) this.phase = 'GROWING';
-            return;
-        }
-
-        if (this.phase === 'GROWING') {
-            this.growProgress += 0.003 * P_SPEED * vitality * f;
-            this.revealTo(this.growProgress);
-            soilNutrients = Math.max(0, soilNutrients - 0.0000015 * scaledDt);  // growth draws nutrients
-            if (this.growProgress >= 1) { this.revealTo(1); this.phase = 'MATURE'; }
-            return;
-        }
-
-        if (this.phase === 'MATURE') {
-            if (P_GROWTH_CYCLE === 'static') return;   // calm mode: never seed or wilt
-            // seeding when conditions are good and there's room
-            this.seedTimer -= scaledDt;
-            if (this.seedTimer <= 0) {
-                this.seedTimer = 9000 + Math.random() * 9000;
-                if (vitality > 0.45 && plants.length < plantTarget() + 2) {
-                    this.phase = 'SEEDING';
-                    return;
-                }
-            }
-            // wilting pressure: sustained low vitality, old age, or grazed to death
-            if (vitality < 0.25) this.wiltStress += scaledDt; else this.wiltStress = Math.max(0, this.wiltStress - scaledDt * 0.5);
-            if (this.wiltStress > 22000 || this.age > this.lifespan || this.health <= 0) {
-                this.phase = 'WILTING';
-            }
-            return;
-        }
-
-        if (this.phase === 'SEEDING') {
-            spawnSeed(this.originCol, soilTopRow - this.maxHeightRows);
-            this.phase = 'MATURE';
-            return;
-        }
-
-        if (this.phase === 'WILTING') {
-            this.fadeAlpha -= 0.004 * P_SPEED * f;
-            // strip leaf glyphs first so it visibly browns/thins
-            if (coin(0.3 * f)) {
-                for (const [key, v] of this.drawn) {
-                    if (LEAF_SET.has(v.char)) { this.drawn.delete(key); break; }
-                }
-            }
-            if (this.fadeAlpha <= 0) {
-                addLitter(this.originCol, this.mass());
-                soilNutrients = Math.min(1, soilNutrients + 0.02 * this.mass());  // some returns immediately
-                fertileCol = this.originCol;
-                this.dead = true;
-            }
-            return;
-        }
-    }
-
-    draw() {
-        ctx.globalAlpha = this.phase === 'WILTING' ? Math.max(0, this.fadeAlpha) : 1;
-        this.drawn.forEach(({ char, color }, key) => {
-            const comma = key.indexOf(',');
-            ctx.fillStyle = color;
-            ctx.fillText(char, parseInt(key) * CHAR_W, parseInt(key.slice(comma + 1)) * CHAR_H);
-        });
-        ctx.globalAlpha = 1;
-    }
-}
-
-// ─── Plant population management ────────────────────────────────────────────────
-let plants = [];
-
-function plantTarget() { return P_PLANT_DENSITY; }
-
-function slotGeometry(i) {
-    const interiorWidth = glassRightCol - glassLeftCol - 2;
-    const slotWidth = interiorWidth / P_PLANT_DENSITY;
-    const slotStart = glassLeftCol + 1 + i * slotWidth;
-    return { slotStart, slotWidth };
-}
-
-function makePlantInSlot(i, partialGrow) {
-    const usableHeight  = Math.max(3, soilTopRow - glassTopRow - 1);
-    const maxHeightRows = Math.max(3, Math.min(7, usableHeight));
-    const { slotStart, slotWidth } = slotGeometry(i);
-    const originCol  = Math.round(slotStart + slotWidth * (0.3 + Math.random() * 0.4));
-    const heightRows = Math.max(3, Math.round(maxHeightRows * (0.6 + Math.random() * 0.6)));
-    const padScale   = 0.7 + Math.random() * 0.8;
-    const plant = new PlantInstance(originCol, heightRows, padScale, i);
-    if (partialGrow) {
-        plant.phase = 'MATURE';
-        plant.growProgress = 1;
-        plant.revealTo(1);
-        plant.age = Math.random() * plant.lifespan * 0.5;
-    }
-    return plant;
-}
-
-function freeSlots() {
-    const taken = new Set(plants.map(p => p.slotIdx));
-    const free = [];
-    for (let i = 0; i < P_PLANT_DENSITY; i++) if (!taken.has(i)) free.push(i);
-    return free;
-}
-
-function spawnPlants() {
-    plants = [];
-    for (let i = 0; i < P_PLANT_DENSITY; i++) plants.push(makePlantInSlot(i, true));
-}
-
-function updatePlants(scaledDt) {
-    for (const p of plants) p.update(scaledDt);
-    // remove the dead
-    for (let i = plants.length - 1; i >= 0; i--) if (plants[i].dead) plants.splice(i, 1);
-    // maintain population: germinate into a free slot, biased to where one died.
-    // Lower the count, higher the per-frame sprout chance (stability floor).
-    if (plants.length < plantTarget()) {
-        const free = freeSlots();
-        if (free.length) {
-            const deficit = plantTarget() - plants.length;
-            const chance = (0.004 + 0.004 * deficit) * (scaledDt / 16.67) * (0.4 + 0.6 * vitality);
-            if (Math.random() < chance) {
-                let slot = free[Math.floor(Math.random() * free.length)];
-                if (fertileCol !== null) {
-                    // prefer the slot containing the last death site
-                    for (const s of free) {
-                        const g = slotGeometry(s);
-                        if (fertileCol >= g.slotStart && fertileCol < g.slotStart + g.slotWidth) { slot = s; break; }
-                    }
-                    fertileCol = null;
-                }
-                plants.push(makePlantInSlot(slot, false));
-            }
-        }
-    }
-}
-
-function drawPlants() {
-    for (const p of plants) p.draw();
-}
-
-// ─── Seeds: drift from a SEEDING plant, germinate in a free slot ─────────────────
-const SEED_CHARS = ['•', ','];
-const SEED_CAP   = 8;
-let seeds = [];
-
-function spawnSeed(col, topRow) {
-    if (seeds.length >= SEED_CAP) return;
-    seeds.push({
-        col:   col + (Math.random() - 0.5) * 4,
-        y:     Math.max(glassTopRow + 1, topRow),
-        vx:    (Math.random() - 0.5) * 0.03,
-        vy:    0.02 + Math.random() * 0.03,
-        char:  rnd(SEED_CHARS),
-        settled: false,
+  mushrooms = [];
+  const mCount = Math.max(2, Math.round(P_PLANTS * 0.8));
+  for (let i = 0; i < mCount; i++) {
+    mushrooms.push({
+      x: Math.round(rand(innerL, innerR)),
+      h: i % 2 === 0 ? 2 : 1,
+      phase: rand(0, Math.PI * 2),
+      sporeTimer: rand(2, 7),
     });
-}
+  }
 
-function updateAndDrawSeeds(scaledDt) {
-    const f = scaledDt / 16.67;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.seed;
-    for (let i = seeds.length - 1; i >= 0; i--) {
-        const s = seeds[i];
-        s.col += s.vx * f;
-        s.y   += s.vy * f;
-        if (s.y >= soilTopRow) {
-            // landed: germinate into a free slot if room, else become tiny litter
-            const free = freeSlots();
-            if (free.length && plants.length < plantTarget() + 1) {
-                let slot = free[0];
-                for (const sl of free) {
-                    const g = slotGeometry(sl);
-                    if (s.col >= g.slotStart && s.col < g.slotStart + g.slotWidth) { slot = sl; break; }
-                }
-                plants.push(makePlantInSlot(slot, false));
-            } else {
-                addLitter(s.col, 0.15);
-            }
-            seeds.splice(i, 1);
-            continue;
-        }
-        ctx.globalAlpha = 0.8;
-        ctx.fillText(s.char, s.col * CHAR_W, s.y * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Fungi: mycelium network + fruiting mushrooms (the decomposers) ─────────────
-// Mycelium threads spread through the soil over litter, decompose it into
-// soilNutrients (closing the nutrient loop), and periodically fruit mushrooms
-// that puff spores then wither back into litter.
-const MYC_CAP   = 200;
-const MUSH_CAP  = 5;
-const MUSH_CAPS = ['∩', '╦', '╤'];
-let mycelium    = new Map();   // "col,row" -> strength 0..1
-let mushrooms   = [];          // {col,row,phase,h,maxH,age,fade,sporeTimer}
-let mushSpawnTimer = 3000;
-
-function mycKey(col, row) { return col + ',' + row; }
-
-function litterNear(col, row) {
-    let n = 0;
-    for (const l of litter) if (Math.abs(l.col - col) <= 2 && Math.abs(l.row - row) <= 1) n += l.mass;
-    return n;
-}
-
-function myceliumNear(col, row) {
-    let s = 0;
-    for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) {
-        const v = mycelium.get(mycKey(col + dc, row + dr));
-        if (v) s += v;
-    }
-    return s;
-}
-
-function updateMycelium(scaledDt) {
-    const f = scaledDt / 16.67;
-    // seed a starter thread under a litter piece when the network is empty
-    if (mycelium.size === 0 && litter.length) {
-        const l = litter[Math.floor(Math.random() * litter.length)];
-        mycelium.set(mycKey(l.col, Math.min(glassBottomRow - 1, Math.max(soilTopRow, l.row))), 0.4);
-    }
-    const additions = [];
-    for (const [key, str] of mycelium) {
-        const ci = key.indexOf(',');
-        const c = parseInt(key), r = parseInt(key.slice(ci + 1));
-        const near = litterNear(c, r);
-        let ns = str + (near > 0 ? 0.0006 * scaledDt : -0.0004 * scaledDt);
-        ns = Math.max(0, Math.min(1, ns));
-        mycelium.set(key, ns);
-        // frontier spread toward litter
-        if (mycelium.size + additions.length < MYC_CAP && near > 0 && Math.random() < 0.02 * f * str) {
-            const nc = c + (Math.floor(Math.random() * 3) - 1);
-            const nr = r + (Math.floor(Math.random() * 3) - 1);
-            if (nr >= soilTopRow && nr < glassBottomRow && nc > glassLeftCol && nc < glassRightCol) {
-                const nk = mycKey(nc, nr);
-                if (!mycelium.has(nk)) additions.push(nk);
-            }
-        }
-    }
-    for (const k of additions) mycelium.set(k, 0.25);
-    // prune receded threads
-    for (const [key, str] of mycelium) if (str <= 0) mycelium.delete(key);
-}
-
-function decompose(scaledDt) {
-    const decompRate = 0.00004;
-    for (let i = litter.length - 1; i >= 0; i--) {
-        const l = litter[i];
-        const mn = Math.min(2, myceliumNear(l.col, l.row));
-        const rate = decompRate * scaledDt * (0.5 + mn);
-        l.mass -= rate;
-        soilNutrients = Math.min(1, soilNutrients + rate * 0.6);
-        if (l.mass <= 0) litter.splice(i, 1);
-    }
-    // background mineralization floor — nutrients never fully exhaust
-    const nfloor = 0.1;
-    if (soilNutrients < nfloor) soilNutrients += (nfloor - soilNutrients) * 0.00003 * scaledDt;
-}
-
-function tryFruitMushroom() {
-    if (mushrooms.length >= MUSH_CAP) return;
-    let pick = null;
-    for (const [key, str] of mycelium) if (str > 0.4 && Math.random() < 0.3) { pick = key; break; }
-    if (!pick) return;
-    const ci = pick.indexOf(',');
-    const col = parseInt(pick), row = parseInt(pick.slice(ci + 1));
-    mushrooms.push({ col, row, phase: 'GROW', h: 0, maxH: 1 + Math.floor(Math.random() * 2),
-        age: 0, fade: 1, sporeTimer: 2000 + Math.random() * 2000 });
-}
-
-function updateMushrooms(scaledDt) {
-    mushSpawnTimer -= scaledDt;
-    if (mushSpawnTimer <= 0) {
-        mushSpawnTimer = 4000 + Math.random() * 5000;
-        if (vitality > 0.3 && litter.length > 0) tryFruitMushroom();
-    }
-    for (let i = mushrooms.length - 1; i >= 0; i--) {
-        const m = mushrooms[i];
-        m.age += scaledDt;
-        if (m.phase === 'GROW') {
-            m.h += 0.0008 * scaledDt;
-            if (m.h >= m.maxH) { m.h = m.maxH; m.phase = 'MATURE'; }
-        } else if (m.phase === 'MATURE') {
-            m.sporeTimer -= scaledDt;
-            if (m.sporeTimer <= 0) { m.sporeTimer = 2500 + Math.random() * 2500; puffSpore(m.col, m.row - m.maxH); }
-            if (m.age > 20000 || vitality < 0.25 || litter.length === 0) m.phase = 'WITHER';
-        } else if (m.phase === 'WITHER') {
-            m.fade -= 0.0006 * scaledDt;
-            if (m.fade <= 0) { addLitter(m.col, 0.3); mushrooms.splice(i, 1); }
-        }
-    }
-}
-
-function puffSpore(col, row) {
-    if (spores.length >= MAX_SPORES) return;
-    spores.push({
-        x: col, y: Math.max(glassTopRow + 1, row),
-        vx: (Math.random() - 0.5) * 0.02, vy: -0.006 - Math.random() * 0.008,
-        age: 0, maxAge: 500 + Math.random() * 500,
-        char: SPORE_CHARS[Math.floor(Math.random() * SPORE_CHARS.length)],
+  droplets = [];
+  const dCount = Math.round(22 * P_CONDENSE);
+  for (let i = 0; i < dCount; i++) {
+    const row = Math.round(rand(V.top + 3, V.soilTop - 2));
+    const b = vesselBoundsAt(row);
+    if (!b) continue;
+    const onLeft = i % 2 === 0;
+    droplets.push({
+      row,
+      side: onLeft ? -1 : 1,
+      colOffset: onLeft ? 1 : -1,
+      size: Math.random() < 0.35 ? 2 : 1,
+      sliding: false,
+      vy: 0,
+      trail: 0,
+      timer: rand(1, 9),
     });
-}
+  }
 
-function updateFungi(scaledDt) {
-    updateMycelium(scaledDt);
-    decompose(scaledDt);
-    updateMushrooms(scaledDt);
-}
-
-function drawMycelium() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.myc;
-    for (const [key, str] of mycelium) {
-        const ci = key.indexOf(',');
-        ctx.globalAlpha = 0.08 + 0.22 * str;
-        ctx.fillText('·', parseInt(key) * CHAR_W, parseInt(key.slice(ci + 1)) * CHAR_H);
+  critters = [];
+  if (P_FAUNA > 0) {
+    const kinds = ['snail', 'isopod', 'ant', 'ant', 'snail', 'isopod'];
+    const cCount = clamp(Math.round(3 * P_FAUNA), 1, 6);
+    for (let i = 0; i < cCount; i++) {
+      critters.push({
+        kind: kinds[i % kinds.length],
+        x: rand(innerL, innerR),
+        dir: i % 2 === 0 ? 1 : -1,
+        phase: rand(0, Math.PI * 2),
+        spd: kinds[i % kinds.length] === 'snail' ? 0.65 : (kinds[i % kinds.length] === 'isopod' ? 1.5 : 2.8),
+      });
     }
-    ctx.globalAlpha = 1;
-}
+  }
 
-function drawMushrooms() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    for (const m of mushrooms) {
-        const capRow = Math.round(m.row - m.h);
-        ctx.globalAlpha = Math.max(0, m.fade);
-        ctx.fillStyle = C.mushStem;
-        for (let r = capRow + 1; r <= m.row; r++) ctx.fillText('|', m.col * CHAR_W, r * CHAR_H);
-        ctx.fillStyle = C.mushCap;
-        ctx.fillText(MUSH_CAPS[m.col % MUSH_CAPS.length], m.col * CHAR_W, capRow * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Overhead light beam ────────────────────────────────────────────────────────
-function drawLightBeam() {
-    const topY    = glassTopRow * CHAR_H;
-    const botY    = soilTopRow * CHAR_H;
-    const centerX = ((glassLeftCol + glassRightCol) / 2) * CHAR_W;
-    const topHalfWidth = (glassRightCol - glassLeftCol) * CHAR_W * 0.32;
-    const botHalfWidth = topHalfWidth * 0.7;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(centerX - topHalfWidth, topY);
-    ctx.lineTo(centerX + topHalfWidth, topY);
-    ctx.lineTo(centerX + botHalfWidth, botY);
-    ctx.lineTo(centerX - botHalfWidth, botY);
-    ctx.closePath();
-    ctx.clip();
-
-    // Beam intensity follows the day/night light level; tints amber at dawn/dusk.
-    const beam = 0.12 + 0.88 * lightLevel;
-    const br = 255, bg = Math.round(250 - warmthLevel * 60), bb = Math.round(220 - warmthLevel * 110);
-    const grad = ctx.createLinearGradient(0, topY, 0, botY);
-    grad.addColorStop(0,   `rgba(${br}, ${bg}, ${bb}, ${0.16 * beam})`);
-    grad.addColorStop(0.6, `rgba(${br}, ${bg}, ${bb}, ${0.05 * beam})`);
-    grad.addColorStop(1,   `rgba(${br}, ${bg}, ${bb}, 0)`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(centerX - topHalfWidth, topY, topHalfWidth * 2, botY - topY);
-    ctx.restore();
-}
-
-// ─── Drifting spores ─────────────────────────────────────────────────────────────
-const MAX_SPORES = 6;
-const SPORE_CHARS = ['.', '`', "'"];
-let spores = [];
-let sporeSpawnTimer = 0;
-
-function trySpawnSpore() {
-    if (spores.length >= MAX_SPORES) return;
-    spores.push({
-        x: glassLeftCol + 2 + Math.random() * (glassRightCol - glassLeftCol - 4),
-        y: glassTopRow + 1 + Math.random() * (soilTopRow - glassTopRow - 1),
-        vx: (Math.random() - 0.5) * 0.01,
-        vy: -0.004 - Math.random() * 0.006,
-        age: 0,
-        maxAge: 600 + Math.random() * 600,
-        char: SPORE_CHARS[Math.floor(Math.random() * SPORE_CHARS.length)],
+  fireflies = [];
+  const fCount = P_FAUNA > 0 ? clamp(Math.round(7 * P_FAUNA), 3, 16) : 0;
+  for (let i = 0; i < fCount; i++) {
+    fireflies.push({
+      x: rand(innerL, innerR),
+      y: rand(V.top + 5, V.soilTop - 2),
+      vx: rand(-1.4, 1.4),
+      vy: rand(-0.9, 0.9),
+      ph: rand(0, Math.PI * 2),
     });
+  }
+  spores = [];
+  predator = null;
+  predTimer = P_PREDATOR > 0 ? 18 / P_PREDATOR : 9999;
 }
 
-function spawnSporeIfDue(scaledDt) {
-    sporeSpawnTimer -= scaledDt;
-    if (sporeSpawnTimer <= 0) {
-        sporeSpawnTimer = 4000 + Math.random() * 6000;
-        trySpawnSpore();
-    }
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
+  g.addColorStop(0, css(PAL.bgIn, 0.45 + lightLevel * 0.55));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
 }
 
-function updateAndDrawSpores(scaledDt) {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
+// ─── Resize (0×0 Safe) ───────────────────────────────────────────────────────
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const firstInit = !V;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 46), 9, 17);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.12;
+  COLS = Math.max(46, Math.floor(W / CW));
+  ROWS = Math.max(24, Math.floor(H / CH));
 
-    for (let i = spores.length - 1; i >= 0; i--) {
-        const s = spores[i];
-        s.age += scaledDt;
-        if (s.age >= s.maxAge || s.y < glassTopRow) { spores.splice(i, 1); continue; }
-        s.x += s.vx * (scaledDt / 16.67);
-        s.y += s.vy * (scaledDt / 16.67);
-        const ageNorm = s.age / s.maxAge;
-        const alpha = Math.sin(ageNorm * Math.PI) * 0.5;
-        ctx.globalAlpha = Math.max(0, alpha);
-        ctx.fillStyle = '#e8f0d8';
-        ctx.fillText(s.char, s.x * CHAR_W, s.y * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glowLayer.width = Math.max(16, Math.ceil(W / GLOW_SCALE));
+  glowLayer.height = Math.max(16, Math.ceil(H / GLOW_SCALE));
+  glyphCache.clear();
+
+  computeVessel();
+  if (firstInit) buildEcosystem();
+  paintBackdrop();
 }
 
-// ─── Condensation droplets ──────────────────────────────────────────────────────
-const DROPLET_CHARS = ['°', '.', "'", ':'];
-let condensationDroplets = [];
-
-function spawnCondensationDroplets() {
-    condensationDroplets = [];
-    const count = condensationTarget();
-    for (let i = 0; i < count; i++) {
-        condensationDroplets.push(makeDroplet(true));
-    }
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
 }
 
-function makeDroplet(randomizeY) {
-    const isLeftWall = coin(0.5);
-    const inset = 1 + Math.floor(Math.random() * 2);
-    const pathCol = isLeftWall ? glassLeftCol + inset : glassRightCol - inset;
-    return {
-        pathCol,
-        isLeftWall,
-        y: randomizeY
-            ? glassTopRow + Math.random() * (glassBottomRow - glassTopRow)
-            : glassTopRow + 0.5,
-        speed: 0.015 + Math.random() * 0.025,
-        glintChar: DROPLET_CHARS[Math.floor(Math.random() * DROPLET_CHARS.length)],
-        alpha: 0.4 + Math.random() * 0.4,
-    };
-}
+// ─── Update (Fixed P_SPEED Scaling — Predator Bug Fixed!) ───────────────────
+function update(dt) {
+  if (!V) return;
+  const sDt = dt * P_SPEED;
+  simTime += sDt;
 
-function updateAndDrawCondensation(scaledDt) {
-    // converge droplet count toward the humidity-driven target (one step/frame)
-    const target = condensationTarget();
-    if (condensationDroplets.length < target)      condensationDroplets.push(makeDroplet(true));
-    else if (condensationDroplets.length > target) condensationDroplets.pop();
+  if (P_CYCLE > 0) dayPhase = (dayPhase + sDt / (P_CYCLE * 60)) % 1;
+  if (P_SEASON > 0) seasonPhase = (seasonPhase + sDt / (P_SEASON * 60)) % 1;
 
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
+  const rawLight = 0.5 - 0.5 * Math.cos(dayPhase * Math.PI * 2);
+  lightLevel = clamp(0.18 + rawLight * 0.82, 0.18, 1);
+  nightGlow = clamp((1 - rawLight) * (P_PALETTE === 'bioluminescent' ? 1.4 : 0.9), 0, 1.5);
 
-    for (let i = 0; i < condensationDroplets.length; i++) {
-        const d = condensationDroplets[i];
-        d.y += d.speed * (scaledDt / 16.67);
-        if (d.y >= glassBottomRow) {
-            condensationDroplets[i] = makeDroplet(false);
-            continue;
-        }
-        ctx.globalAlpha = d.alpha;
-        ctx.fillStyle = '#cfe8f0';
-        ctx.fillText(d.glintChar, d.pathCol * CHAR_W, d.y * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Detritivores (tier 1): isopods + springtails grazing the litter ────────────
-// Nocturnal soil-surface foragers. They eat litter and nibble mushrooms,
-// assisting decomposition, and are prey for the centipede (Task 7).
-const DETRITIVORE_GLYPHS = ['∞', 'o', '°'];
-let detritivores = [];
-
-function detritivoreTarget() {
-    if (P_FAUNA_RATE <= 0) return 0;
-    return Math.max(2, Math.round(6 * P_FAUNA_RATE));
-}
-
-function spawnDetritivore(x) {
-    const col = x !== undefined ? x : glassLeftCol + 1 + Math.random() * (glassRightCol - glassLeftCol - 2);
-    detritivores.push({
-        x: Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, col)),
-        y: soilTopRow + Math.random() * 0.6,
-        dir: coin() ? 1 : -1,
-        state: 'WANDER', target: null,
-        age: 0, maxAge: 60000 + Math.random() * 60000,
-        glyph: rnd(DETRITIVORE_GLYPHS),
-    });
-}
-
-// Shared death helper — splice a creature and drop a speck of litter.
-// Reused by the predator (Task 7).
-function killCreature(arr, i, litterMass) {
-    const c = arr[i];
-    addLitter(c.x, litterMass);
-    arr.splice(i, 1);
-}
-
-function nearestFood(x, y, radius) {
-    let best = null, bestD = radius * radius;
-    for (const l of litter) {
-        const dx = l.col - x, dy = l.row - y, d = dx * dx + dy * dy;
-        if (d < bestD) { bestD = d; best = { kind: 'litter', obj: l }; }
-    }
-    for (const m of mushrooms) {
-        const dx = m.col - x, dy = m.row - y, d = dx * dx + dy * dy;
-        if (d < bestD) { bestD = d; best = { kind: 'mush', obj: m }; }
-    }
-    return best;
-}
-
-function updateDetritivores(scaledDt) {
-    const f = scaledDt / 16.67;
-    const target = detritivoreTarget();
-    // reproduction when food is plentiful; otherwise slow respawn from the edge
-    if (detritivores.length < target) {
-        const chance = (litter.length > 4 ? 0.02 : 0.006) * f;
-        if (Math.random() < chance) {
-            if (detritivores.length && litter.length > 4) {
-                const p = detritivores[Math.floor(Math.random() * detritivores.length)];
-                spawnDetritivore(p.x + (Math.random() - 0.5) * 3);
-            } else {
-                spawnDetritivore(coin() ? glassLeftCol + 1 : glassRightCol - 1);
-            }
-        }
-    }
-    // stability floor: never below 2 while fauna enabled
-    while (P_FAUNA_RATE > 0 && detritivores.length < Math.min(2, target)) spawnDetritivore();
-
-    const speedScale = 0.6 + 0.8 * (1 - lightLevel);   // nocturnal: faster in the dark
-    for (let i = detritivores.length - 1; i >= 0; i--) {
-        const d = detritivores[i];
-        d.age += scaledDt;
-        if (d.age > d.maxAge) { killCreature(detritivores, i, 0.1); continue; }
-
-        if (d.state === 'WANDER') {
-            const food = nearestFood(d.x, d.y, 8);
-            if (food) { d.state = 'FEED'; d.target = food; }
-            else {
-                d.x += d.dir * 0.03 * speedScale * f;
-                if (Math.random() < 0.02 * f) d.dir *= -1;
-            }
-        } else if (d.state === 'FEED') {
-            const o = d.target.obj;
-            const gone = d.target.kind === 'litter' ? litter.indexOf(o) < 0 : mushrooms.indexOf(o) < 0;
-            if (gone) { d.state = 'WANDER'; d.target = null; }
-            else {
-                const dx = o.col - d.x;
-                if (Math.abs(dx) > 0.4) d.x += Math.sign(dx) * 0.04 * speedScale * f;
-                else if (d.target.kind === 'litter') {
-                    o.mass -= 0.004 * scaledDt;
-                    soilNutrients = Math.min(1, soilNutrients + 0.000002 * scaledDt);
-                    if (o.mass <= 0) { const idx = litter.indexOf(o); if (idx >= 0) litter.splice(idx, 1); d.state = 'WANDER'; d.target = null; }
-                } else {
-                    o.age += 20 * scaledDt;            // nibbling hastens the mushroom's wither
-                    d.state = 'WANDER'; d.target = null;
-                }
-            }
-        }
-        d.x = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, d.x));
-    }
-}
-
-function drawDetritivores() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.detritivore;
-    for (const d of detritivores) {
-        ctx.globalAlpha = d.state === 'FEED' ? 0.95 : 0.8;
-        ctx.fillText(d.glyph, d.x * CHAR_W, d.y * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Grazers (tier 2): snails/caterpillars climbing plants to eat leaves ────────
-// Diurnal. They climb a plant's stem, strip leaf glyphs, and drain its health;
-// over-grazing pushes a plant into WILTING (Task 3). Prey for the centipede.
-const SNAIL_GLYPHS = ['@', '6'];
-let grazers = [];
-
-function grazerTarget() {
-    if (P_FAUNA_RATE <= 0) return 0;
-    return Math.max(1, Math.round(3 * P_FAUNA_RATE));
-}
-
-function spawnGrazer(x) {
-    const col = x !== undefined ? x : glassLeftCol + 1 + Math.random() * (glassRightCol - glassLeftCol - 2);
-    grazers.push({
-        x: Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, col)),
-        y: soilTopRow,
-        plant: null, state: 'SEEK', dir: coin() ? 1 : -1,
-        age: 0, maxAge: 70000 + Math.random() * 50000,
-        glyph: rnd(SNAIL_GLYPHS), eatTimer: 0,
-    });
-}
-
-function plantLeafCells(p) {
-    const cells = [];
-    for (const [key, v] of p.drawn) if (LEAF_SET.has(v.char)) cells.push(key);
-    return cells;
-}
-
-function nearestPlant(x) {
-    let best = null, bd = 1e9;
+  // Plant growth cycle
+  if (P_GROWTH === 'loop') {
     for (const p of plants) {
-        if (p.phase === 'SPROUT') continue;
-        const d = Math.abs(p.originCol - x);
-        if (d < bd) { bd = d; best = p; }
+      p.growth += sDt * 0.012;
+      if (p.growth > 1.08) p.growth = 0.2;
     }
-    return best;
-}
+  }
 
-function updateGrazers(scaledDt) {
-    const f = scaledDt / 16.67;
-    const target = grazerTarget();
-    const active = lightLevel > 0.35;                  // diurnal
-    const speedScale = 0.4 + 1.0 * lightLevel;
-    // reproduction scaled by available leaf biomass
-    if (grazers.length < target) {
-        const biomass = plants.reduce((s, p) => s + plantLeafCells(p).length, 0);
-        const chance = (biomass > 30 ? 0.012 : 0.004) * f;
-        if (Math.random() < chance) {
-            if (grazers.length && biomass > 30) {
-                const g = grazers[Math.floor(Math.random() * grazers.length)];
-                spawnGrazer(g.x + (Math.random() - 0.5) * 3);
-            } else spawnGrazer(coin() ? glassLeftCol + 1 : glassRightCol - 1);
-        }
+  // Mushrooms puff spores
+  for (const m of mushrooms) {
+    m.sporeTimer -= sDt;
+    if (m.sporeTimer <= 0 && spores.length < 36) {
+      m.sporeTimer = rand(5, 11);
+      for (let k = 0; k < 3; k++) {
+        spores.push({ x: m.x + rand(-0.6, 0.6), y: V.soilTop - m.h - 0.5, vx: rand(-0.7, 0.7), vy: rand(-1.4, -0.6), age: 0 });
+      }
     }
-    while (P_FAUNA_RATE > 0 && grazers.length < Math.min(1, target)) spawnGrazer();
+  }
+  for (let i = spores.length - 1; i >= 0; i--) {
+    const sp = spores[i];
+    sp.age += sDt;
+    sp.x += (sp.vx + Math.sin(simTime * 1.4 + i) * 0.35) * sDt;
+    sp.y += sp.vy * sDt;
+    if (sp.age > 6 || sp.y < V.top + 3) spores.splice(i, 1);
+  }
 
-    for (let i = grazers.length - 1; i >= 0; i--) {
-        const g = grazers[i];
-        g.age += scaledDt;
-        if (g.age > g.maxAge) { killCreature(grazers, i, 0.1); continue; }
-        // host plant gone → drop to soil and re-seek
-        if (g.plant && (g.plant.dead || plants.indexOf(g.plant) < 0)) { g.plant = null; g.state = 'SEEK'; g.y = soilTopRow; }
-
-        if (!active) {                                 // rest at night
-            if (g.y < soilTopRow) g.y += 0.02 * f;
-            continue;
-        }
-
-        if (g.state === 'SEEK') {
-            const p = nearestPlant(g.x);
-            if (!p) { g.x += g.dir * 0.03 * speedScale * f; if (Math.random() < 0.02 * f) g.dir *= -1; }
-            else {
-                const dx = p.originCol - g.x;
-                if (Math.abs(dx) > 0.6) g.x += Math.sign(dx) * 0.05 * speedScale * f;
-                else { g.plant = p; g.state = 'CLIMB'; g.x = p.originCol; }
-            }
-        } else if (g.state === 'CLIMB') {
-            const leaves = plantLeafCells(g.plant);
-            if (!leaves.length) { g.plant = null; g.state = 'SEEK'; g.y = soilTopRow; continue; }
-            const key = leaves[0];
-            const ci = key.indexOf(',');
-            const lc = parseInt(key), lr = parseInt(key.slice(ci + 1));
-            if (g.y > lr + 0.5) { g.y -= 0.06 * speedScale * f; g.x += Math.sign(lc - g.x) * 0.02 * f; }
-            else g.state = 'EAT';
-        } else if (g.state === 'EAT') {
-            g.eatTimer -= scaledDt;
-            if (g.eatTimer <= 0) {
-                g.eatTimer = 600 + Math.random() * 600;
-                const leaves = plantLeafCells(g.plant);
-                if (leaves.length) {
-                    g.plant.drawn.delete(leaves[Math.floor(Math.random() * leaves.length)]);
-                    g.plant.health = Math.max(0, g.plant.health - 0.04);
-                    if (g.plant.health <= 0 && g.plant.phase !== 'WILTING' && P_GROWTH_CYCLE !== 'static') g.plant.phase = 'WILTING';
-                } else { g.plant = null; g.state = 'SEEK'; g.y = soilTopRow; }
-            }
-        }
-        g.x = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, g.x));
-    }
-}
-
-function drawGrazers() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.grazer;
-    for (const g of grazers) {
-        ctx.globalAlpha = g.state === 'EAT' ? 0.95 : 0.85;
-        ctx.fillText(g.glyph, g.x * CHAR_W, g.y * CHAR_H);
-    }
-    ctx.globalAlpha = 1;
-}
-
-// ─── Predator (tier 3): roaming centipede ───────────────────────────────────────
-// Enters from a side, snakes across the soil hunting detritivores/grazers. Catches
-// are rare (per-encounter probability) and capped per pass, so prey populations
-// always recover via their own reproduction floors. Always exits on a duration
-// timer and reschedules — the centipede itself never dies. P_PREDATOR_RATE<=0 off.
-const PRED_HEAD = ['≈', '⇒', 'ϟ'];
-const PRED_BODY = ['#', '=', 'x', ':'];
-let centipede = null;
-let predatorTimer = 0;
-
-function schedulePredator() {
-    if (P_PREDATOR_RATE <= 0) { predatorTimer = Infinity; return; }
-    const base = 70000 / P_PREDATOR_RATE;
-    predatorTimer = base * (0.6 + Math.random() * 0.8) / Math.max(0.0001, P_SPEED);
-}
-
-function startPredator() {
-    const fromLeft = coin();
-    const segs = 6 + Math.floor(Math.random() * 4);
-    const startX = fromLeft ? glassLeftCol + 0.5 : glassRightCol - 0.5;
-    const y = soilTopRow + Math.random() * Math.max(0.5, (glassBottomRow - 1 - soilTopRow) * 0.5);
-    const body = [];
-    for (let s = 0; s < segs; s++) body.push({ x: startX - (fromLeft ? s * 0.6 : -s * 0.6), y });
-    centipede = {
-        x: startX, y, dir: fromLeft ? 1 : -1,
-        body, segs,
-        life: 22000 + Math.random() * 12000,   // ms of scaled time before it leaves
-        struck: 0,                              // catches this pass
-        maxStrikes: 2,
-        glyph: rnd(PRED_HEAD),
-    };
-}
-
-function nearestPrey(x, y, radius) {
-    let best = null, bestD = radius * radius;
-    for (let i = 0; i < detritivores.length; i++) {
-        const c = detritivores[i], dx = c.x - x, dy = c.y - y, d = dx * dx + dy * dy;
-        if (d < bestD) { bestD = d; best = { arr: detritivores, i }; }
-    }
-    for (let i = 0; i < grazers.length; i++) {
-        const c = grazers[i], dx = c.x - x, dy = c.y - y, d = dx * dx + dy * dy;
-        if (d < bestD) { bestD = d; best = { arr: grazers, i }; }
-    }
-    return best;
-}
-
-function updatePredator(scaledDt) {
-    // gate: only spawn once the scene has plants/soil and there is prey to hunt
-    if (!centipede) {
-        predatorTimer -= scaledDt;
-        if (predatorTimer <= 0 && P_PREDATOR_RATE > 0 && (detritivores.length + grazers.length) > 0) startPredator();
-        return;
-    }
-    const f = scaledDt / 16.67;
-    const c = centipede;
-    c.life -= scaledDt;
-
-    // steer toward nearest prey; otherwise keep crossing in the entry direction
-    const prey = nearestPrey(c.x, c.y, 14);
-    if (prey && c.life > 4000) {
-        const t = prey.arr[prey.i];
-        const dx = t.x - c.x, dy = t.y - c.y;
-        const len = Math.hypot(dx, dy) || 1;
-        c.x += (dx / len) * 0.07 * f;
-        c.y += (dy / len) * 0.05 * f;
-        c.dir = dx >= 0 ? 1 : -1;
-        // overlap → rare catch, capped per pass
-        if (len < 0.7 && c.struck < c.maxStrikes && Math.random() < 0.2 * f) {
-            killCreature(prey.arr, prey.i, 0.12);
-            c.struck++;
-        }
+  // Glass condensation droplets
+  for (const d of droplets) {
+    if (!d.sliding) {
+      d.timer -= sDt;
+      if (d.timer <= 0 && P_CONDENSE > 0) {
+        d.sliding = true;
+        d.vy = rand(1.4, 2.8);
+      }
     } else {
-        // exiting or no prey: head for the nearest side edge
-        c.x += c.dir * 0.06 * f;
-        const restY = soilTopRow + 0.3;
-        c.y += Math.sign(restY - c.y) * 0.02 * f;
+      d.row += d.vy * sDt;
+      d.trail = Math.min(4, d.trail + d.vy * sDt);
+      if (d.row >= V.soilTop) {
+        d.sliding = false;
+        d.trail = 0;
+        d.row = Math.round(rand(V.top + 3, V.top + (V.soilTop - V.top) * 0.45));
+        d.timer = rand(3, 11) / Math.max(0.2, P_CONDENSE);
+      }
     }
+  }
 
-    c.x = Math.min(glassRightCol + 1, Math.max(glassLeftCol - 1, c.x));
-    c.y = Math.min(glassBottomRow - 1, Math.max(soilTopRow - 0.5, c.y));
+  // Articulated micro-fauna
+  const innerL = V.left + 3, innerR = V.right - 3;
+  for (const c of critters) {
+    c.phase += sDt * (c.kind === 'ant' ? 8 : 3.5);
+    c.x += c.dir * c.spd * sDt;
+    if (c.x < innerL) { c.x = innerL; c.dir = 1; }
+    if (c.x > innerR) { c.x = innerR; c.dir = -1; }
+  }
 
-    // body follows the head, each segment trailing the one ahead
-    c.body[0].x = c.x; c.body[0].y = c.y;
-    for (let s = 1; s < c.body.length; s++) {
-        const lead = c.body[s - 1], seg = c.body[s];
-        const dx = lead.x - seg.x, dy = lead.y - seg.y, dist = Math.hypot(dx, dy) || 1;
-        if (dist > 0.6) { seg.x += (dx / dist) * (dist - 0.6); seg.y += (dy / dist) * (dist - 0.6); }
+  // Fireflies / nocturnal moths
+  for (const f of fireflies) {
+    f.ph += sDt * 2.6;
+    f.x += (f.vx + Math.sin(f.ph * 0.7) * 0.9) * sDt;
+    f.y += (f.vy + Math.cos(f.ph * 0.9) * 0.6) * sDt;
+    if (f.x < innerL + 1) { f.x = innerL + 1; f.vx = Math.abs(f.vx); }
+    if (f.x > innerR - 1) { f.x = innerR - 1; f.vx = -Math.abs(f.vx); }
+    if (f.y < V.top + 4) { f.y = V.top + 4; f.vy = Math.abs(f.vy); }
+    if (f.y > V.soilTop - 2) { f.y = V.soilTop - 2; f.vy = -Math.abs(f.vy); }
+  }
+
+  // Prowling centipede predator (single P_SPEED scaling — fixed!)
+  if (P_PREDATOR > 0) {
+    if (!predator) {
+      predTimer -= sDt;
+      if (predTimer <= 0) {
+        const fromL = Math.random() < 0.5;
+        predator = { x: fromL ? innerL - 4 : innerR + 4, dir: fromL ? 1 : -1, phase: 0 };
+      }
+    } else {
+      predator.phase += sDt * 9;
+      predator.x += predator.dir * 4.2 * sDt;
+      if ((predator.dir > 0 && predator.x > innerR + 6) || (predator.dir < 0 && predator.x < innerL - 6)) {
+        predator = null;
+        predTimer = rand(18, 30) / P_PREDATOR;
+      }
     }
-
-    // leave when its time is up or it has wandered off the edge
-    const off = c.x <= glassLeftCol - 0.5 || c.x >= glassRightCol + 0.5;
-    if (c.life <= 0 || (off && c.life < 8000)) { centipede = null; schedulePredator(); }
+  }
 }
 
-function drawPredator() {
-    if (!centipede) return;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.predator;
-    const c = centipede;
-    for (let s = c.body.length - 1; s >= 0; s--) {
-        const seg = c.body[s];
-        ctx.globalAlpha = s === 0 ? 0.95 : 0.55 + 0.4 * (1 - s / c.body.length);
-        const ch = s === 0 ? c.glyph : PRED_BODY[s % PRED_BODY.length];
-        ctx.fillText(ch, seg.x * CHAR_W, seg.y * CHAR_H);
+// ─── Render Glow Pass (Sunbeams, Bioluminescent Fungi & Fireflies) ───────────
+function renderGlow() {
+  const gw = glowLayer.width, gh = glowLayer.height;
+  gctx.clearRect(0, 0, gw, gh);
+  gctx.globalCompositeOperation = 'lighter';
+
+  // Diagonal sunlight beam through glass
+  if (lightLevel > 0.25) {
+    const sway = Math.sin(dayPhase * Math.PI * 2) * 0.14;
+    const x0 = ((V.cx - V.hw * 0.45) * CW) / GLOW_SCALE;
+    const x1 = ((V.cx + V.hw * 0.35 + sway * V.hw) * CW) / GLOW_SCALE;
+    const y0 = (V.top * CH) / GLOW_SCALE;
+    const y1 = (V.soilTop * CH) / GLOW_SCALE;
+    const grad = gctx.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, css(PAL.beam, 0.14 * lightLevel));
+    grad.addColorStop(1, css(PAL.beam, 0));
+    gctx.fillStyle = grad;
+    gctx.beginPath();
+    gctx.moveTo(x0, y0);
+    gctx.lineTo(x0 + V.hw * 0.45 * CW / GLOW_SCALE, y0);
+    gctx.lineTo(x1 + V.hw * 0.45 * CW / GLOW_SCALE, y1);
+    gctx.lineTo(x1 - V.hw * 0.25 * CW / GLOW_SCALE, y1);
+    gctx.closePath();
+    gctx.fill();
+  }
+
+  // Firefly & bioluminescent halos
+  if (nightGlow > 0.12 || P_PALETTE === 'bioluminescent') {
+    const gAmt = Math.max(nightGlow, P_PALETTE === 'bioluminescent' ? 0.65 : 0);
+    for (const f of fireflies) {
+      const tw = 0.5 + 0.5 * Math.sin(f.ph);
+      const gx = (f.x * CW) / GLOW_SCALE, gy = (f.y * CH) / GLOW_SCALE;
+      const r = 18 / GLOW_SCALE;
+      const rg = gctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+      rg.addColorStop(0, css(PAL.firefly, 0.28 * tw * gAmt));
+      rg.addColorStop(1, css(PAL.firefly, 0));
+      gctx.fillStyle = rg;
+      gctx.fillRect(gx - r, gy - r, r * 2, r * 2);
     }
-    ctx.globalAlpha = 1;
+    if (P_PALETTE === 'bioluminescent') {
+      for (const m of mushrooms) {
+        const gx = (m.x * CW) / GLOW_SCALE, gy = ((V.soilTop - m.h) * CH) / GLOW_SCALE;
+        const r = 20 / GLOW_SCALE;
+        const rg = gctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+        rg.addColorStop(0, css(PAL.fungi, 0.24 * gAmt));
+        rg.addColorStop(1, css(PAL.fungi, 0));
+        gctx.fillStyle = rg;
+        gctx.fillRect(gx - r, gy - r, r * 2, r * 2);
+      }
+    }
+  }
+  gctx.globalCompositeOperation = 'source-over';
 }
 
-// ─── Ant colony — nest, foraging, pheromone trails ───────────────────────────────
-// A nest on the soil surface sends out ants that forage litter/seeds, carry a crumb
-// home along a fading pheromone trail, and feed the soil. Light cleanup coupling.
-// P_FAUNA_RATE<=0 disables the whole colony.
-const NEST_GLYPH = '◉';
-const ANT_GLYPHS = ['a', '·'];
-let nest = null;
-let ants = [];
-const pheromone = new Map();
-
-function pkey(c, r) { return Math.round(c) + ',' + Math.round(r); }
-
-function antTarget() {
-    if (P_FAUNA_RATE <= 0) return 0;
-    return Math.round(8 * P_FAUNA_RATE);
+// ─── Render Pure-Text Terrarium Layers ────────────────────────────────────────
+function renderVessel() {
+  for (let r = V.top; r <= V.bottom; r++) {
+    const b = vesselBoundsAt(r);
+    if (!b) continue;
+    const [bl, br] = b;
+    if (r === V.top) {
+      for (let c = bl; c <= br; c++) {
+        if (P_VESSEL === 'jar') stamp('▓', c, r, PAL.cork, 0.88);
+        else if (P_VESSEL === 'wardian') stamp(c === Math.round(V.cx) ? '▲' : '─', c, r, PAL.glass, 0.78);
+        else stamp('─', c, r, PAL.glass, 0.72);
+      }
+      continue;
+    }
+    if (r === V.bottom) {
+      for (let c = bl - 1; c <= br + 1; c++) {
+        stamp('═', c, r, P_VESSEL === 'dome' ? PAL.cork : PAL.glass, 0.82);
+      }
+      continue;
+    }
+    const prevB = vesselBoundsAt(r - 1);
+    const lChar = (prevB && prevB[0] > bl) ? '╭' : '│';
+    const rChar = (prevB && prevB[1] < br) ? '╮' : '│';
+    if (prevB && prevB[0] > bl) {
+      for (let c = bl + 1; c < prevB[0]; c++) stamp('─', c, r, PAL.glass, 0.64);
+    }
+    if (prevB && prevB[1] < br) {
+      for (let c = prevB[1] + 1; c < br; c++) stamp('─', c, r, PAL.glass, 0.54);
+    }
+    stamp(lChar, bl, r, PAL.glass, 0.76);
+    stamp(rChar, br, r, PAL.glass, 0.60);
+    if (r > V.top + 2 && r < V.soilTop - 1) {
+      stamp('▏', bl + 1, r, [232, 248, 242], 0.16);
+      if (P_VESSEL === 'wardian' && r === Math.round(V.top + (V.bottom - V.top) * 0.24)) {
+        for (let c = bl + 1; c < br; c++) stamp('─', c, r, PAL.cork, 0.42);
+      }
+    }
+    // Upper mist veil when condensation > 0
+    if (P_CONDENSE > 0.2 && r > V.top + 1 && r < V.top + 5) {
+      for (let c = bl + 2; c < br - 1; c += 3) {
+        const m = Math.sin(c * 0.7 + simTime * 0.6 + r);
+        if (m > 0.35) stamp('·', c, r, PAL.glass, 0.14 * P_CONDENSE);
+      }
+    }
+  }
 }
 
-function placeNest() {
-    if (P_FAUNA_RATE <= 0) { nest = null; return; }
-    const col = Math.round(glassLeftCol + 2 + Math.random() * Math.max(1, glassRightCol - glassLeftCol - 4));
-    nest = { col, row: soilTopRow };
+function renderSubstrate() {
+  const dim = clamp(0.42 + lightLevel * 0.58, 0.38, 1);
+  for (let r = V.soilTop; r < V.bottom; r++) {
+    const b = vesselBoundsAt(r);
+    if (!b) continue;
+    const d = r - V.soilTop;
+    for (let c = b[0] + 1; c < b[1]; c++) {
+      const n = hash(c * 17.3 + r * 31.1);
+      if (d === 0) {
+        stamp(n > 0.65 ? '^' : (n > 0.32 ? '"' : '~'), c, r, PAL.moss, 0.88 * dim);
+      } else if (d === 1) {
+        stamp(n > 0.55 ? '░' : '.', c, r, mix(PAL.soil, PAL.moss, 0.28), 0.78 * dim);
+      } else if (d === 2) {
+        stamp(n > 0.5 ? '▓' : '▒', c, r, PAL.charcoal, 0.82 * dim);
+      } else {
+        stamp(n > 0.65 ? 'O' : (n > 0.3 ? 'o' : '0'), c, r, PAL.pebble, 0.76 * dim);
+      }
+    }
+  }
 }
 
-function spawnAnts() {
-    ants = [];
-    if (!nest) return;
-    const n = antTarget();
-    for (let i = 0; i < n; i++) {
-        ants.push({ x: nest.col, y: nest.row, state: 'FORAGE', carry: 0, dir: coin() ? 1 : -1, glyph: rnd(ANT_GLYPHS) });
-    }
-}
+function renderFlora() {
+  const autumnAmt = clamp(Math.sin(seasonPhase * Math.PI * 2 - Math.PI * 0.5), 0, 1);
+  const leafCol = mix(PAL.leaf, PAL.autumn, autumnAmt * 0.65);
+  const dim = clamp(0.42 + lightLevel * 0.58, 0.38, 1);
 
-function antFood(x, radius) {
-    let best = null, bd = radius * radius;
-    for (const l of litter) {
-        const dx = l.col - x, d = dx * dx;
-        if (d < bd) { bd = d; best = { kind: 'litter', obj: l }; }
-    }
-    for (const s of seeds) {
-        if (!s.settled) continue;
-        const dx = s.col - x, d = dx * dx;
-        if (d < bd) { bd = d; best = { kind: 'seed', obj: s }; }
-    }
-    return best;
-}
-
-function updateAnts(scaledDt) {
-    const f = scaledDt / 16.67;
-    // pheromone evaporates everywhere, pruned when faint
-    const decay = 0.0006 * scaledDt;
-    for (const [k, v] of pheromone) {
-        const nv = v - decay;
-        if (nv <= 0.02) pheromone.delete(k); else pheromone.set(k, nv);
-    }
-    if (!nest) return;
-
-    for (const a of ants) {
-        if (a.state === 'FORAGE') {
-            const food = antFood(a.x, 7);
-            if (food) {
-                const o = food.obj;
-                const tx = food.kind === 'litter' ? o.col : o.col;
-                const dx = tx - a.x;
-                if (Math.abs(dx) > 0.5) {
-                    a.x += Math.sign(dx) * 0.05 * f;
-                } else {
-                    // pick up a crumb
-                    if (food.kind === 'litter') {
-                        o.mass -= 0.3;
-                        if (o.mass <= 0) { const idx = litter.indexOf(o); if (idx >= 0) litter.splice(idx, 1); }
-                    } else {
-                        const idx = seeds.indexOf(o); if (idx >= 0) seeds.splice(idx, 1);
-                    }
-                    a.carry = 1; a.state = 'RETURN';
-                }
-            } else {
-                // wander, biased toward stronger neighbouring pheromone (trail following)
-                const lp = pheromone.get(pkey(a.x - 1, a.y)) || 0;
-                const rp = pheromone.get(pkey(a.x + 1, a.y)) || 0;
-                if (rp > lp + 0.05) a.dir = 1;
-                else if (lp > rp + 0.05) a.dir = -1;
-                else if (Math.random() < 0.03 * f) a.dir *= -1;
-                a.x += a.dir * 0.035 * f;
-            }
-        } else { // RETURN
-            const dx = nest.col - a.x;
-            // lay a trail home
-            const k = pkey(a.x, a.y);
-            pheromone.set(k, Math.min(1, (pheromone.get(k) || 0) + 0.06 * f));
-            if (Math.abs(dx) > 0.5) {
-                a.x += Math.sign(dx) * 0.05 * f;
-            } else {
-                if (a.carry) soilNutrients = Math.min(1, soilNutrients + 0.0006);
-                a.carry = 0; a.state = 'FORAGE';
-                a.dir = coin() ? 1 : -1;
-            }
+  for (const p of plants) {
+    const h = Math.max(2, Math.round(p.height * p.growth));
+    const sway = Math.sin(simTime * 1.1 + p.phase) * 0.55;
+    if (p.type === 'fern') {
+      for (let s = 0; s < h; s++) {
+        const f = s / Math.max(1, h);
+        const gx = p.x + sway * f;
+        const gy = V.soilTop - 1 - s;
+        stamp(s === h - 1 ? '°' : '│', gx, gy, leafCol, 0.86 * dim);
+        if (s > 0 && s < h - 1 && s % 2 === 1) {
+          stamp('\\', gx - 1, gy, leafCol, 0.78 * dim);
+          stamp('/', gx + 1, gy, leafCol, 0.78 * dim);
         }
-        a.x = Math.min(glassRightCol - 1, Math.max(glassLeftCol + 1, a.x));
-        a.y = soilTopRow;
+      }
+    } else if (p.type === 'sapling') {
+      const trunk = Math.max(2, Math.round(h * 0.55));
+      for (let s = 0; s < trunk; s++) {
+        stamp('│', p.x + sway * (s / h) * 0.5, V.soilTop - 1 - s, PAL.stem, 0.86 * dim);
+      }
+      const crownY = V.soilTop - trunk - 1;
+      for (let dy = -3; dy <= 1; dy++) {
+        const span = 5 - Math.abs(dy + 0.5);
+        for (let dx = -Math.floor(span); dx <= Math.floor(span); dx++) {
+          const ch = (dx + dy) % 3 === 0 ? '♣' : (p.blossom && (dx + dy) % 5 === 0 ? '✦' : '▒');
+          const cCol = ch === '✦' ? PAL.blossom : leafCol;
+          stamp(ch, p.x + dx + sway * 0.7, crownY + dy, cCol, 0.88 * dim);
+        }
+      }
+    } else if (p.type === 'ivy') {
+      for (let s = 0; s < h; s++) {
+        const wx = p.x + Math.sin(s * 0.85 + p.phase) * 1.4 + sway * 0.3;
+        stamp(s % 2 === 0 ? '~' : 'ʃ', wx, V.soilTop - 1 - s, leafCol, 0.82 * dim);
+      }
+    } else {
+      stamp('\\|/', p.x, V.soilTop - 1, leafCol, 0.88 * dim);
+      stamp('(\\/)', p.x, V.soilTop - 2, mix(leafCol, PAL.blossom, 0.25), 0.82 * dim);
     }
+  }
+
+  for (const m of mushrooms) {
+    stamp('│', m.x, V.soilTop - 1, PAL.fungi, 0.84 * dim);
+    stamp(m.h > 1 ? '╭▀╮' : '▄', m.x, V.soilTop - m.h, PAL.fungi, Math.max(0.75 * dim, P_PALETTE === 'bioluminescent' ? 0.96 : 0.7));
+  }
 }
 
-function drawNestAndPheromone() {
-    if (!nest) return;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    // faint trail dots
-    ctx.fillStyle = C.ant;
-    for (const [k, v] of pheromone) {
-        const ci = k.indexOf(',');
-        const c = parseInt(k), r = parseInt(k.slice(ci + 1));
-        ctx.globalAlpha = 0.12 + 0.35 * v;
-        ctx.fillText('·', c * CHAR_W, r * CHAR_H);
+function renderDroplets() {
+  for (const d of droplets) {
+    const b = vesselBoundsAt(Math.round(d.row));
+    if (!b) continue;
+    const gx = d.side < 0 ? b[0] + 1 : b[1] - 1;
+    stamp(d.size > 1 ? '°' : '·', gx, d.row, PAL.glass, 0.72);
+    for (let t = 1; t <= Math.floor(d.trail); t++) {
+      stamp('┆', gx, d.row - t, PAL.glass, 0.35 * (1 - t / 5));
     }
-    // the nest mound
-    ctx.globalAlpha = 0.9;
-    ctx.fillText(NEST_GLYPH, nest.col * CHAR_W, nest.row * CHAR_H);
-    ctx.globalAlpha = 1;
+  }
 }
 
-function drawAnts() {
-    if (!nest) return;
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = C.ant;
-    for (const a of ants) {
-        ctx.globalAlpha = a.carry ? 1 : 0.8;
-        ctx.fillText(a.glyph, a.x * CHAR_W, a.y * CHAR_H);
+function renderFauna() {
+  for (const sp of spores) {
+    stamp('·', sp.x, sp.y, PAL.fungi, Math.max(0, 0.65 - sp.age * 0.1));
+  }
+  for (const c of critters) {
+    const y = V.soilTop - 1;
+    if (c.kind === 'snail') stamp(c.dir > 0 ? '@_/' : '\\_@', c.x, y, PAL.critter, 0.9);
+    else if (c.kind === 'isopod') stamp('(==)', c.x, y, PAL.pebble, 0.86);
+    else stamp(c.dir > 0 ? 'a-' : '-a', c.x, y, PAL.critter, 0.84);
+  }
+  if (predator) {
+    const seg = Math.sin(predator.phase) > 0 ? '>===≈' : '≈===>';
+    stamp(seg, predator.x, V.soilTop - 1, PAL.pred, 0.95);
+  }
+  if (nightGlow > 0.15 || P_PALETTE === 'bioluminescent') {
+    const gAmt = Math.max(nightGlow, P_PALETTE === 'bioluminescent' ? 0.7 : 0);
+    for (const f of fireflies) {
+      const tw = 0.4 + 0.6 * Math.sin(f.ph);
+      stamp(tw > 0.7 ? '✦' : '·', f.x, f.y, PAL.firefly, clamp(tw * gAmt, 0.15, 0.98));
     }
-    ctx.globalAlpha = 1;
+  }
 }
 
-// ─── Render loop ─────────────────────────────────────────────────────────────────
-let lastTimestamp = 0;
+function render() {
+  if (!W || !H || !V) return;
+  ctx.clearRect(0, 0, W, H);
+  renderGlow();
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(glowLayer, 0, 0, W, H);
+  ctx.restore();
 
-function render(t) {
-    const dt = lastTimestamp === 0 ? 16.67 : Math.min(t - lastTimestamp, 50);
-    lastTimestamp = t;
-    const scaledDt = dt * P_SPEED;
-
-    updateEnvironment(scaledDt);
-
-    updateFungi(scaledDt);
-
-    ctx.clearRect(0, 0, W, H);
-    drawBackgroundWash();
-    drawSoilAndMoss();
-    drawMycelium();
-    drawLitter();
-    updateAnts(scaledDt);
-    drawNestAndPheromone();
-    drawMushrooms();
-    drawLightBeam();
-    updatePlants(scaledDt);
-    drawPlants();
-    updateDetritivores(scaledDt);
-    drawDetritivores();
-    drawAnts();
-    updateGrazers(scaledDt);
-    drawGrazers();
-    updatePredator(scaledDt);
-    drawPredator();
-    updateAndDrawSeeds(scaledDt);
-    updateAndDrawSpores(scaledDt);
-    spawnSporeIfDue(scaledDt);
-    drawGlassOutline();
-    updateAndDrawCondensation(scaledDt);
-    updateAndDrawRain(scaledDt);
-    requestAnimationFrame(render);
+  renderSubstrate();
+  renderFlora();
+  renderFauna();
+  renderDroplets();
+  renderVessel();
+  ctx.globalAlpha = 1;
 }
 
-// ─── Entry point ───────────────────────────────────────────────────────────────
+// ─── Main Loop & Startup ─────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
+}
+
 function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        generateSoilPattern();
-        spawnPlants();
-        spawnCondensationDroplets();
-        for (let i = 0; i < detritivoreTarget(); i++) spawnDetritivore();
-        for (let i = 0; i < grazerTarget(); i++) spawnGrazer();
-        schedulePredator();
-        placeNest();
-        spawnAnts();
-        requestAnimationFrame(render);
-    });
+  if (rafId !== null) return;
+  resize();
+  update(0.016);
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
-if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
-else if (DELAYED_START) setTimeout(startAnimation, 4000);
-else setTimeout(startAnimation, 500);
+if (START_AT > 0) {
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+} else if (DELAYED_START) {
+  setTimeout(startAnimation, 3500);
+} else {
+  startAnimation();
+}
 </script>
 </body>
 </html>
