@@ -323,220 +323,6 @@
       ]
     },
     {
-      "id": "gameoflife",
-      "name": "Game of Life",
-      "description": "Conway's Game of Life reimagined as a digital garden. Cellular automata rules are applied to render the grid as growing and wilting botanical glyphs, turning the classic mathematical simulation into a beautiful, organic time-lapse.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "spring",
-          "options": [
-            "spring",
-            "autumn",
-            "neon",
-            "mono"
-          ]
-        },
-        {
-          "key": "cellSize",
-          "type": "range",
-          "label": "Cell Size",
-          "defaultValue": 16,
-          "min": 8,
-          "max": 32,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "density",
-          "type": "range",
-          "label": "Density",
-          "defaultValue": 0.35,
-          "min": 0,
-          "max": 1,
-          "step": 0.01,
-          "integer": false
-        },
-        {
-          "key": "reseedMode",
-          "type": "select",
-          "label": "Reseed Mode",
-          "defaultValue": "mixed",
-          "options": [
-            "random",
-            "classic",
-            "mixed"
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/preview.gif"
-      ]
-    },
-    {
-      "id": "glitch_field",
-      "name": "Glitch Field",
-      "description": "A broken digital reality simulation perfect for cyberpunk aesthetics. It features a character grid torn apart by drifting corruption bands, RGB color splitting, simulated scanline tearing, and visual packet loss.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/preview.jpg",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "terminal",
-          "options": [
-            "terminal",
-            "amber",
-            "vapor",
-            "mono"
-          ]
-        },
-        {
-          "key": "density",
-          "type": "range",
-          "label": "Density",
-          "defaultValue": 0.8,
-          "min": 0,
-          "max": 1,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "corruptionRate",
-          "type": "range",
-          "label": "Corruption Rate",
-          "defaultValue": 0.2,
-          "min": 0,
-          "max": 1,
-          "step": 0.05,
-          "integer": false
-        },
-        {
-          "key": "scanBands",
-          "type": "range",
-          "label": "Scan Bands",
-          "defaultValue": 3,
-          "min": 0,
-          "max": 6,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "chaos",
-          "type": "range",
-          "label": "Chaos",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/preview.jpg"
-      ]
-    },
-    {
-      "id": "mandelbrot",
-      "name": "Mandelbrot",
-      "description": "A deeply zooming ASCII fractal explorer. The simulation automatically navigates the Mandelbrot set, intelligently jumping between interesting boundary regions and rendering the infinitely complex mathematical shapes in crisp terminal characters.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "classic",
-          "options": [
-            "classic",
-            "fire",
-            "ocean",
-            "neon",
-            "mono"
-          ]
-        },
-        {
-          "key": "maxIter",
-          "type": "range",
-          "label": "Max Iter",
-          "defaultValue": 64,
-          "min": 16,
-          "max": 256,
-          "step": 16,
-          "integer": true
-        },
-        {
-          "key": "charset",
-          "type": "select",
-          "label": "Charset",
-          "defaultValue": "classic",
-          "options": [
-            "classic",
-            "blocks",
-            "dots"
-          ]
-        },
-        {
-          "key": "autoJump",
-          "type": "select",
-          "label": "Auto Jump",
-          "defaultValue": 1,
-          "options": [
-            0,
-            1
-          ]
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/preview.gif"
-      ]
-    },
-    {
       "id": "matrix",
       "name": "Matrix",
       "description": "A cascading digital rain effect directly inspired by the iconic visuals of The Matrix movie. Streams of glowing green glyphs fall endlessly down the screen, featuring fading trails, random character mutations, and bright leading heads that capture the quintessential cyberpunk aesthetic.",
@@ -3987,6 +3773,339 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/planet/preview.gif"
+      ]
+    },
+    {
+      "id": "gameoflife",
+      "name": "Game of Life",
+      "description": "A living cellular-automaton petri dish in pure text: age-colored births, mature cells, and calm elders with smooth phosphor glider wakes across six rule sets (Classic, HighLife, Day and Night, Brian Brain, Seeds, or cycle), smart multi-period stagnation recovery, four glyph styles including 2x4 Braille, and six palettes.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "spring",
+          "options": [
+            "spring",
+            "autumn",
+            "bioluminescent",
+            "amber",
+            "neon",
+            "mono"
+          ]
+        },
+        {
+          "key": "rules",
+          "type": "select",
+          "label": "Rules",
+          "defaultValue": "classic",
+          "options": [
+            "classic",
+            "highlife",
+            "daynight",
+            "briansbrain",
+            "seeds",
+            "cycle"
+          ]
+        },
+        {
+          "key": "glyphStyle",
+          "type": "select",
+          "label": "Glyph Style",
+          "defaultValue": "organic",
+          "options": [
+            "organic",
+            "ascii",
+            "blocks",
+            "braille"
+          ]
+        },
+        {
+          "key": "cellSize",
+          "type": "range",
+          "label": "Cell Size",
+          "defaultValue": 16,
+          "min": 8,
+          "max": 32,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "density",
+          "type": "range",
+          "label": "Density",
+          "defaultValue": 0.35,
+          "min": 0.05,
+          "max": 0.85,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "reseedMode",
+          "type": "select",
+          "label": "Reseed Mode",
+          "defaultValue": "mixed",
+          "options": [
+            "mixed",
+            "classic",
+            "random",
+            "symmetric"
+          ]
+        },
+        {
+          "key": "trailFade",
+          "type": "range",
+          "label": "Trail Fade",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/gameoflife/preview.gif"
+      ]
+    },
+    {
+      "id": "glitch_field",
+      "name": "Glitch Field",
+      "description": "Structured mainframe signal degradation in pure text: telemetry meters, scrolling hex dumps, and live carrier waveforms alternate between calm signal lock and violent sync-tear cascades with palette-aware chromatic aberration, datamosh corruption blocks, and CRT scanline bloom.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "terminal",
+          "options": [
+            "terminal",
+            "amber",
+            "vapor",
+            "broadcast",
+            "cobalt",
+            "mono"
+          ]
+        },
+        {
+          "key": "signalMode",
+          "type": "select",
+          "label": "Signal Mode",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "telemetry",
+            "hexdump",
+            "waveform"
+          ]
+        },
+        {
+          "key": "density",
+          "type": "range",
+          "label": "Density",
+          "defaultValue": 0.8,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "corruptionRate",
+          "type": "range",
+          "label": "Corruption Rate",
+          "defaultValue": 0.2,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "scanBands",
+          "type": "range",
+          "label": "Scan Bands",
+          "defaultValue": 3,
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "chaos",
+          "type": "range",
+          "label": "Chaos",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/glitch_field/preview.gif"
+      ]
+    },
+    {
+      "id": "mandelbrot",
+      "name": "Mandelbrot",
+      "description": "A continuous deep-zoom fractal observatory in pure text: smooth high-bailout coloring, cardioid fast-skip, curated float64 landmarks from Seahorse Valley to Mini-Brots, exponential zoom with crossfade, Mandelbrot, animated Julia, and Burning Ship modes, 2x4 Braille and contour charsets, and seven palettes.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "classic",
+          "options": [
+            "classic",
+            "cosmic",
+            "fire",
+            "ocean",
+            "neon",
+            "copper",
+            "mono"
+          ]
+        },
+        {
+          "key": "fractal",
+          "type": "select",
+          "label": "Fractal",
+          "defaultValue": "mandelbrot",
+          "options": [
+            "mandelbrot",
+            "julia",
+            "burningShip",
+            "cycle"
+          ]
+        },
+        {
+          "key": "charset",
+          "type": "select",
+          "label": "Charset",
+          "defaultValue": "braille",
+          "options": [
+            "braille",
+            "contours",
+            "classic",
+            "blocks",
+            "dots"
+          ]
+        },
+        {
+          "key": "maxIter",
+          "type": "range",
+          "label": "Max Iter",
+          "defaultValue": 128,
+          "min": 32,
+          "max": 512,
+          "step": 16,
+          "integer": true
+        },
+        {
+          "key": "colorCycle",
+          "type": "range",
+          "label": "Color Cycle",
+          "defaultValue": 0.6,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "autoJump",
+          "type": "select",
+          "label": "Auto Jump",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "showHud",
+          "type": "select",
+          "label": "Show Hud",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/preview.gif"
       ]
     }
   ]
