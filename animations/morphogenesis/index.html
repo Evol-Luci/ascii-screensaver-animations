@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Morphogenesis</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #040a14;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Morphogenesis — Real-time Gray-Scott Turing reaction-diffusion observatory in pure text.
+//
+// - Live 112x64 ping-pong Float32Array PDE solver (9-point isotropic Laplacian, Du=0.16, Dv=0.08).
+// - Five iconic pattern regimes: coral, labyrinth, mitosis, solitons, spirals (plus smooth cycle).
+// - Four glyph styles: hybrid (depth-shaded ASCII bodies + crisp 2x4 Braille contour ridges),
+//   braille, ascii, and dual-isoline contour.
+// - Pre-warmed 260 steps on start so opening frames are immediately rich and actively growing.
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+
+const P_SPEED  = numParam('speed', 1, 0.25, 3);
+const P_PAL    = _params.get('palette') || 'bioluminescent';
+const P_REGIME = ['cycle', 'coral', 'labyrinth', 'mitosis', 'solitons', 'spirals'].includes(_params.get('regime')) ? _params.get('regime') : 'cycle';
+const P_GLYPH  = ['hybrid', 'braille', 'ascii', 'contour'].includes(_params.get('glyphStyle')) ? _params.get('glyphStyle') : 'hybrid';
+const P_HUD    = (_params.get('showHud') ?? '1') !== '0';
+
+const PALETTES = {
+  bioluminescent: { bg: '#040a14', low: [14, 48, 86],   mid: [24, 202, 218],  hi: [216, 255, 248], hud: [148, 246, 255] },
+  coral:          { bg: '#12090e', low: [86, 28, 54],   mid: [236, 98, 120],  hi: [255, 228, 198], hud: [255, 190, 182] },
+  lichen:         { bg: '#080e0a', low: [40, 74, 48],   mid: [132, 210, 102], hi: [238, 254, 192], hud: [196, 242, 156] },
+  magma:          { bg: '#0e0706', low: [92, 26, 18],   mid: [248, 122, 44],  hi: [255, 244, 190], hud: [255, 210, 138] },
+  petri:          { bg: '#090c12', low: [44, 64, 112],  mid: [152, 118, 246], hi: [242, 230, 255], hud: [208, 190, 255] },
+  mono:           { bg: '#080808', low: [56, 56, 56],   mid: [164, 164, 164], hi: [252, 252, 252], hud: [228, 228, 228] },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.bioluminescent;
+document.body.style.background = PAL.bg;
+
+const REGIMES = {
+  coral:     { F: 0.0545, k: 0.0620, label: 'CORAL' },
+  labyrinth: { F: 0.0370, k: 0.0600, label: 'LABYRINTH' },
+  mitosis:   { F: 0.0280, k: 0.0620, label: 'MITOSIS' },
+  solitons:  { F: 0.0300, k: 0.0620, label: 'SOLITONS' },
+  spirals:   { F: 0.0140, k: 0.0450, label: 'SPIRALS' },
+};
+const ORDER = ['labyrinth', 'coral', 'spirals', 'mitosis', 'solitons'];
+const RAMP = ' .:-=+*#%@';
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+// ─── Gray-Scott Reaction-Diffusion PDE Solver (112x64 ping-pong) ─────────────
+const GW = 112, GH = 64, N = GW * GH;
+let u = new Float32Array(N);
+let v = new Float32Array(N);
+let u2 = new Float32Array(N);
+let v2 = new Float32Array(N);
+
+let tSec = 0;
+let cycleIdx = 0;
+let activeRegime = P_REGIME === 'cycle' ? ORDER[0] : P_REGIME;
+
+function stepPDE(F, k) {
+  const Du = 0.16, Dv = 0.08;
+  for (let y = 0; y < GH; y++) {
+    const ym = ((y - 1 + GH) % GH) * GW;
+    const y0 = y * GW;
+    const yp = ((y + 1) % GH) * GW;
+    for (let x = 0; x < GW; x++) {
+      const xm = (x - 1 + GW) % GW;
+      const xp = (x + 1) % GW;
+      const i = y0 + x;
+      const uc = u[i], vc = v[i];
+      const lapU = (u[y0 + xm] + u[y0 + xp] + u[ym + x] + u[yp + x]) * 0.2
+                 + (u[ym + xm] + u[ym + xp] + u[yp + xm] + u[yp + xp]) * 0.05 - uc;
+      const lapV = (v[y0 + xm] + v[y0 + xp] + v[ym + x] + v[yp + x]) * 0.2
+                 + (v[ym + xm] + v[ym + xp] + v[yp + xm] + v[yp + xp]) * 0.05 - vc;
+      const uvv = uc * vc * vc;
+      const nu = uc + (Du * lapU - uvv + F * (1.0 - uc));
+      const nv = vc + (Dv * lapV + uvv - (F + k) * vc);
+      u2[i] = nu < 0 ? 0 : nu > 1 ? 1 : nu;
+      v2[i] = nv < 0 ? 0 : nv > 1 ? 1 : nv;
+    }
+  }
+  let tmp = u; u = u2; u2 = tmp;
+  tmp = v; v = v2; v2 = tmp;
+}
+
+function seedField(mode) {
+  u.fill(1.0); v.fill(0.0);
+  const cx = GW >> 1, cy = GH >> 1;
+  if (mode === 'spirals') {
+    for (let y = cy - 12; y < cy + 12; y++) {
+      for (let x = cx - 2; x < cx + 2; x++) {
+        const i = y * GW + x; u[i] = 0.5; v[i] = 0.25 + (hash(i) - 0.5) * 0.05;
+      }
+    }
+    for (let y = cy - 4; y < cy + 4; y++) {
+      for (let x = cx - 18; x < cx + 18; x++) {
+        const i = y * GW + x; u[i] = 0.48; v[i] = 0.27;
+      }
+    }
+  } else {
+    // Organic rounded cluster & ring seeds spread across the dish so coral branches lushly!
+    for (let s = 0; s < 22; s++) {
+      const sx = 10 + hash(s * 5.7 + 1.3) * (GW - 20);
+      const sy = 8 + hash(s * 9.1 + 2.7) * (GH - 16);
+      const rad = 2.4 + hash(s * 13.3) * 2.2;
+      for (let dy = -5; dy <= 5; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
+          if (dx * dx + dy * dy > rad * rad) continue;
+          const x = ((Math.round(sx) + dx) % GW + GW) % GW;
+          const y = ((Math.round(sy) + dy) % GH + GH) % GH;
+          const i = y * GW + x;
+          u[i] = 0.5; v[i] = 0.24 + hash(i * 1.7 + s) * 0.08;
+        }
+      }
+    }
+    // Add one organic horizontal bar near center to spark classic Turing bifurcations
+    for (let dx = -12; dx <= 12; dx++) {
+      const x = (cx + dx + GW) % GW;
+      const y = (cy + Math.round(Math.sin(dx * 0.35) * 3) + GH) % GH;
+      for (let dy = -1; dy <= 1; dy++) {
+        const i = ((y + dy + GH) % GH) * GW + x;
+        u[i] = 0.5; v[i] = 0.26;
+      }
+    }
+  }
+  const cfg = REGIMES[mode] || REGIMES.coral;
+  const warm = mode === 'spirals' ? 700 : 1250;
+  for (let step = 0; step < warm; step++) stepPDE(cfg.F, cfg.k);
+}
+
+function sampleV(nx, ny) {
+  const gx = clamp(nx * (GW - 1), 0, GW - 1.001);
+  const gy = clamp(ny * (GH - 1), 0, GH - 1.001);
+  const x0 = gx | 0, y0 = gy | 0;
+  const fx = gx - x0, fy = gy - y0;
+  const i00 = y0 * GW + x0;
+  return lerp(lerp(v[i00], v[i00 + 1], fx), lerp(v[i00 + GW], v[i00 + GW + 1], fx), fy);
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  bctx.fillStyle = PAL.bg;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 36), 8, 17);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(40, Math.ceil(W / CW));
+  ROWS = Math.max(20, Math.ceil(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+seedField(activeRegime);
+
+function update(dt) {
+  tSec += dt;
+  if (P_REGIME === 'cycle') {
+    const idx = Math.floor(tSec / 22) % ORDER.length;
+    if (idx !== cycleIdx) {
+      cycleIdx = idx;
+      activeRegime = ORDER[idx];
+      seedField(activeRegime);
+    }
+  }
+  const cfg = REGIMES[activeRegime] || REGIMES.labyrinth;
+  const steps = Math.max(12, Math.min(28, Math.round(dt * 480)));
+  for (let s = 0; s < steps; s++) stepPDE(cfg.F, cfg.k);
+
+  // Self-healing perturbation if chemical concentration drops too low
+  let sumV = 0;
+  for (let i = 0; i < N; i += 19) sumV += v[i];
+  if (sumV < 0.04) seedField(activeRegime);
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (P_GLYPH === 'ascii' || P_GLYPH === 'hybrid') {
+    for (let r = 0; r < ROWS; r++) {
+      const ny = r / ROWS;
+      for (let c = 0; c < COLS; c++) {
+        const val = sampleV(c / COLS, ny);
+        if (val < 0.055) continue;
+        const k = clamp((val - 0.055) / 0.35, 0, 1);
+        const col = k < 0.55 ? mix(PAL.low, PAL.mid, k / 0.55) : mix(PAL.mid, PAL.hi, (k - 0.55) / 0.45);
+        const ch = RAMP[Math.min(RAMP.length - 1, Math.floor(k * RAMP.length))];
+        ctx.fillStyle = css(col, 0.28 + k * 0.68);
+        ctx.fillText(ch, (c + 0.5) * CW, (r + 0.5) * CH);
+      }
+    }
+  }
+
+  if (P_GLYPH === 'braille' || P_GLYPH === 'contour' || P_GLYPH === 'hybrid') {
+    const sxMax = COLS * 2, syMax = ROWS * 4;
+    const stepY = P_GLYPH === 'hybrid' ? 2 : 1;
+    for (let sy = 1; sy < syMax - 1; sy += stepY) {
+      const ny = sy / syMax;
+      for (let sx = 1; sx < sxMax - 1; sx++) {
+        const nx = sx / sxMax;
+        const vc = sampleV(nx, ny);
+        if (P_GLYPH === 'braille') {
+          if (vc > 0.14) {
+            const k = clamp((vc - 0.12) / 0.32, 0, 1);
+            setDot(sx * CW * 0.5, sy * CH * 0.25, mix(PAL.mid, PAL.hi, k), 0.48 + k * 0.50);
+          }
+        } else {
+          const vx = sampleV((sx + 1) / sxMax, ny);
+          const vy = sampleV(nx, (sy + 1) / syMax);
+          const cross1 = (vc < 0.22 && (vx >= 0.22 || vy >= 0.22)) || (vc >= 0.22 && (vx < 0.22 || vy < 0.22));
+          const cross2 = P_GLYPH === 'contour' && ((vc < 0.10 && (vx >= 0.10 || vy >= 0.10)) || (vc >= 0.10 && (vx < 0.10 || vy < 0.10)));
+          if (cross1) setDot(sx * CW * 0.5, sy * CH * 0.25, PAL.hi, 0.96);
+          else if (cross2) setDot(sx * CW * 0.5, sy * CH * 0.25, PAL.mid, 0.72);
+        }
+      }
+    }
+    flushBraille();
+  }
+
+  if (P_HUD) {
+    const cfg = REGIMES[activeRegime] || REGIMES.coral;
+    const hudTxt = `REGIME: ${cfg.label} · F=${cfg.F.toFixed(4)} k=${cfg.k.toFixed(4)} · GRAY-SCOTT`;
+    const hudFS = Math.max(9, Math.round(FS * 0.88));
+    ctx.font = `700 ${hudFS}px ${FONT_STACK}`;
+    const tw = ctx.measureText(hudTxt).width;
+    ctx.fillStyle = css([4, 6, 10], 0.72);
+    ctx.fillRect(CW * 0.9, H - CH * 1.95, tw + CW * 1.4, CH * 1.4);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = css(PAL.hud, 0.90);
+    ctx.fillText(hudTxt, CW * 1.6, H - CH * 1.25);
+    ctx.textAlign = 'center';
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

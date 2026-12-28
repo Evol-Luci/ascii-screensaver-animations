@@ -1,0 +1,81 @@
+{
+  "id": "zen_garden",
+  "name": "Zen Garden",
+  "description": "A Japanese karesansui dry rock garden in pure text: mossy 3D-shaded boulders rest in a cedar-framed courtyard as a bamboo rake sweeps parallel gravel grooves and concentric 2x4 Braille wave halos around every stone. Drifting autumn leaves settle and lift on the breeze while a bamboo shishi-odoshi fountain fills and tips in quiet rhythm.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Rake sweep and breeze speed.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Gravel, stone, and seasonal foliage colors.",
+      "defaultValue": "ryoanji",
+      "options": [
+        "ryoanji",
+        "moonlit",
+        "autumn",
+        "sakura",
+        "mono"
+      ]
+    },
+    {
+      "key": "pattern",
+      "type": "select",
+      "label": "Gravel Pattern",
+      "description": "Raked pattern filling the courtyard.",
+      "defaultValue": "ripple",
+      "options": [
+        "ripple",
+        "seigaiha",
+        "spiral",
+        "cycle"
+      ]
+    },
+    {
+      "key": "breathCadence",
+      "type": "select",
+      "label": "Breath Cadence",
+      "description": "Sync halo pulse and caption to breathwork.",
+      "defaultValue": "coherent",
+      "options": [
+        "coherent",
+        "box",
+        "478",
+        "off"
+      ]
+    },
+    {
+      "key": "petals",
+      "type": "range",
+      "label": "Petals",
+      "description": "Density of drifting leaves and petals.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1
+    },
+    {
+      "key": "prompts",
+      "type": "select",
+      "label": "Captions",
+      "description": "Show quiet breath cues along the veranda.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}

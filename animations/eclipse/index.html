@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Total Solar Eclipse</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #040710;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Total Solar Eclipse — Pure-text celestial transit over a mountain horizon (ASCII + 2x4 Braille).
+//
+// - Smooth lunar transit from Ingress -> Baily's beads & Diamond Ring -> deep Totality -> Egress.
+// - Starts just before second contact so opening frames showcase Diamond Ring -> Totality bloom.
+// - Pearlescent ASCII equatorial helmet streamers and polar plumes over layered backlight bloom.
+// - Dark velvet lunar disc with faint earthshine mare speckles during totality.
+// - Vivid crimson 2x4 Unicode Braille H-alpha magnetic prominence loops and fine lunar limb ring.
+// - Dynamic darkening sky revealing twinkling stars, bright Venus, and a 360-degree horizon glow.
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+
+const P_SPEED   = numParam('speed', 1, 0.25, 3);
+const P_PAL     = _params.get('palette') || 'totality';
+const P_MODE    = ['cycle', 'totality', 'diamond'].includes(_params.get('phaseMode')) ? _params.get('phaseMode') : 'cycle';
+const P_PROM    = numParam('prominences', 1, 0, 2);
+const P_CORONA  = numParam('coronaReach', 1, 0.5, 2);
+const P_HORIZON = (_params.get('horizon') ?? '1') !== '0';
+
+const PALETTES = {
+  totality:    { bg: '#040710', skyDay: [28, 52, 94], skyTot: [4, 7, 16],  corona: [236, 242, 255], coronaMid: [162, 196, 246], prom: [255, 78, 92],   promHi: [255, 204, 188], diamond: [255, 252, 236], horizon: [228, 122, 64],  ridgeFar: [24, 30, 48],  ridgeNear: [12, 16, 26], moon: [5, 7, 12],  earth: [48, 58, 82]  },
+  h_alpha:     { bg: '#0a0406', skyDay: [58, 20, 24], skyTot: [10, 4, 6],  corona: [255, 174, 124], coronaMid: [208, 70, 54],   prom: [255, 62, 74],   promHi: [255, 218, 168], diamond: [255, 238, 198], horizon: [204, 76, 50],   ridgeFar: [34, 18, 20],  ridgeNear: [16, 9, 11],  moon: [8, 4, 6],   earth: [62, 26, 26]  },
+  ultraviolet: { bg: '#060512', skyDay: [34, 20, 70], skyTot: [6, 5, 18],  corona: [208, 188, 255], coronaMid: [118, 96, 238],  prom: [255, 96, 216],  promHi: [248, 210, 255], diamond: [240, 244, 255], horizon: [138, 90, 228],  ridgeFar: [26, 20, 44],  ridgeNear: [12, 10, 24], moon: [6, 5, 14],  earth: [52, 40, 84]  },
+  lithograph:  { bg: '#0c0a08', skyDay: [48, 42, 34], skyTot: [12, 10, 8], corona: [248, 232, 200], coronaMid: [168, 148, 120], prom: [232, 156, 96],  promHi: [255, 238, 198], diamond: [255, 248, 228], horizon: [174, 128, 82],  ridgeFar: [36, 30, 24],  ridgeNear: [18, 14, 10], moon: [9, 8, 7],   earth: [58, 50, 42]  },
+  mono:        { bg: '#070707', skyDay: [46, 46, 46], skyTot: [7, 7, 7],   corona: [244, 244, 244], coronaMid: [152, 152, 152], prom: [222, 222, 222], promHi: [255, 255, 255], diamond: [255, 255, 255], horizon: [148, 148, 148], ridgeFar: [32, 32, 32],  ridgeNear: [16, 16, 16], moon: [6, 6, 6],   earth: [48, 48, 48]  },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.totality;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function circleB(cx, cy, r, col, a, segs = 92) {
+  for (let i = 0; i <= segs; i++) {
+    const ang = (i / segs) * Math.PI * 2;
+    setDot(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, col, a);
+  }
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawCell(ch, c, r, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(ch, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+
+// ─── Celestial Entities ──────────────────────────────────────────────────────
+const stars = [];
+const proms = [
+  { ang: 0.42, span: 0.34, h: 0.36, ph: 0.0 },
+  { ang: 1.88, span: 0.25, h: 0.30, ph: 1.8 },
+  { ang: 3.62, span: 0.38, h: 0.40, ph: 3.1 },
+  { ang: 5.16, span: 0.24, h: 0.26, ph: 4.9 },
+  { ang: 2.65, span: 0.16, h: 0.20, ph: 2.4 },
+];
+let tSec = 0;
+// Start right near second contact so opening frames & preview.gif showcase Diamond Ring -> Totality!
+let transit = P_MODE === 'diamond' ? 0.19 : P_MODE === 'totality' ? 0.0 : -0.19;
+
+function initStars() {
+  stars.length = 0;
+  for (let i = 0; i < 84; i++) {
+    stars.push({
+      x: hash(i * 3.9), y: hash(i * 7.7) * 0.78,
+      ph: hash(i * 11.3) * 6.28,
+      spd: 0.9 + hash(i * 5.7) * 1.4,
+      ch: hash(i * 5.3) > 0.85 ? '✦' : hash(i * 8.9) > 0.65 ? '+' : '.',
+    });
+  }
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  bctx.fillStyle = PAL.bg;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const first = W === 0;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 36), 8, 17);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(40, Math.ceil(W / CW));
+  ROWS = Math.max(20, Math.ceil(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  if (first) initStars();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function update(dt) {
+  tSec += dt;
+  if (P_MODE === 'totality') {
+    transit = Math.sin(tSec * 0.22) * 0.045;
+  } else if (P_MODE === 'diamond') {
+    transit = 0.195 + Math.sin(tSec * 0.55) * 0.025;
+  } else {
+    transit += dt * 0.048;
+    if (transit > 1.25) transit = -1.25;
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const absD = Math.abs(transit);
+  const totality = clamp(1 - smoothstep(0.10, 0.44, absD), 0, 1);
+  const diamond = Math.exp(-Math.pow((absD - 0.185) / 0.058, 2));
+
+  // Sky darkening smoothly into deep totality with 360-degree twilight glow on horizon
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0.0, css(mix(PAL.skyDay, PAL.skyTot, totality * 0.96), 1));
+  sky.addColorStop(0.66, css(mix(PAL.skyDay, PAL.skyTot, totality * 0.82), 1));
+  sky.addColorStop(0.86, css(mix(PAL.skyDay, PAL.horizon, 0.46 * totality + 0.12), 1));
+  sky.addColorStop(1.0, css(PAL.ridgeNear, 1));
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W * 0.50, cy = H * 0.44;
+  const R = Math.min(W, H) * 0.165;
+  const moonX = cx + transit * R * 3.0;
+  const moonY = cy - transit * R * 0.22;
+
+  // Soft layered corona backlight glow
+  const outerR = R * (2.8 + 1.15 * P_CORONA);
+  const cg = ctx.createRadialGradient(cx, cy, R * 0.84, cx, cy, outerR);
+  cg.addColorStop(0.0, css(PAL.corona, 0.36 * totality + 0.18));
+  cg.addColorStop(0.42, css(PAL.coronaMid, 0.16 * totality + 0.06));
+  cg.addColorStop(1.0, css(PAL.coronaMid, 0));
+  ctx.fillStyle = cg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Emerging stars & bright Venus during totality
+  if (totality > 0.10) {
+    for (const st of stars) {
+      const tw = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(tSec * st.spd + st.ph));
+      ctx.fillStyle = css(PAL.corona, tw * totality * 0.84);
+      ctx.fillText(st.ch, st.x * W, st.y * H);
+    }
+    const vx = cx - R * 2.6, vy = cy - R * 0.82;
+    const vg = ctx.createRadialGradient(vx, vy, 1, vx, vy, 20);
+    vg.addColorStop(0, css(PAL.diamond, 0.45 * totality));
+    vg.addColorStop(1, css(PAL.diamond, 0));
+    ctx.fillStyle = vg;
+    ctx.fillRect(vx - 20, vy - 20, 40, 40);
+    ctx.fillStyle = css(PAL.diamond, totality * 0.98);
+    ctx.fillText('✦', vx, vy);
+  }
+
+  // Sweeping equatorial helmet corona streamers & polar plumes in ASCII density glyphs
+  const reachPx = R * 2.45 * P_CORONA;
+  const cMin = Math.max(0, Math.floor((cx - R - reachPx) / CW));
+  const cMax = Math.min(COLS - 1, Math.ceil((cx + R + reachPx) / CW));
+  const rMin = Math.max(0, Math.floor((cy - R - reachPx * 0.9) / CH));
+  const rMax = Math.min(ROWS - 1, Math.ceil((cy + R + reachPx * 0.9) / CH));
+
+  for (let r = rMin; r <= rMax; r++) {
+    const py = (r + 0.5) * CH;
+    for (let c = cMin; c <= cMax; c++) {
+      const px = (c + 0.5) * CW;
+      const dSun = Math.hypot(px - cx, py - cy);
+      const dMoon = Math.hypot(px - moonX, py - moonY);
+      if (dMoon < R * 1.005) continue;
+      if (dSun < R * 0.995) {
+        drawCell('@', c, r, PAL.diamond, 0.98);
+        continue;
+      }
+      const nr = (dSun - R) / reachPx;
+      if (nr > 1.05) continue;
+      const ang = Math.atan2(py - cy, px - cx);
+      const eq = Math.pow(Math.abs(Math.cos(ang - 0.14)), 2.0);
+      const polar = Math.pow(Math.abs(Math.sin(ang - 0.14)), 3.0) * 0.22;
+      const rays = 0.5 + 0.5 * Math.sin(ang * 9 + tSec * 0.45) * Math.cos(ang * 4 - tSec * 0.22);
+      const reach = 0.34 + eq * 0.56 + polar + rays * 0.18;
+      const dens = clamp((reach - nr) / Math.max(0.18, reach), 0, 1);
+      if (dens < 0.08) continue;
+      const a = Math.pow(dens, 1.32) * (0.38 + 0.62 * totality);
+      const col = mix(PAL.coronaMid, PAL.corona, dens);
+      const ch = dens > 0.72 ? '#' : dens > 0.50 ? '*' : dens > 0.30 ? '+' : dens > 0.16 ? ':' : '·';
+      drawCell(ch, c, r, col, a);
+    }
+  }
+
+  // Smooth dark velvet lunar disc occlusion so corona never bleeds through
+  ctx.fillStyle = css(PAL.moon, 1);
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, R * 1.002, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Faint earthshine mare speckles during deep totality
+  if (totality > 0.45) {
+    for (let r = rMin; r <= rMax; r++) {
+      const py = (r + 0.5) * CH;
+      for (let c = cMin; c <= cMax; c++) {
+        const px = (c + 0.5) * CW;
+        if (Math.hypot(px - moonX, py - moonY) >= R * 0.90) continue;
+        const m = hash(Math.floor((px - moonX) / 9) * 19.3 + Math.floor((py - moonY) / 9) * 7.7);
+        if (m > 0.76) drawCell('·', c, r, PAL.earth, 0.34 * totality);
+      }
+    }
+  }
+
+  // Vivid crimson H-alpha magnetic prominence loops in 2x4 Braille (cleanly occluded by Moon!)
+  if (totality > 0.22 && P_PROM > 0.04) {
+    for (const pr of proms) {
+      const pulse = 0.84 + 0.16 * Math.sin(tSec * 2.2 + pr.ph);
+      const hRad = R * (1.02 + pr.h * P_PROM * pulse);
+      for (let i = 0; i <= 36; i++) {
+        const f = i / 36;
+        const ang = pr.ang + (f - 0.5) * pr.span;
+        const rr = lerp(R * 1.00, hRad, Math.sin(f * Math.PI));
+        const px = cx + Math.cos(ang) * rr, py = cy + Math.sin(ang) * rr;
+        if (Math.hypot(px - moonX, py - moonY) < R * 1.002) continue;
+        const col = mix(PAL.prom, PAL.promHi, Math.sin(f * Math.PI) * 0.65);
+        setDot(px, py, col, totality * 0.98);
+        const ix = cx + Math.cos(ang) * (rr - 1.5), iy = cy + Math.sin(ang) * (rr - 1.5);
+        if (Math.hypot(ix - moonX, iy - moonY) >= R * 1.002) setDot(ix, iy, col, totality * 0.72);
+      }
+    }
+  }
+
+  // Crisp pearlescent Braille lunar limb ring
+  circleB(moonX, moonY, R * 1.01, mix(PAL.corona, PAL.diamond, totality * 0.5), 0.74 + 0.22 * totality, 96);
+
+  // Blazing Diamond Ring + 8-point diffraction spikes & Baily's beads near 2nd/3rd contact
+  if (diamond > 0.06) {
+    const dAng = transit < 0 ? 0.12 : Math.PI - 0.12;
+    const dx = cx + Math.cos(dAng) * R * 1.01;
+    const dy = cy + Math.sin(dAng) * R * 1.01;
+    const sg = ctx.createRadialGradient(dx, dy, 1, dx, dy, R * 1.05 * diamond);
+    sg.addColorStop(0.0, css(PAL.diamond, 0.96 * diamond));
+    sg.addColorStop(0.32, css(PAL.corona, 0.44 * diamond));
+    sg.addColorStop(1.0, css(PAL.corona, 0));
+    ctx.fillStyle = sg;
+    ctx.fillRect(dx - R * 1.1, dy - R * 1.1, R * 2.2, R * 2.2);
+    for (let k = 0; k < 4; k++) {
+      const sa = (k * Math.PI) / 4;
+      const sl = R * (0.55 + diamond * 0.72);
+      lineB(dx - Math.cos(sa) * sl, dy - Math.sin(sa) * sl, dx + Math.cos(sa) * sl, dy + Math.sin(sa) * sl, PAL.diamond, diamond * 0.90);
+    }
+    // Tiny Baily's beads hugging nearby limb
+    for (const off of [-0.14, -0.07, 0.08, 0.15]) {
+      const ba = dAng + off;
+      setDot(cx + Math.cos(ba) * R * 1.01, cy + Math.sin(ba) * R * 1.01, PAL.diamond, diamond * 0.92);
+    }
+  }
+
+  flushBraille();
+
+  // Layered distant & near mountain ridge silhouettes along the 360° horizon
+  if (P_HORIZON) {
+    const baseR = ROWS - 1;
+    for (let c = 0; c < COLS; c++) {
+      const u = c / COLS;
+      const peak1 = Math.pow(1 - Math.abs(Math.sin(u * 4.4 + 0.3)), 1.6);
+      const peak2 = Math.pow(1 - Math.abs(Math.sin(u * 9.8 + 1.9)), 1.5);
+      const hFar = Math.max(1, Math.floor((0.03 + 0.11 * peak1 + 0.045 * peak2) * ROWS));
+      const hNear = Math.max(1, Math.floor((0.02 + 0.055 * Math.pow(1 - Math.abs(Math.sin(u * 6.2 + 2.4)), 1.5)) * ROWS));
+      for (let k = 0; k < hFar; k++) {
+        const isNear = k < hNear;
+        drawCell(k === hFar - 1 ? '^' : isNear ? '▓' : '▒', c, baseR - k, isNear ? PAL.ridgeNear : PAL.ridgeFar, isNear ? 0.96 : 0.84);
+      }
+    }
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
