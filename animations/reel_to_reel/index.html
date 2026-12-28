@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Reel-to-Reel</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080707;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Reel-to-Reel — Live audio-reactive studio tape deck in 100% pure text (ASCII + 2x4 Braille).
+//
+// - Brushed metal faceplate framed in box-drawing glyphs with optional walnut side cheeks.
+// - Twin 10.5" slotted NAB aluminum reels transferring magnetic oxide tape thickness over time,
+//   with physical angular velocity coupling (omega = linearTapeSpeed / radius).
+// - Spring-loaded tension rollers, engaging/disengaging pinch roller, and central
+//   [ERASE · REC · PLAY] head stack sparking with treble magnetic flux glints.
+// - Dual calibrated backlit IEC ballistic VU meters (-20 to +3 dB red overload zone) plus an
+//   inline 16-band spectrum bargraph with peak-hold caps.
+// - Listens for live PipeWire stereo + 32-band FFT frames via window.postMessage
+//   ({ type: 'audio', active, ts, level, levelL, levelR, peakL, peakR, bands }) matching
+//   the Omarchy ASCII Screensaver viewer pipeline, falling back smoothly to demo/coast/standby.
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+
+const P_SPEED = numParam('speed', 1, 0.2, 4);
+const P_PAL   = _params.get('palette') || 'studio';
+const P_VUMODE = ['stereo', 'rms_peak', 'bass_treble'].includes(_params.get('vuMode')) ? _params.get('vuMode') : 'stereo';
+const P_SENS  = numParam('sensitivity', 1.2, 0.3, 3.0);
+const P_IDLE  = ['demo', 'pause', 'coast'].includes(_params.get('idleBehavior')) ? _params.get('idleBehavior') : 'demo';
+const P_TAPE  = ['cycle', 'play', 'rewind'].includes(_params.get('tapeMode')) ? _params.get('tapeMode') : 'cycle';
+const P_LAMP  = numParam('lampGlow', 1, 0, 2);
+const P_WOOD  = (_params.get('woodCheeks') ?? '1') !== '0';
+
+const PALETTES = {
+  studio:   { bg: '#080707', bgIn: [32, 24, 18], bgOut: [8, 7, 7],   metal: [144, 150, 160], deck: [46, 50, 58], wood: [118, 72, 40],  tape: [72, 48, 36],  sheen: [212, 180, 152], vuBg: [252, 210, 122], vuInk: [255, 232, 162], red: [255, 78, 68],   led: [88, 238, 150],  glow: [255, 200, 112] },
+  nagra:    { bg: '#060908', bgIn: [22, 30, 24], bgOut: [6, 9, 8],   metal: [160, 170, 158], deck: [40, 50, 44], wood: [94, 112, 94],  tape: [52, 58, 52],  sheen: [204, 228, 208], vuBg: [192, 248, 202], vuInk: [218, 255, 224], red: [255, 88, 72],   led: [116, 255, 172], glow: [168, 248, 192] },
+  tascam:   { bg: '#070609', bgIn: [30, 20, 26], bgOut: [7, 6, 9],   metal: [132, 138, 156], deck: [38, 40, 54], wood: [134, 64, 50],  tape: [64, 40, 48],  sheen: [224, 172, 184], vuBg: [255, 188, 96],  vuInk: [255, 228, 156], red: [255, 64, 96],   led: [76, 228, 255],  glow: [255, 160, 78]  },
+  midnight: { bg: '#05070d', bgIn: [16, 24, 40], bgOut: [5, 7, 13],  metal: [118, 152, 198], deck: [26, 36, 58], wood: [52, 72, 108],  tape: [40, 58, 86],  sheen: [164, 218, 255], vuBg: [122, 216, 255], vuInk: [196, 242, 255], red: [255, 96, 132],  led: [96, 250, 228],  glow: [104, 194, 255] },
+  mono:     { bg: '#060606', bgIn: [26, 26, 26], bgOut: [6, 6, 6],   metal: [176, 176, 176], deck: [48, 48, 48], wood: [106, 106, 106],tape: [66, 66, 66],  sheen: [238, 238, 238], vuBg: [232, 232, 232], vuInk: [250, 250, 250], red: [255, 255, 255], led: [232, 232, 232], glow: [224, 224, 224] },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.studio;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+const BLOCKS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 40) {
+  for (let i = 0; i <= segs; i++) {
+    const ang = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 72) {
+  arcB(cx, cy, r, 0, Math.PI * 2, col, a, segs);
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawCell(ch, c, r, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(ch, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+function drawText(str, x, y, col, a) {
+  if (a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(str, x, y);
+}
+
+// ─── Live PipeWire Audio Feed Listener (viewer.js postMessage bridge) ────────
+let liveActive = false;
+let liveLastMsgAt = 0;
+let liveLevel = 0;
+let liveLevelL = null, liveLevelR = null;
+let livePeakL = null, livePeakR = null;
+const liveBands = new Float32Array(32);
+
+window.addEventListener('message', (ev) => {
+  const msg = ev && ev.data;
+  if (!msg || msg.type !== 'audio') return;
+  liveLastMsgAt = performance.now();
+  liveActive = !!msg.active;
+  liveLevel = Number.isFinite(msg.level) ? clamp(msg.level, 0, 1.5) : 0;
+  liveLevelL = Number.isFinite(msg.levelL) ? clamp(msg.levelL, 0, 1.5) : null;
+  liveLevelR = Number.isFinite(msg.levelR) ? clamp(msg.levelR, 0, 1.5) : null;
+  livePeakL = Number.isFinite(msg.peakL) ? clamp(msg.peakL, 0, 1.5) : null;
+  livePeakR = Number.isFinite(msg.peakR) ? clamp(msg.peakR, 0, 1.5) : null;
+  if (Array.isArray(msg.bands) && msg.bands.length > 0) {
+    const srcLen = msg.bands.length;
+    for (let i = 0; i < 32; i++) {
+      const pos = (i / 31) * (srcLen - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(srcLen - 1, lo + 1);
+      const a = Number(msg.bands[lo]), b = Number(msg.bands[hi]);
+      liveBands[i] = clamp(lerp(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0, pos - lo), 0, 1.5);
+    }
+  }
+});
+
+// ─── Deck Physics, Audio & Atmosphere State ──────────────────────────────────
+const synthBands = new Float32Array(32);
+const smoothBands = new Float32Array(32);
+const barPeaks = new Float32Array(16);
+const barPeakVel = new Float32Array(16);
+let dust = [], fluxSparks = [];
+
+let tSec = 0;
+let liveBlend = 0;
+let progress = 0.34;
+let mode = P_TAPE === 'rewind' ? 'REWIND' : 'PLAY';
+let motorSpeed = mode === 'REWIND' ? -4.2 : 1.0;
+let angL = 0, angR = 0.72;
+let vuL = 0.38, vuR = 0.34, vuVelL = 0, vuVelR = 0;
+let peakHoldL = 0, peakHoldR = 0;
+let rmsL = 0.30, peakFast = 0.42;
+let bassEnergy = 0.28, highEnergy = 0.20;
+let signalLabel = P_IDLE === 'demo' ? 'DEMO LOOP' : 'STANDBY';
+let counter = 142;
+
+function initDust() {
+  dust = [];
+  const count = clamp(Math.floor(24 * P_LAMP), 0, 48);
+  for (let i = 0; i < count; i++) {
+    dust.push({
+      x: Math.random(), y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.015,
+      vy: 0.008 + Math.random() * 0.014,
+      ph: Math.random() * Math.PI * 2,
+    });
+  }
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.38, H * 0.24, Math.min(W, H) * 0.04, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const first = W === 0;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 36), 8, 17);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(40, Math.ceil(W / CW));
+  ROWS = Math.max(20, Math.ceil(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  if (first) initDust();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function sampleDemoBands(t) {
+  // Multi-bar warm analog mastering loop with groove, chord swells, and bright percussion
+  const bpm = 104 / 60;
+  const beatP = (t * bpm) % 1;
+  const barP = (t * bpm * 0.25) % 1;
+  const kick = Math.exp(-beatP * 6.8);
+  const snare = Math.exp(-(((t * bpm * 0.5 + 0.5) % 1) * 7.8));
+  const hat = Math.exp(-(((t * bpm * 2.0 + 0.5) % 1) * 12.0));
+  const swell = 0.5 + 0.5 * Math.sin(barP * Math.PI * 2);
+  for (let i = 0; i < 32; i++) {
+    const u = i / 31;
+    const sub = Math.exp(-u * 5.6) * (0.28 + 0.72 * kick);
+    const pad = Math.exp(-Math.pow((u - 0.34) / 0.22, 2)) * (0.24 + 0.34 * swell + 0.20 * Math.sin(t * 2.8 + i * 0.65));
+    const sn = Math.exp(-Math.pow((u - 0.58) / 0.17, 2)) * (0.08 + 0.56 * snare);
+    const air = Math.exp(-Math.pow((u - 0.84) / 0.16, 2)) * (0.12 + 0.36 * hat + 0.12 * Math.abs(Math.sin(t * 9.1 + i)));
+    synthBands[i] = clamp(sub + pad + sn + air, 0.02, 1.18);
+  }
+}
+
+function update(dt) {
+  tSec += dt;
+  const now = performance.now();
+  const hasFreshLive = liveActive && (now - liveLastMsgAt) < 1500;
+  const useDemo = !hasFreshLive && P_IDLE === 'demo';
+  const targetBlend = hasFreshLive ? 1.0 : 0.0;
+  liveBlend += (targetBlend - liveBlend) * Math.min(1, dt * 5.0);
+
+  if (useDemo) {
+    sampleDemoBands(tSec);
+  } else {
+    for (let i = 0; i < 32; i++) synthBands[i] = 0.005 + hash(i * 3.1 + tSec * 4.0) * 0.006;
+  }
+
+  const attack = Math.min(1, dt * 18.0);
+  const release = Math.min(1, dt * 6.5);
+  for (let i = 0; i < 32; i++) {
+    const raw = lerp(synthBands[i], liveBands[i], liveBlend) * P_SENS;
+    const target = clamp(raw, 0, 1.35);
+    smoothBands[i] += (target - smoothBands[i]) * (target > smoothBands[i] ? attack : release);
+  }
+
+  for (let b = 0; b < 16; b++) {
+    const val = clamp((smoothBands[b * 2] + smoothBands[b * 2 + 1]) * 0.5, 0, 1.0);
+    if (val >= barPeaks[b]) { barPeaks[b] = val; barPeakVel[b] = 0; }
+    else {
+      barPeakVel[b] += dt * 1.25;
+      barPeaks[b] = Math.max(val, barPeaks[b] - barPeakVel[b] * dt * 0.8);
+    }
+  }
+
+  let bass = 0, mid = 0, high = 0, warmL = 0, presR = 0;
+  for (let i = 0; i < 8; i++) bass += smoothBands[i];
+  for (let i = 8; i < 20; i++) mid += smoothBands[i];
+  for (let i = 20; i < 32; i++) high += smoothBands[i];
+  bass /= 8; mid /= 12; high /= 12;
+  for (let i = 0; i < 32; i++) {
+    warmL += smoothBands[i] * (i % 2 === 0 ? 1.0 : 0.44);
+    presR += smoothBands[i] * (i % 2 === 1 ? 1.0 : 0.44);
+  }
+  warmL /= 23.0; presR /= 23.0;
+  const avgAll = (bass + mid + high) / 3;
+  bassEnergy = bass;
+  highEnergy = high;
+
+  const isSilent = !hasFreshLive && !useDemo;
+  signalLabel = hasFreshLive ? 'LIVE AUDIO' : useDemo ? 'DEMO LOOP' : 'STANDBY';
+
+  // Transport state machine
+  if (P_TAPE === 'rewind') {
+    mode = 'REWIND';
+  } else if (isSilent && P_IDLE === 'pause' && P_TAPE !== 'play') {
+    mode = 'STANDBY';
+  } else if (mode === 'STANDBY' && (!isSilent || P_IDLE === 'coast' || P_TAPE === 'play')) {
+    mode = 'PLAY';
+  } else if (P_TAPE === 'play') {
+    mode = 'PLAY';
+  }
+
+  if (mode === 'PLAY') {
+    progress += dt * 0.017;
+    counter += dt * 4.2;
+    if (progress >= 0.87) {
+      if (P_TAPE === 'cycle') mode = 'REWIND';
+      else { progress = 0.14; counter = 0; }
+    }
+  } else if (mode === 'REWIND') {
+    progress -= dt * 0.16;
+    counter = Math.max(0, counter - dt * 38);
+    if (progress <= 0.14) {
+      if (P_TAPE === 'cycle') mode = (isSilent && P_IDLE === 'pause') ? 'STANDBY' : 'PLAY';
+      else progress = 0.87;
+    }
+  }
+
+  const targetMotor = mode === 'PLAY' ? (isSilent && P_IDLE === 'coast' ? 0.55 : 1.0)
+                    : mode === 'REWIND' ? -4.8 : 0.0;
+  motorSpeed += (targetMotor - motorSpeed) * Math.min(1, dt * (mode === 'STANDBY' ? 1.8 : 4.2));
+  const rL = lerp(0.84, 0.40, progress);
+  const rR = lerp(0.40, 0.84, progress);
+  angL += ((0.66 * motorSpeed) / rL) * dt;
+  angR += ((0.66 * motorSpeed) / rR) * dt;
+
+  // Dual calibrated ballistic VU meter drive
+  let rawL = 0, rawR = 0;
+  const pan = hasFreshLive ? 0 : Math.sin(tSec * 1.4) * 0.16;
+  if (mode === 'REWIND') {
+    rawL = 0.03 + 0.04 * Math.abs(Math.sin(tSec * 24));
+    rawR = 0.03 + 0.04 * Math.abs(Math.cos(tSec * 22));
+  } else if (P_VUMODE === 'rms_peak') {
+    const srcLevel = hasFreshLive ? liveLevel * P_SENS : avgAll;
+    rmsL += (srcLevel - rmsL) * Math.min(1, dt * 3.8);
+    const pk = hasFreshLive && livePeakL !== null && livePeakR !== null
+      ? Math.max(livePeakL, livePeakR) * P_SENS
+      : Math.max(bass, mid, high);
+    peakFast = pk > peakFast ? pk : lerp(peakFast, pk, Math.min(1, dt * 5.2));
+    rawL = rmsL;
+    rawR = peakFast;
+  } else if (P_VUMODE === 'bass_treble') {
+    rawL = bass * 1.08;
+    rawR = (mid * 0.52 + high * 0.68) * 1.12;
+  } else {
+    if (hasFreshLive && liveLevelL !== null && liveLevelR !== null) {
+      rawL = liveLevelL * P_SENS;
+      rawR = liveLevelR * P_SENS;
+    } else {
+      rawL = clamp(warmL * (1.12 + pan), 0, 1.35);
+      rawR = clamp(presR * (1.12 - pan), 0, 1.35);
+    }
+  }
+  const targetL = clamp(Math.pow(clamp(rawL, 0, 1.35), 0.72) * 0.94, 0.02, 1.0);
+  const targetR = clamp(Math.pow(clamp(rawR, 0, 1.35), 0.72) * 0.94, 0.02, 1.0);
+
+  const k = 48, damp = 7.4;
+  vuVelL += ((targetL - vuL) * k - vuVelL * damp) * dt;
+  vuVelR += ((targetR - vuR) * k - vuVelR * damp) * dt;
+  vuL = clamp(vuL + vuVelL * dt, 0.02, 1.0);
+  vuR = clamp(vuR + vuVelR * dt, 0.02, 1.0);
+  peakHoldL = Math.max(peakHoldL - dt * 0.55, vuL);
+  peakHoldR = Math.max(peakHoldR - dt * 0.55, vuR);
+
+  // High-frequency magnetic flux glints dancing along the head stack
+  if (mode === 'PLAY' && high > 0.22 && Math.random() < dt * high * 15 && fluxSparks.length < 20) {
+    fluxSparks.push({ x: (Math.random() - 0.5) * 1.8, age: 0, life: 0.34 + Math.random() * 0.28, vy: -8 - Math.random() * 12 });
+  }
+  for (let i = fluxSparks.length - 1; i >= 0; i--) {
+    fluxSparks[i].age += dt;
+    if (fluxSparks[i].age >= fluxSparks[i].life) fluxSparks.splice(i, 1);
+  }
+
+  // Drifting warm dust motes
+  for (const d of dust) {
+    d.x = (d.x + (d.vx + Math.sin(tSec * 0.65 + d.ph) * 0.006) * dt + 1) % 1;
+    d.y = (d.y + d.vy * dt + 1) % 1;
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const lampPulse = P_LAMP * (1.0 + clamp(bassEnergy * 0.45, 0, 0.55));
+  const padX = Math.max(1, Math.floor(COLS * 0.055));
+  const padY = Math.max(1, Math.floor(ROWS * 0.05));
+  const dl = padX, dr = COLS - 1 - padX;
+  const dtR = padY, db = ROWS - 1 - padY;
+  const woodW = P_WOOD ? Math.max(2, Math.floor((dr - dl) * 0.042)) : 0;
+
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const splitR = Math.floor(lerp(dtR, db, 0.58));
+  for (let r = dtR; r <= db; r++) {
+    for (let c = dl; c <= dr; c++) {
+      const isWood = P_WOOD && (c < dl + woodW || c > dr - woodW);
+      if (isWood) {
+        const gCh = hash(c * 19.3 + r * 3.1) > 0.55 ? '▓' : hash(c * 7.7 + r * 1.9) > 0.35 ? '▒' : '░';
+        drawCell(gCh, c, r, PAL.wood, 0.84);
+        continue;
+      }
+      const il = c === dl + woodW, ir = c === dr - woodW;
+      const it = r === dtR, ib = r === db, mid = r === splitR;
+      if (it && il) drawCell('┌', c, r, PAL.metal, 0.92);
+      else if (it && ir) drawCell('┐', c, r, PAL.metal, 0.92);
+      else if (ib && il) drawCell('└', c, r, PAL.metal, 0.92);
+      else if (ib && ir) drawCell('┘', c, r, PAL.metal, 0.92);
+      else if (mid && il) drawCell('├', c, r, PAL.metal, 0.84);
+      else if (mid && ir) drawCell('┤', c, r, PAL.metal, 0.84);
+      else if (it || ib) drawCell('─', c, r, PAL.metal, 0.84);
+      else if (mid) drawCell('─', c, r, PAL.metal, 0.65);
+      else if (il || ir) drawCell('│', c, r, PAL.metal, 0.84);
+      else if ((c + r * 3) % 5 === 0) drawCell('·', c, r, PAL.deck, 0.54);
+    }
+  }
+
+  const faceL = (dl + woodW) * CW, faceR = (dr - woodW + 1) * CW;
+  const faceTop = dtR * CH, faceMid = (splitR + 0.5) * CH, faceBot = (db + 0.5) * CH;
+  const faceW = faceR - faceL;
+  const midX = (faceL + faceR) * 0.5;
+  const reelR = Math.min(faceW * 0.195, (faceMid - faceTop) * 0.42);
+  const reelY = lerp(faceTop, faceMid, 0.45);
+  const lCX = faceL + faceW * 0.25;
+  const rCX = faceR - faceW * 0.25;
+  const packL = lerp(0.84, 0.40, progress);
+  const packR = lerp(0.40, 0.84, progress);
+
+  // Shaded ASCII oxide tape packs with anisotropic metallic sheen
+  const drawTapePack = (rcx, rcy, packFrac) => {
+    const minR = reelR * 0.26, maxR = reelR * packFrac;
+    const c0 = Math.max(dl + woodW + 1, Math.floor((rcx - maxR) / CW));
+    const c1 = Math.min(dr - woodW - 1, Math.ceil((rcx + maxR) / CW));
+    const r0 = Math.max(dtR + 1, Math.floor((rcy - maxR) / CH));
+    const r1 = Math.min(splitR - 1, Math.ceil((rcy + maxR) / CH));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const dx = (c + 0.5) * CW - rcx;
+        const dy = (r + 0.5) * CH - rcy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minR || dist > maxR) continue;
+        const ang = Math.atan2(dy, dx);
+        const sheen = Math.pow(Math.abs(Math.cos(ang + 0.65)), 5);
+        const ring = Math.sin((dist / reelR) * 58) > 0;
+        const col = mix(PAL.tape, PAL.sheen, clamp(sheen * 0.90, 0, 1));
+        const ch = sheen > 0.60 ? '≡' : sheen > 0.36 ? '=' : sheen > 0.18 ? '-' : ring ? ':' : '·';
+        drawCell(ch, c, r, col, 0.62 + sheen * 0.36);
+      }
+    }
+  };
+  drawTapePack(lCX, reelY, packL);
+  drawTapePack(rCX, reelY, packR);
+
+  // 10.5" NAB Aluminum Reel Flanges, 3 rotating slots, and spindle hub in 2x4 Braille
+  const drawReel = (rcx, rcy, ang) => {
+    circleB(rcx, rcy, reelR, PAL.metal, 0.95, 92);
+    circleB(rcx, rcy, reelR * 0.96, mix(PAL.metal, PAL.sheen, 0.28), 0.74, 76);
+    circleB(rcx, rcy, reelR * 0.26, PAL.metal, 0.95, 48);
+    circleB(rcx, rcy, reelR * 0.11, PAL.sheen, 0.92, 24);
+    for (let k = 0; k < 3; k++) {
+      const base = ang + (k * Math.PI * 2) / 3;
+      const halfW = 0.28, rIn = reelR * 0.36, rOut = reelR * 0.84;
+      const a0 = base - halfW, a1 = base + halfW;
+      lineB(rcx + Math.cos(a0) * rIn, rcy + Math.sin(a0) * rIn, rcx + Math.cos(a0) * rOut, rcy + Math.sin(a0) * rOut, PAL.metal, 0.90);
+      lineB(rcx + Math.cos(a1) * rOut, rcy + Math.sin(a1) * rOut, rcx + Math.cos(a1) * rIn, rcy + Math.sin(a1) * rIn, PAL.metal, 0.90);
+      arcB(rcx, rcy, rIn, a0, a1, PAL.metal, 0.84, 14);
+      arcB(rcx, rcy, rOut, a0, a1, PAL.sheen, 0.94, 20);
+    }
+    lineB(rcx - reelR * 0.06, rcy, rcx + reelR * 0.06, rcy, PAL.glow, 0.88);
+    lineB(rcx, rcy - reelR * 0.06, rcx, rcy + reelR * 0.06, PAL.glow, 0.88);
+  };
+  drawReel(lCX, reelY, angL);
+  drawReel(rCX, reelY, angR);
+
+  // Bass-reactive spring tension rollers, capstan/pinch roller, and taut tape path
+  const rollY = lerp(faceTop, faceMid, 0.80);
+  const tLX = lCX - reelR * 0.25, tRX = rCX + reelR * 0.25;
+  const headY = lerp(faceTop, faceMid, 0.84);
+  const lExitX = lCX - reelR * packL * 0.94, lExitY = reelY + reelR * packL * 0.30;
+  const rExitX = rCX + reelR * packR * 0.94, rExitY = reelY + reelR * packR * 0.30;
+  const bassJolt = mode === 'PLAY' ? Math.sin(tSec * 34) * bassEnergy * 2.2 : 0;
+  const wobble = mode === 'REWIND' ? Math.sin(tSec * 44) * 1.6 : bassJolt;
+
+  lineB(lExitX, lExitY, tLX - 6, rollY + wobble, PAL.sheen, 0.92);
+  lineB(tLX - 6, rollY + wobble, midX - faceW * 0.14, headY, PAL.tape, 0.92);
+  lineB(midX - faceW * 0.14, headY, midX + faceW * 0.14, headY, mix(PAL.sheen, PAL.glow, highEnergy * 0.65), 0.98);
+  lineB(midX + faceW * 0.14, headY, tRX + 6, rollY - wobble, PAL.tape, 0.92);
+  lineB(tRX + 6, rollY - wobble, rExitX, rExitY, PAL.sheen, 0.92);
+
+  for (const rx of [tLX, tRX]) {
+    circleB(rx, rollY - 2 + wobble * 0.35, Math.max(5.5, reelR * 0.105), PAL.metal, 0.95, 22);
+  }
+  // Pinch roller visibly engages tape in PLAY and drops slightly in REWIND/STANDBY
+  const pinchDrop = mode === 'PLAY' ? 0 : Math.max(4, reelR * 0.08);
+  circleB(midX + faceW * 0.16, headY - 4 + pinchDrop, Math.max(4.5, reelR * 0.08), PAL.sheen, 0.9, 18);
+
+  const hsW = Math.max(CW * 18, faceW * 0.26);
+  const hsTop = headY - CH * 1.35, hsBot = headY + CH * 0.25;
+  lineB(midX - hsW * 0.5, hsTop, midX + hsW * 0.5, hsTop, PAL.metal, 0.88);
+  lineB(midX - hsW * 0.5, hsBot, midX + hsW * 0.5, hsBot, PAL.metal, 0.88);
+  lineB(midX - hsW * 0.5, hsTop, midX - hsW * 0.5, hsBot, PAL.metal, 0.88);
+  lineB(midX + hsW * 0.5, hsTop, midX + hsW * 0.5, hsBot, PAL.metal, 0.88);
+
+  // Lower deck: dual calibrated backlit VU meters
+  const vuAreaTop = faceMid + CH * 0.5;
+  const vuAreaBot = faceBot - CH * 0.8;
+  const vuH = Math.max(CH * 3.8, (vuAreaBot - vuAreaTop) * 0.74);
+  const vuW = Math.min(faceW * 0.31, vuH * 2.15);
+  const vuY = vuAreaTop + vuH * 0.5;
+  const vuLX = faceL + faceW * 0.215;
+  const vuRX = faceR - faceW * 0.215;
+
+  if (lampPulse > 0.02) {
+    for (const vx of [vuLX, vuRX]) {
+      const vg = ctx.createRadialGradient(vx, vuY, 2, vx, vuY, vuW * 0.74);
+      vg.addColorStop(0, css(PAL.vuBg, clamp(0.24 * lampPulse, 0, 0.45)));
+      vg.addColorStop(0.55, css(PAL.glow, clamp(0.09 * lampPulse, 0, 0.22)));
+      vg.addColorStop(1, css(PAL.glow, 0));
+      ctx.fillStyle = vg;
+      ctx.fillRect(vx - vuW * 0.75, vuY - vuH * 0.9, vuW * 1.5, vuH * 1.8);
+    }
+  }
+
+  const drawVU = (vx, vy, val) => {
+    const x0 = vx - vuW * 0.5, x1 = vx + vuW * 0.5;
+    const y0 = vy - vuH * 0.5, y1 = vy + vuH * 0.5;
+    lineB(x0, y0, x1, y0, PAL.metal, 0.92);
+    lineB(x0, y1, x1, y1, PAL.metal, 0.92);
+    lineB(x0, y0, x0, y1, PAL.metal, 0.92);
+    lineB(x1, y0, x1, y1, PAL.metal, 0.92);
+    const pivX = vx, pivY = y1 - 3;
+    const arcR = Math.min(vuW * 0.42, vuH * 0.78);
+    arcB(pivX, pivY, arcR, Math.PI * 1.18, Math.PI * 1.66, PAL.vuInk, 0.80, 30);
+    arcB(pivX, pivY, arcR, Math.PI * 1.66, Math.PI * 1.82, PAL.red, 0.96, 14);
+    for (const f of [0, 0.24, 0.44, 0.62, 0.76, 1.0]) {
+      const ta = lerp(Math.PI * 1.18, Math.PI * 1.82, f);
+      const tc = f >= 0.76 ? PAL.red : PAL.vuInk;
+      lineB(pivX + Math.cos(ta) * (arcR * 0.88), pivY + Math.sin(ta) * (arcR * 0.88),
+            pivX + Math.cos(ta) * (arcR * 1.05), pivY + Math.sin(ta) * (arcR * 1.05), tc, 0.86);
+    }
+    const nAng = lerp(Math.PI * 1.18, Math.PI * 1.82, val);
+    const nx = pivX + Math.cos(nAng) * (arcR * 1.08);
+    const ny = pivY + Math.sin(nAng) * (arcR * 1.08);
+    const ncol = val >= 0.76 ? PAL.red : PAL.vuInk;
+    lineB(pivX, pivY, nx, ny, ncol, 0.99);
+    lineB(pivX + 1, pivY, nx, ny, ncol, 0.58);
+  };
+  drawVU(vuLX, vuY, vuL);
+  drawVU(vuRX, vuY, vuR);
+
+  flushBraille();
+
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // dB scale numerals inside VU meters when large enough
+  if (vuW > 105) {
+    const smallFS = Math.max(8, Math.round(FS * 0.72));
+    ctx.font = `700 ${smallFS}px ${FONT_STACK}`;
+    const dbMarks = [
+      { f: 0.04, t: '-20' }, { f: 0.36, t: '-7' }, { f: 0.60, t: '-3' },
+      { f: 0.76, t: '0' },   { f: 0.98, t: '+3' },
+    ];
+    for (const vx of [vuLX, vuRX]) {
+      const pivY = vuY + vuH * 0.5 - 3;
+      const arcR = Math.min(vuW * 0.42, vuH * 0.78) * 0.72;
+      for (const mk of dbMarks) {
+        const ta = lerp(Math.PI * 1.18, Math.PI * 1.82, mk.f);
+        drawText(mk.t, vx + Math.cos(ta) * arcR, pivY + Math.sin(ta) * arcR,
+          mk.f >= 0.76 ? PAL.red : PAL.vuInk, 0.84);
+      }
+    }
+    ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  }
+
+  // Head stack label & magnetic flux sparks
+  drawText('ERASE · REC · PLAY', midX, headY - CH * 0.62, mode === 'PLAY' ? PAL.glow : PAL.metal, 0.90);
+  for (const sp of fluxSparks) {
+    const f = sp.age / sp.life;
+    drawText(f < 0.4 ? '✦' : '·', midX + sp.x * (hsW * 0.35), headY - CH * 1.1 + sp.vy * f,
+      mix(PAL.glow, PAL.vuInk, f), (1 - f) * 0.88);
+  }
+
+  // Center column: mechanical counter + inline 16-band spectrum + transport status
+  const cStr = String(Math.floor(counter) % 10000).padStart(4, '0');
+  drawText(cStr.split('').map((d) => `[${d}]`).join(''), midX, vuY - vuH * 0.36, PAL.sheen, 0.94);
+
+  const barRows = Math.max(2, Math.floor((vuH * 0.46) / CH));
+  const specW = Math.min(CW * 16, Math.max(CW * 10, (vuRX - vuLX - vuW) * 0.78));
+  const specLeft = midX - specW * 0.5;
+  const specBot = vuY + vuH * 0.30;
+  const colStep = specW / 16;
+  for (let b = 0; b < 16; b++) {
+    const bx = specLeft + (b + 0.5) * colStep;
+    const v = clamp((smoothBands[b * 2] + smoothBands[b * 2 + 1]) * 0.5, 0, 1.0);
+    const totalH = v * barRows;
+    for (let r = 0; r < barRows; r++) {
+      const fill = clamp(totalH - r, 0, 1);
+      const ry = specBot - r * CH;
+      if (fill > 0.06) {
+        const bIdx = Math.min(BLOCKS.length - 1, Math.floor(fill * BLOCKS.length));
+        const frac = (r + fill) / barRows;
+        const col = frac > 0.78 ? PAL.red : frac > 0.45 ? PAL.glow : PAL.vuBg;
+        drawText(BLOCKS[bIdx], bx, ry, col, 0.94);
+      } else {
+        drawText('·', bx, ry, PAL.deck, 0.30);
+      }
+    }
+    if (barPeaks[b] > 0.08) {
+      const pr = clamp(barPeaks[b] * barRows - 0.15, 0, barRows - 0.05);
+      drawText('─', bx, specBot - pr * CH, barPeaks[b] > 0.76 ? PAL.red : PAL.vuInk, 0.90);
+    }
+  }
+
+  const trTxt = mode === 'REWIND' ? '« REWIND' : mode === 'STANDBY' ? '■ STANDBY' : '► PLAY';
+  const trCol = mode === 'PLAY' ? PAL.led : mode === 'REWIND' ? PAL.glow : PAL.metal;
+  drawText(trTxt, midX, vuY + vuH * 0.5 + CH * 0.62, trCol, 0.96);
+
+  // Peak overload LEDs & labels
+  const peakL = peakHoldL >= 0.76;
+  const peakR = peakHoldR >= 0.76;
+  drawText(peakL ? '◉' : '○', vuLX + vuW * 0.41, vuY - vuH * 0.34, peakL ? PAL.red : PAL.deck, peakL ? 0.98 : 0.62);
+  drawText(peakR ? '◉' : '○', vuRX + vuW * 0.41, vuY - vuH * 0.34, peakR ? PAL.red : PAL.deck, peakR ? 0.98 : 0.62);
+  drawText('L VU', vuLX, vuY + vuH * 0.5 + CH * 0.62, PAL.vuInk, 0.82);
+  drawText('R VU', vuRX, vuY + vuH * 0.5 + CH * 0.62, PAL.vuInk, 0.82);
+
+  // Top faceplate signal badge
+  const badgePrefix = liveBlend > 0.5 ? '●' : mode === 'STANDBY' ? '○' : '◈';
+  const modeTag = P_VUMODE.replace('_', '/').toUpperCase();
+  drawText(`${badgePrefix} ${signalLabel} · ${modeTag} · 15 IPS`, midX, (dtR + 1.0) * CH,
+    liveBlend > 0.5 ? PAL.led : PAL.glow, 0.82);
+
+  // Warm floating studio dust motes
+  for (const d of dust) {
+    const tw = 0.3 + 0.7 * Math.sin(tSec * 1.5 + d.ph);
+    drawText('·', d.x * W, d.y * H, PAL.vuInk, tw * 0.24 * P_LAMP);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
