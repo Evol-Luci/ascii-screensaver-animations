@@ -373,232 +373,6 @@
       ]
     },
     {
-      "id": "vinyl",
-      "name": "Vinyl Spin",
-      "description": "A spinning turntable simulation for music lovers. It features a rotating groove sheen, a procedural radial label, a tracking tonearm that slowly advances, and atmospheric lamplit dust motes dancing in the air above the record.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "vinylBlack",
-          "options": [
-            "vinylBlack",
-            "red",
-            "blue",
-            "gold",
-            "mono"
-          ]
-        },
-        {
-          "key": "dustDensity",
-          "type": "range",
-          "label": "Dust Density",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "lampGlow",
-          "type": "range",
-          "label": "Lamp Glow",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/preview.gif"
-      ]
-    },
-    {
-      "id": "volcano",
-      "name": "Volcanic Flow",
-      "description": "A majestic night mountain scene dominated by a glowing crater. Lava flows continuously down a fixed channel, accompanied by sudden eruption sparks and a rising, noise-driven smoke plume against the dark sky.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "classic",
-          "options": [
-            "classic",
-            "sulfur",
-            "obsidian",
-            "blueFlame",
-            "mono"
-          ]
-        },
-        {
-          "key": "flowIntensity",
-          "type": "range",
-          "label": "Flow Intensity",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "eruptionRate",
-          "type": "range",
-          "label": "Eruption Rate",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "smokeDensity",
-          "type": "range",
-          "label": "Smoke Density",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/preview.gif"
-      ]
-    },
-    {
-      "id": "windchimes",
-      "name": "Wind Chimes",
-      "description": "A relaxing physical simulation of hanging chime tubes swaying as damped pendulums in a gusty breeze. It features proximity glint flashes and synthesized bell tones to create a fully audiovisual meditative experience.",
-      "author": "Luci Evol - www.evoldigitalproductions.com",
-      "version": "1.0.0",
-      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/preview.gif",
-      "params": [
-        {
-          "key": "speed",
-          "type": "range",
-          "label": "Speed",
-          "defaultValue": 1,
-          "min": 0.2,
-          "max": 4,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "palette",
-          "type": "select",
-          "label": "Palette",
-          "defaultValue": "bronze",
-          "options": [
-            "bronze",
-            "silver",
-            "bamboo",
-            "glass",
-            "mono"
-          ]
-        },
-        {
-          "key": "chimeCount",
-          "type": "range",
-          "label": "Chime Count",
-          "defaultValue": 5,
-          "min": 3,
-          "max": 7,
-          "step": 1,
-          "integer": true
-        },
-        {
-          "key": "windStrength",
-          "type": "range",
-          "label": "Wind Strength",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "gustFrequency",
-          "type": "range",
-          "label": "Gust Frequency",
-          "defaultValue": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.1,
-          "integer": false
-        },
-        {
-          "key": "doublePendulum",
-          "type": "select",
-          "label": "Double Pendulum",
-          "defaultValue": 0,
-          "options": [
-            0,
-            1
-          ]
-        },
-        {
-          "key": "soundType",
-          "type": "select",
-          "label": "Sound Type",
-          "defaultValue": "bell",
-          "options": [
-            "bell",
-            "crystal",
-            "wood",
-            "gong"
-          ]
-        },
-        {
-          "key": "pitch",
-          "type": "range",
-          "label": "Pitch",
-          "defaultValue": 2,
-          "min": 2,
-          "max": 5,
-          "step": 0.05,
-          "integer": false
-        }
-      ],
-      "files": [
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/index.html",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/manifest.json",
-        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/preview.gif"
-      ]
-    },
-    {
       "id": "bonsai",
       "name": "Bonsai",
       "description": "A bonsai\u2019s life, told slowly: an ens\u014d is brushed onto the wall and a seed falls into the pot, then the tree grows year by year in one of six classic styles, through blossom, full leaf, autumn colour and bare winter branches under snow. A gardener prunes it each summer, a bird visits, incense curls by a stone lantern, and in time it returns to mist.",
@@ -4106,6 +3880,328 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/mandelbrot/preview.gif"
+      ]
+    },
+    {
+      "id": "vinyl",
+      "name": "Vinyl Turntable",
+      "description": "A tactile lo-fi audiophile turntable in pure monospace text: walnut, brushed metal, or midnight plinth with strobed platter dots, concentric micro-grooves catching an anisotropic bow-tie sheen, rotating center label, articulated S-shaped tonearm, warm desk-lamp bloom, drifting dust motes, and subtle stylus crackle across six pressing palettes.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "vinylBlack",
+          "options": [
+            "vinylBlack",
+            "amber",
+            "cobalt",
+            "sage",
+            "cherry",
+            "mono"
+          ]
+        },
+        {
+          "key": "plinthStyle",
+          "type": "select",
+          "label": "Plinth Style",
+          "defaultValue": "walnut",
+          "options": [
+            "walnut",
+            "metal",
+            "midnight"
+          ]
+        },
+        {
+          "key": "rpm",
+          "type": "select",
+          "label": "Rpm",
+          "defaultValue": "33",
+          "options": [
+            "33",
+            "45"
+          ]
+        },
+        {
+          "key": "dustDensity",
+          "type": "range",
+          "label": "Dust Density",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "lampGlow",
+          "type": "range",
+          "label": "Lamp Glow",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "crackle",
+          "type": "range",
+          "label": "Crackle",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/vinyl/preview.gif"
+      ]
+    },
+    {
+      "id": "volcano",
+      "name": "Volcano",
+      "description": "A living stratovolcano in pure text: terraced basalt ridges and a calm obsidian lake beneath a starry sky, cycling from smoldering fumaroles through explosive Strombolian lava fountains, ballistic magma bombs, branching cooling lava rivers, and turbulent ash plumes lit by dirty-thunderstorm volcanic lightning.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "classic",
+          "options": [
+            "classic",
+            "sulfur",
+            "obsidian",
+            "neon",
+            "mono"
+          ]
+        },
+        {
+          "key": "flowIntensity",
+          "type": "range",
+          "label": "Flow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "eruptionRate",
+          "type": "range",
+          "label": "Eruption Rate",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "smokeDensity",
+          "type": "range",
+          "label": "Smoke Density",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "lightning",
+          "type": "range",
+          "label": "Lightning",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "cycleTime",
+          "type": "range",
+          "label": "Cycle Time",
+          "defaultValue": 3,
+          "min": 0,
+          "max": 15,
+          "step": 0.5,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/volcano/preview.gif"
+      ]
+    },
+    {
+      "id": "windchimes",
+      "name": "Wind Chimes",
+      "description": "A serene porch-eave windchime sanctuary in pure text: wooden veranda rafters, depth-sorted cylindrical chime tubes, coupled single or double-pendulum clapper with M-key Web Audio chimes, fluttering tanzaku paper sail, concentric acoustic ripples, drifting wind ribbons, and twilight fireflies across seven material palettes.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "2.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "defaultValue": "bronze",
+          "options": [
+            "bronze",
+            "brass",
+            "silver",
+            "bamboo",
+            "glass",
+            "iron",
+            "mono"
+          ]
+        },
+        {
+          "key": "chimeCount",
+          "type": "range",
+          "label": "Chime Count",
+          "defaultValue": 5,
+          "min": 3,
+          "max": 7,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "windStrength",
+          "type": "range",
+          "label": "Wind Strength",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "gustFrequency",
+          "type": "range",
+          "label": "Gust Frequency",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "doublePendulum",
+          "type": "select",
+          "label": "Double Pendulum",
+          "defaultValue": 0,
+          "options": [
+            0,
+            1
+          ]
+        },
+        {
+          "key": "soundType",
+          "type": "select",
+          "label": "Sound Type",
+          "defaultValue": "bell",
+          "options": [
+            "bell",
+            "crystal",
+            "wood",
+            "gong"
+          ]
+        },
+        {
+          "key": "pitch",
+          "type": "range",
+          "label": "Pitch",
+          "defaultValue": 2,
+          "min": 0.5,
+          "max": 5,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "atmosphere",
+          "type": "select",
+          "label": "Atmosphere",
+          "defaultValue": "twilight",
+          "options": [
+            "twilight",
+            "day",
+            "night",
+            "cycle"
+          ]
+        },
+        {
+          "key": "acousticRipples",
+          "type": "range",
+          "label": "Acoustic Ripples",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glowIntensity",
+          "type": "range",
+          "label": "Glow Intensity",
+          "defaultValue": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/windchimes/preview.gif"
       ]
     }
   ]
