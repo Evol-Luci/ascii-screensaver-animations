@@ -1,16 +1,16 @@
 {
   "id": "planet",
   "name": "Planet",
-  "description": "A dynamic rotating planet sphere suspended in space. The simulation features a visible atmosphere, optional planetary rings, and a glowing polar aurora that shifts as the globe slowly turns on its axis.",
+  "description": "An orbital observatory in pure text: a 3D ray-shaded planet turning on a tilted axis beneath drifting cloud decks, backlit atmospheric glow, shimmering night-side polar auroras, depth-sorted rings with planet shadow, and orbiting moons against a twinkling Milky Way starfield — from Earth continents and city lights to Mars, Gas Giant, Ice, Lava, Ocean, and Exoplanet worlds.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
       "key": "speed",
       "type": "range",
       "label": "Speed",
-      "defaultValue": 0.5,
+      "defaultValue": 1,
       "min": 0.2,
       "max": 4,
       "step": 0.1,
@@ -28,6 +28,7 @@
         "gas",
         "lava",
         "ocean",
+        "exoplanet",
         "mono"
       ]
     },
@@ -36,8 +37,8 @@
       "type": "range",
       "label": "Planet Size",
       "defaultValue": 1,
-      "min": 0.3,
-      "max": 1.5,
+      "min": 0.5,
+      "max": 1.8,
       "step": 0.05,
       "integer": false
     },
@@ -58,9 +59,10 @@
       "defaultValue": "cyan",
       "options": [
         "cyan",
+        "green",
         "amber",
         "violet",
-        "green",
+        "magenta",
         "red",
         "white"
       ]
@@ -72,27 +74,27 @@
       "defaultValue": 1,
       "min": 0,
       "max": 2,
-      "step": 0.05,
+      "step": 0.1,
       "integer": false
     },
     {
       "key": "atmosphereTurbulence",
       "type": "range",
       "label": "Atmosphere Turbulence",
-      "defaultValue": 0.6,
+      "defaultValue": 1,
       "min": 0,
       "max": 2,
-      "step": 0.05,
+      "step": 0.1,
       "integer": false
     },
     {
       "key": "atmosphereDirection",
       "type": "range",
       "label": "Atmosphere Direction",
-      "defaultValue": 0.3,
+      "defaultValue": 0.5,
       "min": -1,
       "max": 1,
-      "step": 0.05,
+      "step": 0.1,
       "integer": false
     },
     {
@@ -104,6 +106,36 @@
         0,
         1
       ]
+    },
+    {
+      "key": "clouds",
+      "type": "range",
+      "label": "Clouds",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "moons",
+      "type": "range",
+      "label": "Moons",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "integer": true
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
     }
   ]
 }
