@@ -1,388 +1,460 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Game of Life Garden</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Game of Life</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #0a0a12;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #040706;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #gol-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(10, 14, 10, 0.92);
-            border: 1px solid rgba(60, 160, 90, 0.4);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #8fcf9a;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #4cd06a;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #4f7a58;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(60, 160, 90, 0.3);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #4cd06a; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.8s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="gol-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-// Screensaver mode
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Game of Life v2.0 — Living cellular-automaton petri dish in pure text.
+//
+// - Age-colored lifecycle (bright births -> saturated mature cells -> calm elders)
+//   plus continuous 60fps-decayed phosphor trails behind gliders & spaceships.
+// - Six rule sets (classic, highlife, daynight, briansbrain, seeds, cycle).
+// - Curated pattern library (Gosper guns, r-pentomino, acorn, pulsar, LWSS,
+//   4-fold symmetric soup) with 16-slot rolling hash stagnation detector.
+// - Four pure-text glyph styles (organic, ascii, blocks, 2x4 Braille),
+//   offscreen birth-burst glow pass, and six curated palettes.
 
-const P_SPEED      = parseFloat(_params.get('speed')      || '1');
-const P_PALETTE    = _params.get('palette')                || 'spring';
-const P_CELLSIZE   = Math.max(4, parseInt(_params.get('cellSize') || '16', 10));
-const P_DENSITY    = Math.max(0, Math.min(1, parseFloat(_params.get('density') || '0.35')));
-const P_RESEEDMODE = _params.get('reseedMode')              || 'mixed';
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
 
-// Canvas / grid
-const canvas = document.getElementById('gol-canvas');
-const ctx    = canvas.getContext('2d');
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
 
-const FONT_SIZE = 15;
-const CELL = P_CELLSIZE;
-let cols = 0, rows = 0;
-let alive = null;
-let nextAlive = null;
-let age = null;
-let wilting = null;
+const P_SPEED    = numParam('speed', 1, 0.2, 4);
+const P_PALETTE  = _params.get('palette') || 'spring';
+const P_RULES    = ['classic', 'highlife', 'daynight', 'briansbrain', 'seeds', 'cycle'].includes(_params.get('rules')) ? _params.get('rules') : 'classic';
+const P_GLYPH    = ['organic', 'ascii', 'blocks', 'braille'].includes(_params.get('glyphStyle')) ? _params.get('glyphStyle') : 'organic';
+const P_CELLSIZE = Math.round(numParam('cellSize', 16, 8, 32));
+const P_DENSITY  = numParam('density', 0.35, 0, 1);
+const P_RESEED   = ['mixed', 'classic', 'random', 'symmetric'].includes(_params.get('reseedMode')) ? _params.get('reseedMode') : 'mixed';
+const P_TRAIL    = numParam('trailFade', 1, 0, 2);
+const P_GLOW     = numParam('glowIntensity', 1, 0, 2);
 
-function idx(x, y) { return y * cols + x; }
+const PALETTES = {
+  spring:         { bgIn: [10, 20, 14], bgOut: [4, 7, 6],   birth: [232, 255, 198], mature: [74, 224, 118], elder: [34, 128, 72],  trail: [46, 152, 88] },
+  autumn:         { bgIn: [22, 12, 8],  bgOut: [7, 4, 3],   birth: [255, 240, 178], mature: [242, 132, 48], elder: [152, 52, 34],  trail: [186, 86, 38] },
+  bioluminescent: { bgIn: [6, 18, 28],  bgOut: [2, 6, 12],  birth: [224, 255, 252], mature: [56, 232, 224], elder: [42, 112, 198], trail: [46, 158, 192] },
+  amber:          { bgIn: [24, 15, 6],  bgOut: [8, 5, 2],   birth: [255, 246, 204], mature: [255, 178, 52], elder: [164, 92, 22],  trail: [192, 118, 28] },
+  neon:           { bgIn: [18, 8, 28],  bgOut: [5, 2, 10],  birth: [255, 242, 255], mature: [255, 76, 212], elder: [78, 132, 255], trail: [148, 62, 224] },
+  mono:           { bgIn: [18, 18, 20], bgOut: [5, 5, 6],   birth: [252, 252, 252], mature: [188, 188, 188],elder: [108, 108, 108],trail: [124, 124, 124] },
+};
+const PAL = PALETTES[P_PALETTE] || PALETTES.spring;
+document.body.style.background = `rgb(${PAL.bgOut[0]},${PAL.bgOut[1]},${PAL.bgOut[2]})`;
+
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+// Curated pattern library
+const PATTERNS = {
+  glider: [[1,0],[2,1],[0,2],[1,2],[2,2]],
+  rpentomino: [[1,0],[2,0],[0,1],[1,1],[1,2]],
+  acorn: [[1,0],[3,1],[0,2],[1,2],[4,2],[5,2],[6,2]],
+  lwss: [[1,0],[4,0],[0,1],[0,2],[4,2],[0,3],[1,3],[2,3],[3,3]],
+  pulsar: [[2,0],[3,0],[4,0],[8,0],[9,0],[10,0],[0,2],[5,2],[7,2],[12,2],[0,3],[5,3],[7,3],[12,3],[0,4],[5,4],[7,4],[12,4],[2,5],[3,5],[4,5],[8,5],[9,5],[10,5],[2,7],[3,7],[4,7],[8,7],[9,7],[10,7],[0,8],[5,8],[7,8],[12,8],[0,9],[5,9],[7,9],[12,9],[0,10],[5,10],[7,10],[12,10],[2,12],[3,12],[4,12],[8,12],[9,12],[10,12]],
+  gun: [[24,0],[22,1],[24,1],[12,2],[13,2],[20,2],[21,2],[34,2],[35,2],[11,3],[15,3],[20,3],[21,3],[34,3],[35,3],[0,4],[1,4],[10,4],[16,4],[20,4],[21,4],[0,5],[1,5],[10,5],[14,5],[16,5],[17,5],[22,5],[24,5],[10,6],[16,6],[24,6],[11,7],[15,7],[12,8],[13,8]],
+};
+
+const RULE_LIST = ['classic', 'highlife', 'daynight', 'briansbrain', 'seeds'];
+let activeRule = P_RULES === 'cycle' ? 'classic' : P_RULES;
+let ruleTimer = 0;
+
+// ─── Canvases & Sprite Cache ─────────────────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowCanvas = document.createElement('canvas');
+const gctx = glowCanvas.getContext('2d');
+let glowImg = null;
+
+let W = 0, H = 0, dpr = 1, FS = 14, CW = 8.4, CH = 15, COLS = 0, ROWS = 0;
+let gw = 0, gh = 0, state, nextState, age, trail, xm1, xp1, ym1, yp1;
+let hashRing = new Uint32Array(16), hashPtr = 0, stagnantHits = 0;
+let simTime = 0, tickAccum = 0;
+
+const glyphCache = new Map();
+function sprite(ch, col) {
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + FS + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 6500) glyphCache.clear();
+    const w = Math.ceil(FS * 0.72) + 3, h = Math.ceil(FS * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
+}
+
+function stamp(ch, c, r, col, alpha) {
+  if (alpha <= 0.02) return;
+  const s = sprite(ch, col);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (c + 0.5) * CW - s.w / 2, (r + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+// ─── Grid Allocation & Seeding ───────────────────────────────────────────────
+function allocGrid(newW, newH) {
+  const oldW = gw, oldH = gh, oldState = state, oldAge = age;
+  gw = newW; gh = newH;
+  const sz = gw * gh;
+  state = new Uint8Array(sz);
+  nextState = new Uint8Array(sz);
+  age = new Uint16Array(sz);
+  trail = new Float32Array(sz);
+  xm1 = new Int32Array(gw); xp1 = new Int32Array(gw);
+  ym1 = new Int32Array(gh); yp1 = new Int32Array(gh);
+  for (let x = 0; x < gw; x++) { xm1[x] = (x - 1 + gw) % gw; xp1[x] = (x + 1) % gw; }
+  for (let y = 0; y < gh; y++) { ym1[y] = (y - 1 + gh) % gh * gw; yp1[y] = (y + 1) % gh * gw; }
+  glowCanvas.width = gw; glowCanvas.height = gh;
+  glowImg = gctx.createImageData(gw, gh);
+
+  if (oldState && oldW > 0 && oldH > 0) {
+    // Preserve & re-center existing colony on resize!
+    const ox = Math.floor((gw - oldW) / 2), oy = Math.floor((gh - oldH) / 2);
+    for (let y = 0; y < oldH; y++) {
+      const ny = y + oy;
+      if (ny < 0 || ny >= gh) continue;
+      for (let x = 0; x < oldW; x++) {
+        const nx = x + ox;
+        if (nx < 0 || nx >= gw) continue;
+        state[ny * gw + nx] = oldState[y * oldW + x];
+        age[ny * gw + nx] = oldAge[y * oldW + x];
+      }
+    }
+  } else {
+    reseed(false);
+    for (let i = 0; i < 8; i++) stepCA();
+  }
+}
+
+function placePattern(pat, px, py) {
+  for (const [dx, dy] of pat) {
+    const x = (px + dx + gw) % gw, y = (py + dy + gh) % gh;
+    state[y * gw + x] = 1;
+    age[y * gw + x] = 1;
+    trail[y * gw + x] = 1;
+  }
+}
+
+function reseed(soft) {
+  if (!soft) { state.fill(0); age.fill(0); }
+  const mode = P_RESEED;
+  if (mode === 'random' || (mode === 'mixed' && Math.random() < 0.35)) {
+    for (let i = 0; i < gw * gh; i++) {
+      if (Math.random() < P_DENSITY * (activeRule === 'seeds' ? 0.12 : 0.9)) {
+        state[i] = 1; age[i] = 1; trail[i] = 1;
+      }
+    }
+  } else if (mode === 'symmetric') {
+    const hw = Math.floor(gw / 2), hh = Math.floor(gh / 2);
+    for (let y = 0; y < hh; y++) {
+      for (let x = 0; x < hw; x++) {
+        if (Math.random() < P_DENSITY * 0.72) {
+          for (const [sx, sy] of [[x, y], [gw - 1 - x, y], [x, gh - 1 - y], [gw - 1 - x, gh - 1 - y]]) {
+            state[sy * gw + sx] = 1; age[sy * gw + sx] = 1; trail[sy * gw + sx] = 1;
+          }
+        }
+      }
+    }
+  } else {
+    // Classic curated garden
+    if (gw > 44 && gh > 20) placePattern(PATTERNS.gun, 3, 3);
+    placePattern(PATTERNS.rpentomino, Math.floor(gw * 0.52), Math.floor(gh * 0.45));
+    placePattern(PATTERNS.acorn, Math.floor(gw * 0.32), Math.floor(gh * 0.65));
+    placePattern(PATTERNS.lwss, Math.floor(gw * 0.72), Math.floor(gh * 0.28));
+    if (gw > 28 && gh > 24) placePattern(PATTERNS.pulsar, Math.floor(gw * 0.68), Math.floor(gh * 0.55));
+    for (let k = 0; k < 5; k++) {
+      placePattern(PATTERNS.glider, Math.floor(Math.random() * gw), Math.floor(Math.random() * gh));
+    }
+  }
+  hashRing.fill(0);
+  stagnantHits = 0;
+}
+
+function stepCA() {
+  let hash = 2166136261 >>> 0;
+  let alive = 0;
+  for (let y = 0; y < gh; y++) {
+    const row = y * gw, rU = ym1[y], rD = yp1[y];
+    for (let x = 0; x < gw; x++) {
+      const xl = xm1[x], xr = xp1[x];
+      const idx = row + x;
+      const s = state[idx];
+      let n = 0;
+      if (state[rU + xl] === 1) n++; if (state[rU + x] === 1) n++; if (state[rU + xr] === 1) n++;
+      if (state[row + xl] === 1) n++;                               if (state[row + xr] === 1) n++;
+      if (state[rD + xl] === 1) n++; if (state[rD + x] === 1) n++; if (state[rD + xr] === 1) n++;
+
+      let ns = 0;
+      if (activeRule === 'briansbrain') {
+        ns = s === 1 ? 2 : (s === 2 ? 0 : (n === 2 ? 1 : 0));
+      } else if (activeRule === 'seeds') {
+        ns = (s === 0 && n === 2) ? 1 : 0;
+      } else if (activeRule === 'highlife') {
+        ns = s === 1 ? (n === 2 || n === 3 ? 1 : 0) : (n === 3 || n === 6 ? 1 : 0);
+      } else if (activeRule === 'daynight') {
+        ns = s === 1 ? ([3, 4, 6, 7, 8].includes(n) ? 1 : 0) : ([3, 6, 7, 8].includes(n) ? 1 : 0);
+      } else {
+        ns = s === 1 ? (n === 2 || n === 3 ? 1 : 0) : (n === 3 ? 1 : 0);
+      }
+      nextState[idx] = ns;
+      if (ns === 1) {
+        alive++;
+        age[idx] = s === 1 ? Math.min(60000, age[idx] + 1) : 1;
+        trail[idx] = 1.0;
+        hash = Math.imul(hash ^ (idx + 1), 16777619) >>> 0;
+      } else {
+        age[idx] = 0;
+      }
+    }
+  }
+  const tmp = state; state = nextState; nextState = tmp;
+
+  // 16-slot rolling hash detects period-1..15 oscillator stagnation
+  let repeated = false;
+  for (let i = 0; i < hashRing.length; i++) {
+    if (hashRing[i] === hash && hash !== 0) { repeated = true; break; }
+  }
+  hashRing[hashPtr] = hash;
+  hashPtr = (hashPtr + 1) % hashRing.length;
+
+  if (alive < 6) {
+    reseed(true);
+  } else if (repeated) {
+    stagnantHits++;
+    if (stagnantHits >= 3) {
+      reseed(false);
+    } else {
+      // Inject localized methuselah / glider volley
+      placePattern(PATTERNS.rpentomino, Math.floor(Math.random() * gw), Math.floor(Math.random() * gh));
+      placePattern(PATTERNS.glider, Math.floor(Math.random() * gw), Math.floor(Math.random() * gh));
+    }
+  } else {
+    stagnantHits = Math.max(0, stagnantHits - 1);
+  }
+}
 
 function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    cols = Math.max(1, Math.floor(canvas.width / CELL));
-    rows = Math.max(1, Math.floor(canvas.height / CELL));
-    const sz = cols * rows;
-    alive = new Uint8Array(sz);
-    nextAlive = new Uint8Array(sz);
-    age = new Uint16Array(sz);
-    wilting = new Uint8Array(sz);
-    lastHash = -1;
-    stagnantFrames = 0;
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(P_CELLSIZE * 0.88), 9, 26);
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.12;
+  COLS = Math.max(24, Math.floor(W / CW));
+  ROWS = Math.max(14, Math.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.65);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  glyphCache.clear();
+
+  const targetGW = P_GLYPH === 'braille' ? COLS * 2 : COLS;
+  const targetGH = P_GLYPH === 'braille' ? ROWS * 4 : ROWS;
+  allocGrid(targetGW, targetGH);
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { glyphCache.clear(); });
 }
 
-window.addEventListener('resize', () => {
-    resize();
-    reseed();
-});
+const ORGANIC_GLYPHS = ['·', '∘', '◦', '○', '●', '◉', '✦', '*'];
+const ASCII_GLYPHS   = ['.', ':', ';', '+', '*', '#', '%', '@'];
+const BLOCK_GLYPHS   = ['░', '▒', '▓', '█'];
+const BRAILLE_BITS   = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
 
-function seedRandom(density) {
-    for (let i = 0; i < alive.length; i++) {
-        alive[i] = Math.random() < density ? 1 : 0;
-        age[i] = alive[i] ? 1 : 0;
-        wilting[i] = 0;
+function update(dt) {
+  simTime += dt;
+  if (P_RULES === 'cycle') {
+    ruleTimer += dt;
+    if (ruleTimer > 60) {
+      ruleTimer = 0;
+      activeRule = RULE_LIST[(RULE_LIST.indexOf(activeRule) + 1) % RULE_LIST.length];
     }
+  } else {
+    activeRule = P_RULES;
+  }
+
+  // Smooth 60fps phosphor trail decay decoupled from discrete CA ticks
+  const decayRate = P_TRAIL <= 0.01 ? 30 : 2.8 / Math.max(0.2, P_TRAIL);
+  const dec = Math.exp(-dt * decayRate);
+  for (let i = 0; i < trail.length; i++) {
+    if (state[i] === 0 && trail[i] > 0.005) trail[i] *= dec;
+  }
+
+  tickAccum += dt * 7.5 * P_SPEED;
+  let steps = 0;
+  while (tickAccum >= 1 && steps < 4) {
+    tickAccum -= 1;
+    stepCA();
+    steps++;
+  }
 }
 
-// Palettes / growth rendering
-const PALETTES = {
-    spring: [
-        { t: 0.00, r: 40,  g: 90,  b: 50  },
-        { t: 0.25, r: 70,  g: 150, b: 70  },
-        { t: 0.55, r: 110, g: 200, b: 90  },
-        { t: 0.80, r: 220, g: 230, b: 120 },
-        { t: 1.00, r: 255, g: 245, b: 180 },
-    ],
-    autumn: [
-        { t: 0.00, r: 90,  g: 60,  b: 20  },
-        { t: 0.25, r: 150, g: 90,  b: 20  },
-        { t: 0.55, r: 200, g: 120, b: 30  },
-        { t: 0.80, r: 230, g: 160, b: 40  },
-        { t: 1.00, r: 255, g: 200, b: 80  },
-    ],
-    neon: [
-        { t: 0.00, r: 20,  g: 200, b: 180 },
-        { t: 0.25, r: 40,  g: 230, b: 140 },
-        { t: 0.55, r: 120, g: 255, b: 80  },
-        { t: 0.80, r: 220, g: 255, b: 60  },
-        { t: 1.00, r: 255, g: 80,  b: 220 },
-    ],
-    mono: [
-        { t: 0.00, r: 70,  g: 70,  b: 70  },
-        { t: 0.30, r: 120, g: 120, b: 120 },
-        { t: 0.60, r: 180, g: 180, b: 180 },
-        { t: 1.00, r: 240, g: 240, b: 240 },
-    ],
-};
+function render() {
+  if (!W || !H || !COLS || !ROWS || !glowImg) return;
+  ctx.clearRect(0, 0, W, H);
+  const gData = glowImg.data;
 
-function buildColorLUT(paletteName) {
-    const segs = PALETTES[paletteName] || PALETTES.spring;
-    const lut = new Array(256);
-    for (let i = 0; i < 256; i++) {
-        const t = i / 255;
-        let lo = segs[0], hi = segs[segs.length - 1];
-        for (let s = 0; s < segs.length - 1; s++) {
-            if (t >= segs[s].t && t <= segs[s + 1].t) {
-                lo = segs[s];
-                hi = segs[s + 1];
-                break;
-            }
-        }
-        const span = (hi.t - lo.t) || 1;
-        const m = (t - lo.t) / span;
-        const r = Math.round(lo.r + m * (hi.r - lo.r));
-        const g = Math.round(lo.g + m * (hi.g - lo.g));
-        const b = Math.round(lo.b + m * (hi.b - lo.b));
-        lut[i] = `rgb(${r},${g},${b})`;
-    }
-    return lut;
-}
-
-const COLOR_LUT = buildColorLUT(P_PALETTE);
-const GROWTH_GLYPHS = ['.', 'o', '*', ';'];
-const WILT_COUNTDOWN_START = 6;
-
-function glyphForCell(i) {
-    if (wilting[i] > 0) return GROWTH_GLYPHS[3];
-    const a = age[i];
-    if (a <= 2) return GROWTH_GLYPHS[0];
-    if (a <= 6) return GROWTH_GLYPHS[1];
-    return GROWTH_GLYPHS[2];
-}
-
-function colorForCell(i) {
-    const a = wilting[i] > 0 ? Math.max(0, age[i] - wilting[i] * 2) : age[i];
-    const bucket = Math.max(0, Math.min(255, Math.round((Math.min(a, 30) / 30) * 255)));
-    return COLOR_LUT[bucket];
-}
-
-// Reseeding
-const CLASSIC_PATTERNS = {
-    glider: [[1,0],[2,1],[0,2],[1,2],[2,2]],
-    pulsar: [
-        [2,0],[3,0],[4,0],[8,0],[9,0],[10,0],
-        [0,2],[5,2],[7,2],[12,2],
-        [0,3],[5,3],[7,3],[12,3],
-        [0,4],[5,4],[7,4],[12,4],
-        [2,5],[3,5],[4,5],[8,5],[9,5],[10,5],
-        [2,7],[3,7],[4,7],[8,7],[9,7],[10,7],
-        [0,8],[5,8],[7,8],[12,8],
-        [0,9],[5,9],[7,9],[12,9],
-        [0,10],[5,10],[7,10],[12,10],
-        [2,12],[3,12],[4,12],[8,12],[9,12],[10,12],
-    ],
-};
-
-function stampPattern(pattern, originX, originY) {
-    for (const [dx, dy] of pattern) {
-        const x = (originX + dx + cols) % cols;
-        const y = (originY + dy + rows) % rows;
-        const i = idx(x, y);
-        alive[i] = 1;
-        age[i] = 1;
-        wilting[i] = 0;
-    }
-}
-
-function stampRandomClassicPatterns(count) {
-    const names = Object.keys(CLASSIC_PATTERNS);
-    for (let k = 0; k < count; k++) {
-        const name = names[Math.floor(Math.random() * names.length)];
-        stampPattern(
-            CLASSIC_PATTERNS[name],
-            Math.floor(Math.random() * cols),
-            Math.floor(Math.random() * rows)
-        );
-    }
-}
-
-let lastHash = -1;
-let stagnantFrames = 0;
-const STAGNATION_LIMIT = 60;
-
-function gridHash() {
-    let h = 0;
-    for (let i = 0; i < alive.length; i++) {
-        if (alive[i]) h = (h * 31 + i) % 2147483647;
-    }
-    return h;
-}
-
-function isExtinct() {
-    for (let i = 0; i < alive.length; i++) {
-        if (alive[i]) return false;
-    }
-    return true;
-}
-
-function clearGrid() {
-    alive.fill(0);
-    nextAlive.fill(0);
-    age.fill(0);
-    wilting.fill(0);
-}
-
-function reseed() {
-    const mode = P_RESEEDMODE === 'random' || P_RESEEDMODE === 'classic'
-        ? P_RESEEDMODE
-        : (Math.random() < 0.5 ? 'random' : 'classic');
-
-    if (mode === 'random') {
-        seedRandom(P_DENSITY);
+  // Populate birth-burst glow buffer
+  for (let i = 0; i < gw * gh; i++) {
+    const s = state[i], tr = trail[i];
+    if (s === 1 && age[i] <= 3) {
+      gData[i * 4] = PAL.birth[0]; gData[i * 4 + 1] = PAL.birth[1]; gData[i * 4 + 2] = PAL.birth[2];
+      gData[i * 4 + 3] = clamp(P_GLOW * 120, 0, 220) | 0;
+    } else if (s === 1) {
+      gData[i * 4] = PAL.mature[0]; gData[i * 4 + 1] = PAL.mature[1]; gData[i * 4 + 2] = PAL.mature[2];
+      gData[i * 4 + 3] = clamp(P_GLOW * 48, 0, 140) | 0;
+    } else if (tr > 0.12) {
+      gData[i * 4] = PAL.trail[0]; gData[i * 4 + 1] = PAL.trail[1]; gData[i * 4 + 2] = PAL.trail[2];
+      gData[i * 4 + 3] = clamp(tr * P_GLOW * 42, 0, 90) | 0;
     } else {
-        clearGrid();
-        const patternCount = Math.max(3, Math.round((cols * rows) / 600));
-        stampRandomClassicPatterns(patternCount);
+      gData[i * 4 + 3] = 0;
     }
+  }
+  if (P_GLOW > 0.01) {
+    gctx.putImageData(glowImg, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(glowCanvas, 0, 0, W, H);
+    ctx.restore();
+  }
 
-    lastHash = -1;
-    stagnantFrames = 0;
-}
-
-function checkStagnation() {
-    if (isExtinct()) {
-        reseed();
-        return;
-    }
-    const h = gridHash();
-    if (h === lastHash) {
-        stagnantFrames++;
-        if (stagnantFrames >= STAGNATION_LIMIT) {
-            reseed();
-        }
-    } else {
-        stagnantFrames = 0;
-        lastHash = h;
-    }
-}
-
-// Life simulation
-function countNeighbors(x, y) {
-    let n = 0;
-    for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-            if (dx === 0 && dy === 0) continue;
-            const nx = (x + dx + cols) % cols;
-            const ny = (y + dy + rows) % rows;
-            n += alive[idx(nx, ny)];
-        }
-    }
-    return n;
-}
-
-function tick() {
-    nextAlive.fill(0);
-    for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-            const i = idx(x, y);
-            const n = countNeighbors(x, y);
-            const wasAlive = alive[i] === 1;
-            const willLive = wasAlive ? (n === 2 || n === 3) : (n === 3);
-            nextAlive[i] = willLive ? 1 : 0;
-            if (willLive) {
-                age[i] = wasAlive ? Math.min(65535, age[i] + 1) : 1;
-                wilting[i] = 0;
-            } else if (wasAlive) {
-                wilting[i] = WILT_COUNTDOWN_START;
-            } else if (wilting[i] > 0) {
-                wilting[i]--;
-                if (wilting[i] === 0) age[i] = 0;
+  if (P_GLYPH === 'braille') {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        let bits = 0, maxAge = 0, maxTr = 0, anyBirth = false;
+        for (let py = 0; py < 4; py++) {
+          for (let px = 0; px < 2; px++) {
+            const idx = (r * 4 + py) * gw + (c * 2 + px);
+            if (state[idx] === 1 || trail[idx] > 0.35) {
+              bits |= BRAILLE_BITS[py][px];
+              if (state[idx] === 1) {
+                if (age[idx] <= 2) anyBirth = true;
+                maxAge = Math.max(maxAge, age[idx]);
+              }
+              maxTr = Math.max(maxTr, trail[idx]);
             }
+          }
         }
+        if (!bits) continue;
+        const col = anyBirth ? PAL.birth : (maxAge > 0 ? mix(PAL.mature, PAL.elder, clamp(maxAge / 24, 0, 1)) : PAL.trail);
+        stamp(String.fromCharCode(0x2800 + bits), c, r, col, maxAge > 0 ? 0.96 : maxTr * 0.65);
+      }
     }
-    const tmp = alive;
-    alive = nextAlive;
-    nextAlive = tmp;
-    checkStagnation();
+  } else {
+    for (let r = 0; r < ROWS; r++) {
+      const row = r * gw;
+      for (let c = 0; c < COLS; c++) {
+        const idx = row + c;
+        const s = state[idx], tr = trail[idx];
+        if (s === 0 && tr < 0.05) continue;
+        let col, ch, alpha;
+        if (s === 1) {
+          const a = age[idx];
+          if (a <= 2) { col = PAL.birth; ch = P_GLYPH === 'blocks' ? '█' : (P_GLYPH === 'ascii' ? '@' : '✦'); alpha = 1; }
+          else {
+            const k = clamp((a - 2) / 24, 0, 1);
+            col = mix(PAL.mature, PAL.elder, k);
+            if (P_GLYPH === 'blocks') ch = a < 10 ? '▓' : '▒';
+            else if (P_GLYPH === 'ascii') ch = ASCII_GLYPHS[clamp(ASCII_GLYPHS.length - 2 - Math.floor(k * 3), 2, 6)];
+            else ch = ORGANIC_GLYPHS[clamp(5 - Math.floor(k * 2), 3, 5)];
+            alpha = lerp(0.95, 0.72, k);
+          }
+        } else if (s === 2) {
+          col = PAL.elder; ch = '∘'; alpha = 0.6;
+        } else {
+          col = PAL.trail; ch = P_GLYPH === 'blocks' ? '░' : '·'; alpha = tr * 0.58;
+        }
+        stamp(ch, c, r, col, alpha);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
-const BASE_TICK_MS = 150;
-const TICK_INTERVAL_MS = BASE_TICK_MS / Math.max(0.05, P_SPEED);
-let lastTickTime = 0;
-let started = false;
-
-function renderFrame() {
-    ctx.fillStyle = '#0a0a12';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-            const i = idx(x, y);
-            if (alive[i] === 1 || wilting[i] > 0) {
-                ctx.fillStyle = colorForCell(i);
-                ctx.fillText(glyphForCell(i), x * CELL, y * CELL);
-            }
-        }
-    }
-}
-
-function loop(t) {
-    if (t - lastTickTime >= TICK_INTERVAL_MS) {
-        lastTickTime = t;
-        tick();
-        renderFrame();
-    }
-    requestAnimationFrame(loop);
+let rafId = null, lastNow = 0;
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const dt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(tick);
 }
 
 function startAnimation() {
-    if (started) return;
-    started = true;
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        reseed();
-        ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-        ctx.textBaseline = 'top';
-        lastTickTime = performance.now() - TICK_INTERVAL_MS;
-        renderFrame();
-        requestAnimationFrame(loop);
-    });
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>

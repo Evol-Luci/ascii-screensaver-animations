@@ -1,9 +1,9 @@
 {
   "id": "gameoflife",
   "name": "Game of Life",
-  "description": "Conway's Game of Life reimagined as a digital garden. Cellular automata rules are applied to render the grid as growing and wilting botanical glyphs, turning the classic mathematical simulation into a beautiful, organic time-lapse.",
+  "description": "A living cellular-automaton petri dish in pure text: age-colored births, mature cells, and calm elders with smooth phosphor glider wakes across six rule sets (Classic, HighLife, Day and Night, Brian Brain, Seeds, or cycle), smart multi-period stagnation recovery, four glyph styles including 2x4 Braille, and six palettes.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -24,8 +24,36 @@
       "options": [
         "spring",
         "autumn",
+        "bioluminescent",
+        "amber",
         "neon",
         "mono"
+      ]
+    },
+    {
+      "key": "rules",
+      "type": "select",
+      "label": "Rules",
+      "defaultValue": "classic",
+      "options": [
+        "classic",
+        "highlife",
+        "daynight",
+        "briansbrain",
+        "seeds",
+        "cycle"
+      ]
+    },
+    {
+      "key": "glyphStyle",
+      "type": "select",
+      "label": "Glyph Style",
+      "defaultValue": "organic",
+      "options": [
+        "organic",
+        "ascii",
+        "blocks",
+        "braille"
       ]
     },
     {
@@ -43,9 +71,9 @@
       "type": "range",
       "label": "Density",
       "defaultValue": 0.35,
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
+      "min": 0.05,
+      "max": 0.85,
+      "step": 0.05,
       "integer": false
     },
     {
@@ -54,10 +82,31 @@
       "label": "Reseed Mode",
       "defaultValue": "mixed",
       "options": [
-        "random",
+        "mixed",
         "classic",
-        "mixed"
+        "random",
+        "symmetric"
       ]
+    },
+    {
+      "key": "trailFade",
+      "type": "range",
+      "label": "Trail Fade",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
     }
   ]
 }
