@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Zen Garden</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #12110f;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Zen Garden — Japanese karesansui dry rock garden in 100% pure text (ASCII + 2x4 Braille).
+//
+// - Cedar engawa veranda rails framing a tranquil raked mineral-gravel courtyard.
+// - Three asymmetric organic 3D-shaded boulders with emerald moss crevices and cast shadows.
+// - Streamline-deflected gravel grooves (ripple, seigaiha scallops, spiral vortex, or cycle)
+//   encircled by concentric 2x4 Unicode Braille wave halos synced to a breath cadence.
+// - Gliding 5-tine bamboo kumade rake highlighting freshly combed crests and brushing petals.
+// - Bamboo shishi-odoshi water fountain filling, tipping in quiet rhythm, and releasing ripples.
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+
+const P_SPEED   = numParam('speed', 1, 0.25, 3);
+const P_PAL     = _params.get('palette') || 'ryoanji';
+const P_PATTERN = ['ripple', 'seigaiha', 'spiral', 'cycle'].includes(_params.get('pattern')) ? _params.get('pattern') : 'ripple';
+const P_BREATH  = ['coherent', 'box', '478', 'off'].includes(_params.get('breathCadence')) ? _params.get('breathCadence') : 'coherent';
+const P_PETALS  = numParam('petals', 1, 0, 2);
+const P_PROMPTS = (_params.get('prompts') ?? '1') !== '0';
+
+const PALETTES = {
+  ryoanji: { bg: '#12110f', bgIn: [30, 27, 23], bgOut: [12, 11, 10], gravelHi: [204, 198, 184], gravelLo: [94, 88, 78],  stoneHi: [142, 144, 134], stoneLo: [44, 46, 42],  moss: [100, 146, 88],  wood: [108, 78, 52],  bamboo: [134, 166, 98],  water: [176, 224, 236], petal: [218, 122, 82],  accent: [232, 220, 192] },
+  moonlit: { bg: '#090d16', bgIn: [18, 26, 44], bgOut: [6, 9, 16],   gravelHi: [182, 204, 232], gravelLo: [64, 78, 104], stoneHi: [126, 146, 174], stoneLo: [34, 42, 58],  moss: [76, 136, 122],  wood: [62, 78, 100],  bamboo: [122, 174, 174], water: [192, 232, 255], petal: [182, 218, 250], accent: [212, 232, 255] },
+  autumn:  { bg: '#140d0c', bgIn: [34, 22, 18], bgOut: [12, 8, 8],   gravelHi: [212, 190, 168], gravelLo: [104, 82, 68], stoneHi: [144, 122, 108], stoneLo: [48, 38, 34],  moss: [132, 136, 72],  wood: [106, 66, 46],  bamboo: [158, 144, 86],  water: [208, 212, 218], petal: [238, 102, 56],  accent: [252, 202, 132] },
+  sakura:  { bg: '#130e14', bgIn: [34, 24, 34], bgOut: [12, 8, 14],  gravelHi: [228, 214, 222], gravelLo: [104, 92, 104],stoneHi: [146, 134, 146], stoneLo: [48, 42, 52],  moss: [102, 142, 108], wood: [94, 68, 76],   bamboo: [140, 164, 130], water: [218, 228, 242], petal: [255, 168, 204], accent: [255, 210, 230] },
+  mono:    { bg: '#0c0c0c', bgIn: [26, 26, 26], bgOut: [8, 8, 8],    gravelHi: [210, 210, 210], gravelLo: [84, 84, 84],  stoneHi: [152, 152, 152], stoneLo: [42, 42, 42],  moss: [138, 138, 138], wood: [98, 98, 98],   bamboo: [172, 172, 172], water: [220, 220, 220], petal: [224, 224, 224], accent: [244, 244, 244] },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.ryoanji;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 56, aspectY = 1) {
+  for (let i = 0; i <= segs; i++) {
+    const ang = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r * aspectY, col, a);
+  }
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawCell(ch, c, r, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(ch, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+function drawText(str, x, y, col, a) {
+  if (a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(str, x, y);
+}
+
+// ─── Breath Cadence & Garden Entities ────────────────────────────────────────
+function sampleBreath(t) {
+  if (P_BREATH === 'off') return { val: 0.5, phase: 'still' };
+  if (P_BREATH === 'box') {
+    const u = t % 16;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale' };
+    if (u < 8) return { val: 1.0, phase: 'hold' };
+    if (u < 12) return { val: 1 - smoothstep(8, 12, u), phase: 'exhale' };
+    return { val: 0.0, phase: 'rest' };
+  }
+  if (P_BREATH === '478') {
+    const u = t % 19;
+    if (u < 4) return { val: smoothstep(0, 4, u), phase: 'inhale' };
+    if (u < 11) return { val: 1.0, phase: 'hold' };
+    return { val: 1 - smoothstep(11, 19, u), phase: 'exhale' };
+  }
+  const u = t % 11;
+  if (u < 5.5) return { val: 0.5 - 0.5 * Math.cos((u / 5.5) * Math.PI), phase: 'inhale' };
+  return { val: 0.5 + 0.5 * Math.cos(((u - 5.5) / 5.5) * Math.PI), phase: 'exhale' };
+}
+
+const STONES = [
+  { nx: 0.28, ny: 0.51, rx: 0.088, ry: 0.135, ph: 0.4 },
+  { nx: 0.61, ny: 0.39, rx: 0.062, ry: 0.095, ph: 2.1 },
+  { nx: 0.72, ny: 0.65, rx: 0.048, ry: 0.072, ph: 4.0 },
+];
+const PATTERNS = ['ripple', 'seigaiha', 'spiral'];
+const PROMPTS = [
+  'stillness between the stones',
+  'each line returns to calm',
+  'shape the sand without haste',
+  'the stone rests · the wave passes',
+];
+
+const petals = [];
+let tSec = 0;
+let rakeX = 0.20, rakeDir = 1, rakeRow = 0.28;
+let shishi = 0.56; // initialized near tip so preview.gif captures fill -> tip -> splash!
+let splash = 0.0;
+
+function stoneRadiusFactor(ang, ph) {
+  return 1.0 + 0.14 * Math.sin(ang * 3 + ph) + 0.08 * Math.cos(ang * 5 - ph * 0.7);
+}
+
+function initPetals() {
+  petals.length = 0;
+  const count = clamp(Math.round(18 * P_PETALS), 0, 40);
+  for (let i = 0; i < count; i++) {
+    petals.push({
+      x: hash(i * 4.3), y: 0.12 + hash(i * 8.7) * 0.72,
+      vx: 0.010 + hash(i * 3.1) * 0.014,
+      vy: 0.016 + hash(i * 6.9) * 0.020,
+      ph: hash(i * 11.7) * 6.28,
+      settled: i % 3 === 0,
+      sym: i % 4 === 0 ? '❀' : i % 2 === 0 ? '·' : ',',
+    });
+  }
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.44, H * 0.46, Math.min(W, H) * 0.05, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const first = W === 0;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 36), 8, 17);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(40, Math.ceil(W / CW));
+  ROWS = Math.max(20, Math.ceil(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  if (first) initPetals();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function update(dt) {
+  tSec += dt;
+
+  // Calm bamboo rake sweeping parallel passes across the gravel
+  rakeX += rakeDir * dt * 0.088;
+  if (rakeX > 0.86) { rakeX = 0.86; rakeDir = -1; rakeRow = 0.25 + ((rakeRow + 0.17) % 0.50); }
+  if (rakeX < 0.14) { rakeX = 0.14; rakeDir = 1; rakeRow = 0.25 + ((rakeRow + 0.17) % 0.50); }
+
+  // Bamboo shishi-odoshi fountain fills (~7.5s), tips, and sends a Braille splash ripple
+  const prevS = shishi;
+  shishi = (shishi + dt / 7.5) % 1.0;
+  if (prevS < 0.72 && shishi >= 0.72) splash = 1.0;
+  splash = Math.max(0, splash - dt * 0.95);
+
+  for (const p of petals) {
+    if (!p.settled) {
+      p.x += (p.vx + Math.sin(tSec * 1.2 + p.ph) * 0.011) * dt;
+      p.y += p.vy * dt;
+      if (p.y > 0.86) { p.y = 0.11; p.x = hash(tSec + p.ph); }
+      if (p.x > 0.95) p.x = 0.05;
+    } else if (Math.hypot(p.x - rakeX, p.y - rakeRow) < 0.085) {
+      p.settled = false;
+    }
+  }
+}
+
+function activePattern() {
+  if (P_PATTERN !== 'cycle') return P_PATTERN;
+  return PATTERNS[Math.floor(tSec / 26) % PATTERNS.length];
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const pat = activePattern();
+  const breath = sampleBreath(tSec);
+  const topR = 2, botR = ROWS - 3;
+
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Streamline-deflected gravel grooves + organic 3D-shaded mossy boulders + cast shadows
+  for (let r = topR + 1; r < botR; r++) {
+    const ny = r / ROWS;
+    for (let c = 2; c < COLS - 2; c++) {
+      const nx = c / COLS;
+      let hit = null;
+      let inShadow = false;
+      for (const s of STONES) {
+        const dx = (nx - s.nx) / s.rx;
+        const dy = (ny - s.ny) / s.ry;
+        const ang = Math.atan2(dy, dx);
+        const rf = stoneRadiusFactor(ang, s.ph);
+        const d = Math.hypot(dx, dy) / rf;
+        if (d <= 1.0) { hit = { dx, dy, d, ang }; break; }
+        // Directional warm cast shadow offset to the lower-right
+        const sdx = (nx - (s.nx + s.rx * 0.36)) / (s.rx * 1.06);
+        const sdy = (ny - (s.ny + s.ry * 0.28)) / (s.ry * 0.92);
+        if (Math.hypot(sdx, sdy) / rf <= 1.0) inShadow = true;
+      }
+
+      if (hit) {
+        const { dx, dy, d } = hit;
+        const nz = Math.sqrt(Math.max(0, 1 - d * d));
+        const ndl = clamp(-0.56 * dx - 0.36 * dy + 0.78 * nz, 0.08, 1.0);
+        const mossN = hash(c * 17.3 + r * 31.1);
+        const isMoss = mossN > 0.60 && dy > 0.12 && d > 0.28;
+        const col = isMoss ? mix(PAL.moss, PAL.stoneHi, ndl * 0.28) : mix(PAL.stoneLo, PAL.stoneHi, ndl);
+        const ch = ndl > 0.74 ? '@' : ndl > 0.56 ? '#' : ndl > 0.38 ? '%' : ndl > 0.22 ? '=' : ':';
+        drawCell(ch, c, r, col, 0.97);
+        continue;
+      }
+
+      let wave = 0;
+      if (pat === 'spiral') {
+        const dx = (nx - 0.48) * 1.45, dy = ny - 0.50;
+        wave = Math.sin(Math.hypot(dx, dy) * 52 - Math.atan2(dy, dx) * 3 - tSec * 0.55);
+      } else if (pat === 'seigaiha') {
+        const sx = (nx * 10) % 1 - 0.5, sy = (ny * 6) % 1 - 0.5;
+        wave = Math.sin(Math.hypot(sx, sy) * 28);
+      } else {
+        let deflect = 0;
+        for (const s of STONES) {
+          const dist = Math.hypot((nx - s.nx) / (s.rx * 1.75), (ny - s.ny) / (s.ry * 1.75));
+          if (dist < 1.38) deflect += (1 - dist / 1.38) * 0.095 * Math.sign(ny - s.ny || 1);
+        }
+        wave = Math.sin((ny + deflect) * ROWS * 1.65);
+      }
+
+      const ridge = 0.5 + 0.5 * wave;
+      const rakeGlow = clamp(1 - Math.hypot(nx - rakeX, ny - rakeRow) / 0.14, 0, 1) * 0.40;
+      const shadMul = inShadow ? 0.48 : 1.0;
+      const col = mix(PAL.gravelLo, PAL.gravelHi, clamp(ridge + rakeGlow, 0, 1));
+      const ch = ridge > 0.76 ? '≡' : ridge > 0.52 ? '≈' : ridge > 0.30 ? '─' : '·';
+      drawCell(ch, c, r, col, (0.34 + ridge * 0.42 + rakeGlow * 0.22) * shadMul);
+    }
+  }
+
+  // Cedar engawa veranda rails & vertical posts
+  for (let c = 0; c < COLS; c++) {
+    drawCell('▓', c, topR - 1, PAL.wood, 0.44);
+    drawCell(c === 1 || c === COLS - 2 ? '┼' : '═', c, topR, PAL.wood, 0.92);
+    drawCell(c === 1 || c === COLS - 2 ? '┼' : '═', c, botR, PAL.wood, 0.92);
+  }
+  for (let r = topR + 1; r < botR; r++) {
+    drawCell('│', 1, r, PAL.wood, 0.76);
+    drawCell('│', COLS - 2, r, PAL.wood, 0.76);
+  }
+
+  // Concentric 2x4 Unicode Braille wave halos breathing around each boulder
+  for (const s of STONES) {
+    const sx = s.nx * W, sy = s.ny * H;
+    const rx = s.rx * W, ry = s.ry * H;
+    for (let ring = 1; ring <= 3; ring++) {
+      const mul = 1 + ring * 0.25 + breath.val * 0.04;
+      const a = (0.78 - ring * 0.19) * (0.76 + 0.24 * breath.val);
+      const segs = 64;
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const rf = stoneRadiusFactor(ang, s.ph);
+        setDot(sx + Math.cos(ang) * rx * rf * mul, sy + Math.sin(ang) * ry * rf * mul, PAL.accent, a);
+      }
+    }
+  }
+
+  // Bamboo 5-tine kumade rake gliding across courtyard
+  const rkX = rakeX * W, rkY = rakeRow * H;
+  const headHalf = Math.max(12, H * 0.068);
+  lineB(rkX, rkY - headHalf, rkX, rkY + headHalf, PAL.bamboo, 0.97);
+  for (let t = -2; t <= 2; t++) {
+    const ty = rkY + (t / 2) * headHalf;
+    lineB(rkX, ty, rkX - rakeDir * 7, ty, PAL.accent, 0.92);
+  }
+  lineB(rkX, rkY, rkX - rakeDir * 48, rkY - 12, PAL.bamboo, 0.92);
+
+  // Top-right bamboo shishi-odoshi fountain with water stream & splash ripple
+  const fx = W * 0.87, fy = H * 0.24;
+  const tilt = shishi > 0.68 && shishi < 0.86 ? 0.56 : -0.20 + shishi * 0.20;
+  lineB(fx, fy - 12, fx, fy + 16, PAL.bamboo, 0.86);
+  const dx = Math.cos(tilt) * 28, dy = Math.sin(tilt) * 28;
+  lineB(fx - dx, fy - dy, fx + dx, fy + dy, PAL.bamboo, 0.96);
+  lineB(fx - dx, fy - dy + 2, fx + dx, fy + dy + 2, PAL.moss, 0.72);
+  // Thin vertical water trickle feeding the bamboo spout
+  for (let k = 0; k < 6; k++) {
+    const wy = fy - 24 + ((tSec * 28 + k * 4) % 18);
+    setDot(fx - dx * 0.55, wy, PAL.water, 0.78);
+  }
+  if (splash > 0.05) {
+    arcB(fx + 20, fy + 20, (1 - splash) * 32 + 5, 0, Math.PI * 2, PAL.water, splash * 0.92, 32, 0.54);
+  }
+
+  flushBraille();
+
+  // Drifting autumn leaves / sakura petals
+  for (const p of petals) {
+    drawText(p.sym, p.x * W, p.y * H, PAL.petal, p.settled ? 0.72 : 0.92);
+  }
+
+  // Optional quiet contemplative breath cue along bottom veranda
+  if (P_PROMPTS) {
+    const phrase = PROMPTS[Math.floor(tSec / 22) % PROMPTS.length];
+    const line = P_BREATH === 'off' ? phrase : `${breath.phase} · ${phrase}`;
+    drawText(line, W * 0.5, (botR + 1.15) * CH, PAL.accent, 0.72);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

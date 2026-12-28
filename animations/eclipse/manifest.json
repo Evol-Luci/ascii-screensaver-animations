@@ -1,0 +1,77 @@
+{
+  "id": "eclipse",
+  "name": "Total Solar Eclipse",
+  "description": "A total solar eclipse unfolding over a hushed mountain horizon in pure text: the Moon glides across the Sun through Baily's beads and a blazing Diamond Ring into totality, revealing sweeping pearlescent ASCII corona streamers, looping 2x4 Braille crimson prominences, faint lunar earthshine, emerging stars, and a 360-degree twilight glow.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Lunar transit and corona drift speed.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Spectral filter or visual eclipse theme.",
+      "defaultValue": "totality",
+      "options": [
+        "totality",
+        "h_alpha",
+        "ultraviolet",
+        "lithograph",
+        "mono"
+      ]
+    },
+    {
+      "key": "phaseMode",
+      "type": "select",
+      "label": "Phase Mode",
+      "description": "Cycle the full transit or hold totality or diamond.",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "totality",
+        "diamond"
+      ]
+    },
+    {
+      "key": "prominences",
+      "type": "range",
+      "label": "Prominences",
+      "description": "Height of crimson H-alpha solar loops.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1
+    },
+    {
+      "key": "coronaReach",
+      "type": "range",
+      "label": "Corona Reach",
+      "description": "Length of equatorial helmet streamers.",
+      "defaultValue": 1,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.1
+    },
+    {
+      "key": "horizon",
+      "type": "select",
+      "label": "Horizon",
+      "description": "Show the distant mountain ridge silhouette.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}
