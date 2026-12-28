@@ -1,0 +1,101 @@
+{
+  "id": "reel_to_reel",
+  "name": "Reel-to-Reel",
+  "description": "A live audio-reactive studio reel-to-reel tape deck in pure text: brushed metal faceplate, twin slotted NAB aluminum reels transferring magnetic tape thickness, 2x4 Braille tape path and head stack, an inline 16-band spectrum bargraph, and dual backlit IEC ballistic VU meters dancing to live PipeWire system audio or ambient demo loops.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall playback and animation speed.",
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 4,
+      "step": 0.1
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Studio hardware finish and VU lamp color.",
+      "defaultValue": "studio",
+      "options": [
+        "studio",
+        "nagra",
+        "tascam",
+        "midnight",
+        "mono"
+      ]
+    },
+    {
+      "key": "vuMode",
+      "type": "select",
+      "label": "VU Mode",
+      "description": "Stereo split, RMS/peak, or bass/treble metering.",
+      "defaultValue": "stereo",
+      "options": [
+        "stereo",
+        "rms_peak",
+        "bass_treble"
+      ]
+    },
+    {
+      "key": "sensitivity",
+      "type": "range",
+      "label": "Sensitivity",
+      "description": "Audio input gain driving the VU meters and spectrum.",
+      "defaultValue": 1.2,
+      "min": 0.3,
+      "max": 3,
+      "step": 0.1
+    },
+    {
+      "key": "idleBehavior",
+      "type": "select",
+      "label": "Idle Behavior",
+      "description": "Behavior when no live system audio is playing.",
+      "defaultValue": "demo",
+      "options": [
+        "demo",
+        "pause",
+        "coast"
+      ]
+    },
+    {
+      "key": "tapeMode",
+      "type": "select",
+      "label": "Tape Mode",
+      "description": "Cycle play and rewind or lock transport direction.",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "play",
+        "rewind"
+      ]
+    },
+    {
+      "key": "lampGlow",
+      "type": "range",
+      "label": "Lamp Glow",
+      "description": "Warmth of the backlit VU meters and studio lamp.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1
+    },
+    {
+      "key": "woodCheeks",
+      "type": "select",
+      "label": "Wood Cheeks",
+      "description": "Show walnut side panels framing the metal deck.",
+      "defaultValue": 1,
+      "options": [
+        0,
+        1
+      ]
+    }
+  ]
+}

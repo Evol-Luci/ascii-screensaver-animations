@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Midnight Study</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #070a16;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Midnight Study — Rain-soaked study window & autonomous 9-pose cat in pure text (ASCII + 2x4 Braille).
+//
+// - Tall 6-pane mullioned timber window framed by dark paneled study flanks.
+// - Dynamic weather (rain, snow, storm with sheet lightning, clear starry sky), moon, distant pines,
+//   shooting stars, gliding owl silhouettes, and fluttering nocturnal moths drawn to the lamp.
+// - Beaded 2x4 Unicode Braille rainwater rivulets refracting warm amber desk-lamp light.
+// - Foreground sill holding an articulated banker's lamp, steaming ceramic mug, stacked leather
+//   books with a ribbon bookmark, and a living 9-state articulated cat:
+//   SLEEP_CURLED, STRETCH_YAWN, WALK_SILL (with smooth book-stack hop arc), BAT_RAIN (tracks &
+//   bats actual sliding raindrops with splash bursts!), SNIFF_MUG (whiskers & steam recoil!),
+//   BASK_LAMP (golden pool, ^ ^ eyes, purrs & dust-mote swat), PERCH_BOOKS (grooming & owl watch),
+//   STALK_MOTH (low crouch, tail wag & chase), and STARTLED_STORM (arched back & bristled tail).
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+const P_SPEED   = numParam('speed', 1, 0.25, 3);
+const P_PAL     = _params.get('palette') || 'amber';
+const P_WEATHER = ['rain', 'snow', 'storm', 'clear'].includes(_params.get('weather')) ? _params.get('weather') : 'rain';
+const P_CATBEH  = ['autonomous', 'playful', 'sleepy'].includes(_params.get('catBehavior')) ? _params.get('catBehavior') : 'autonomous';
+const P_WILD    = numParam('wildlife', 1, 0, 2);
+const P_LAMP    = numParam('lampGlow', 1, 0, 2);
+const P_STEAM   = numParam('steamDensity', 1, 0, 2);
+
+const PALETTES = {
+  amber:  { bg: '#070a16', bgTop: [7, 10, 22], bgBot: [18, 22, 38], frame: [56, 42, 34], sill: [82, 58, 40],  pine: [14, 24, 34], moon: [248, 240, 212], rain: [162, 202, 240], lamp: [255, 198, 98],  lampCore: [255, 246, 210], cat: [38, 34, 38],  catRim: [255, 206, 128], steam: [232, 222, 208], book: [148, 76, 60]  },
+  winter: { bg: '#060c1a', bgTop: [6, 12, 26], bgBot: [20, 34, 58], frame: [50, 56, 70], sill: [68, 76, 92],  pine: [22, 38, 54], moon: [230, 246, 255], rain: [218, 238, 255], lamp: [255, 214, 138], lampCore: [255, 250, 234], cat: [34, 38, 48],  catRim: [218, 234, 255], steam: [234, 244, 255], book: [94, 122, 156] },
+  matcha: { bg: '#060e0c', bgTop: [6, 14, 12], bgBot: [16, 32, 26], frame: [48, 54, 44], sill: [68, 70, 50],  pine: [14, 34, 26], moon: [238, 246, 218], rain: [152, 218, 188], lamp: [244, 220, 128], lampCore: [255, 248, 212], cat: [32, 38, 32],  catRim: [214, 238, 168], steam: [222, 240, 220], book: [84, 132, 88]  },
+  storm:  { bg: '#080a14', bgTop: [8, 10, 20], bgBot: [24, 24, 42], frame: [48, 44, 56], sill: [64, 56, 66],  pine: [16, 18, 30], moon: [206, 216, 248], rain: [172, 212, 255], lamp: [255, 178, 86],  lampCore: [255, 240, 200], cat: [34, 30, 42],  catRim: [255, 196, 116], steam: [216, 222, 238], book: [126, 70, 96]  },
+  mono:   { bg: '#080808', bgTop: [8, 8, 8],   bgBot: [24, 24, 24], frame: [70, 70, 70], sill: [92, 92, 92],  pine: [28, 28, 28], moon: [240, 240, 240], rain: [198, 198, 198], lamp: [236, 236, 236], lampCore: [255, 255, 255], cat: [42, 42, 42],  catRim: [232, 232, 232], steam: [224, 224, 224], book: [138, 138, 138]},
+};
+const PAL = PALETTES[P_PAL] || PALETTES.amber;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5));
+  for (let i = 0; i <= steps; i++) setDot(lerp(x0, x1, i / steps), lerp(y0, y1, i / steps), col, a);
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 40, aspectY = 1) {
+  for (let i = 0; i <= segs; i++) {
+    const ang = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r * aspectY, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 32, aspectY = 1) {
+  arcB(cx, cy, r, 0, Math.PI * 2, col, a, segs, aspectY);
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawCell(ch, c, r, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(ch, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+function drawText(str, x, y, col, a) {
+  if (a <= 0.02) return;
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(str, x, y);
+}
+
+// ─── Scene Entities & Autonomous 9-Pose Cat Rig ──────────────────────────────
+const LM = { lamp: 0.26, mug: 0.42, mugObj: 0.35, rain: 0.50, books: 0.62, sleep: 0.78 };
+const SEQ_MAP = {
+  autonomous: ['BAT_RAIN', 'SNIFF_MUG', 'BASK_LAMP', 'PERCH_BOOKS', 'STALK_MOTH', 'SLEEP_CURLED'],
+  playful:    ['BAT_RAIN', 'STALK_MOTH', 'SNIFF_MUG', 'BAT_RAIN', 'PERCH_BOOKS', 'STALK_MOTH'],
+  sleepy:     ['SLEEP_CURLED', 'BASK_LAMP', 'SLEEP_CURLED', 'PERCH_BOOKS', 'SNIFF_MUG', 'SLEEP_CURLED'],
+};
+const AUTO_SEQ = SEQ_MAP[P_CATBEH];
+
+const drops = [], streaks = [], stars = [], steam = [], motes = [];
+const splashes = [], purrs = [];
+let tSec = 0, flash = 0, nextFlash = rand(5.5, 10.5);
+let meteor = null, nextMeteor = rand(12, 24);
+const moth = { active: false, x: 0.56, y: 0.36, vx: -0.06, vy: 0.02, ph: 0, timer: 4.5, life: 0 };
+const owl  = { active: false, x: -0.10, y: 0.22, dir: 1, timer: 11.0 };
+
+// Start in lively BAT_RAIN so opening frames and preview.gif immediately showcase the cat in action!
+const cat = {
+  state: P_CATBEH === 'sleepy' ? 'BASK_LAMP' : 'BAT_RAIN',
+  nextState: 'SNIFF_MUG',
+  x: P_CATBEH === 'sleepy' ? LM.lamp : 0.50,
+  targetX: 0.50,
+  dir: -1,
+  yOff: 0,
+  hopFromY: 0, hopToY: 0, hopT: 1,
+  stateTimer: 4.2,
+  autoIdx: 0,
+  walkPhase: 0,
+  pawReach: P_CATBEH === 'sleepy' ? 0.0 : 0.85,
+  swatTimer: 0.9,
+  recoil: 0,
+  groomPhase: 0,
+  eyeOpen: P_CATBEH === 'sleepy' ? 0.4 : 1.0,
+  alertIcon: 0,
+};
+
+function initEntities() {
+  drops.length = 0; streaks.length = 0; stars.length = 0; steam.length = 0; motes.length = 0;
+  for (let i = 0; i < 68; i++) {
+    drops.push({ x: Math.random(), y: Math.random(), spd: 0.13 + Math.random() * 0.22, len: 0.04 + Math.random() * 0.08, ph: Math.random() * 6.28 });
+  }
+  for (let i = 0; i < 58; i++) {
+    streaks.push({ x: Math.random(), y: Math.random(), spd: 0.55 + Math.random() * 0.65, ph: Math.random() * 6.28 });
+  }
+  for (let i = 0; i < 48; i++) {
+    stars.push({ x: hash(i * 4.7), y: hash(i * 8.3) * 0.56, ph: hash(i * 11.1) * 6.28, ch: hash(i * 6.1) > 0.82 ? '✦' : '.' });
+  }
+  const sCount = Math.round(18 * Math.max(0.2, P_STEAM));
+  for (let i = 0; i < sCount; i++) {
+    steam.push({ age: (i / Math.max(1, sCount)) * 3.4, life: 3.4, ph: rand(0, 6.28) });
+  }
+  const mCount = Math.round(16 * Math.max(0.2, P_LAMP));
+  for (let i = 0; i < mCount; i++) {
+    motes.push({ x: rand(0.15, 0.34), y: rand(0.46, 0.72), vx: rand(-0.012, 0.012), vy: rand(-0.014, 0.006), ph: rand(0, 6.28) });
+  }
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, css(PAL.bgTop, 1));
+  g.addColorStop(0.76, css(PAL.bgBot, 1));
+  g.addColorStop(1, css(mix(PAL.bgTop, [0, 0, 0], 0.38), 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const first = W === 0;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 36), 8, 17);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.10;
+  COLS = Math.max(40, Math.ceil(W / CW));
+  ROWS = Math.max(20, Math.ceil(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  bMask = new Uint8Array(n); bCol = new Array(n).fill(null); bAlpha = new Float32Array(n); bDirty = [];
+  if (first) initEntities();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function startTransition(goalState) {
+  if (goalState === 'STARTLED_STORM') {
+    cat.state = 'STARTLED_STORM';
+    cat.stateTimer = 2.2;
+    cat.alertIcon = 2.0;
+    cat.eyeOpen = 1;
+    return;
+  }
+  const goalX = goalState === 'BASK_LAMP' ? LM.lamp
+              : goalState === 'SNIFF_MUG' ? LM.mug
+              : goalState === 'BAT_RAIN' ? LM.rain
+              : goalState === 'PERCH_BOOKS' ? LM.books
+              : goalState === 'STALK_MOTH' ? clamp(moth.x, 0.25, 0.80)
+              : LM.sleep;
+  const goalY = goalState === 'PERCH_BOOKS' ? 1 : 0;
+  if (cat.state === 'SLEEP_CURLED' && Math.abs(cat.x - goalX) > 0.06) {
+    cat.state = 'STRETCH_YAWN';
+    cat.nextState = goalState;
+    cat.stateTimer = 2.0;
+    cat.targetX = goalX;
+    cat.hopToY = goalY;
+    return;
+  }
+  if (Math.abs(cat.x - goalX) > 0.04 || Math.abs(cat.yOff - goalY) > 0.05) {
+    cat.state = 'WALK_SILL';
+    cat.nextState = goalState;
+    cat.targetX = goalX;
+    cat.hopFromY = cat.yOff;
+    cat.hopToY = goalY;
+    cat.hopT = 0;
+    cat.dir = goalX >= cat.x ? 1 : -1;
+  } else {
+    cat.state = goalState;
+    cat.yOff = goalY;
+    cat.stateTimer = goalState === 'SLEEP_CURLED' ? 10.5 : 7.5;
+  }
+}
+
+function spawnMoth(nx, ny) {
+  moth.active = true;
+  moth.x = nx !== undefined ? clamp(nx, 0.16, 0.84) : 0.78;
+  moth.y = ny !== undefined ? clamp(ny, 0.18, 0.62) : 0.34;
+  moth.life = 10.5;
+  moth.vx = -0.065;
+  moth.vy = 0.02;
+  if (cat.state !== 'STARTLED_STORM') startTransition('STALK_MOTH');
+}
+
+function update(dt) {
+  tSec += dt;
+
+  // Raindrops & exterior weather
+  for (const d of drops) {
+    if (P_WEATHER === 'rain' || P_WEATHER === 'storm') {
+      d.y += d.spd * (P_WEATHER === 'storm' ? 1.5 : 1.0) * dt;
+      d.x += Math.sin(d.y * 18 + d.ph) * 0.008 * dt;
+      if (d.y > 0.96) { d.y = -d.len; d.x = Math.random(); }
+    }
+  }
+  for (const s of streaks) {
+    const sp = P_WEATHER === 'snow' ? 0.16 : P_WEATHER === 'storm' ? 1.45 : 0.72;
+    s.y += s.spd * sp * dt;
+    s.x += (P_WEATHER === 'snow' ? Math.sin(tSec * 1.4 + s.ph) * 0.04 : -0.14) * dt;
+    if (s.y > 1) { s.y -= 1; s.x = Math.random(); }
+    if (s.x < 0) s.x += 1;
+    if (s.x > 1) s.x -= 1;
+  }
+  for (const st of steam) {
+    st.age += dt;
+    if (st.age > st.life) { st.age = 0; st.ph = rand(0, 6.28); }
+  }
+  for (const m of motes) {
+    m.x += (m.vx + Math.sin(tSec * 0.9 + m.ph) * 0.006) * dt;
+    m.y += (m.vy + Math.cos(tSec * 0.7 + m.ph) * 0.005) * dt;
+    if (m.y < 0.44 || m.y > 0.74) m.vy *= -1;
+    if (m.x < 0.14 || m.x > 0.36) m.vx *= -1;
+  }
+
+  // Storm sheet lightning
+  if (P_WEATHER === 'storm') {
+    nextFlash -= dt;
+    if (nextFlash <= 0) {
+      flash = 1.0;
+      nextFlash = rand(5.5, 11.0);
+      startTransition('STARTLED_STORM');
+    }
+  }
+  flash = Math.max(0, flash - dt * 2.2);
+
+  // Shooting stars in clear/snow skies
+  if (P_WEATHER === 'clear' || P_WEATHER === 'snow') {
+    nextMeteor -= dt;
+    if (nextMeteor <= 0 && !meteor) {
+      meteor = { x: rand(0.25, 0.85), y: rand(0.10, 0.32), vx: -0.34, vy: 0.12, age: 0, life: 0.75 };
+      nextMeteor = rand(14, 28);
+    }
+    if (meteor) {
+      meteor.age += dt;
+      meteor.x += meteor.vx * dt;
+      meteor.y += meteor.vy * dt;
+      if (meteor.age >= meteor.life) meteor = null;
+    }
+  }
+
+  // Nocturnal wildlife: visiting moth & gliding distant owl
+  if (P_WILD > 0.02) {
+    if (moth.active) {
+      moth.life -= dt;
+      const pullX = (0.28 - moth.x) * 0.25;
+      const pullY = (0.44 - moth.y) * 0.25;
+      moth.vx = clamp(moth.vx + (pullX + Math.sin(tSec * 4.5 + moth.ph) * 0.18) * dt, -0.14, 0.14);
+      moth.vy = clamp(moth.vy + (pullY + Math.cos(tSec * 5.7) * 0.16) * dt, -0.10, 0.10);
+      moth.x = clamp(moth.x + moth.vx * dt, 0.14, 0.86);
+      moth.y = clamp(moth.y + moth.vy * dt, 0.18, 0.64);
+      if (moth.life <= 0) {
+        moth.active = false;
+        moth.timer = rand(11, 20) / P_WILD;
+      }
+    } else {
+      moth.timer -= dt;
+      if (moth.timer <= 0 && P_CATBEH !== 'sleepy') spawnMoth(0.82, rand(0.26, 0.48));
+    }
+
+    if (owl.active) {
+      owl.x += owl.dir * 0.08 * dt;
+      if (owl.x < -0.14 || owl.x > 1.14) {
+        owl.active = false;
+        owl.timer = rand(15, 25) / P_WILD;
+      }
+    } else {
+      owl.timer -= dt;
+      if (owl.timer <= 0) {
+        owl.active = true;
+        owl.dir = Math.random() < 0.5 ? 1 : -1;
+        owl.x = owl.dir > 0 ? -0.10 : 1.10;
+        owl.y = rand(0.18, 0.34);
+      }
+    }
+  }
+
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    const sp = splashes[i];
+    sp.age += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 0.12 * dt;
+    if (sp.age >= sp.life) splashes.splice(i, 1);
+  }
+  for (let i = purrs.length - 1; i >= 0; i--) {
+    const pr = purrs[i];
+    pr.age += dt; pr.y -= 0.045 * dt;
+    if (pr.age >= pr.life) purrs.splice(i, 1);
+  }
+
+  // Cat autonomous state machine
+  cat.alertIcon = Math.max(0, cat.alertIcon - dt);
+  cat.recoil = Math.max(0, cat.recoil - dt * 2.5);
+  cat.pawReach = Math.max(0, cat.pawReach - dt * 2.8);
+
+  if (cat.state === 'STRETCH_YAWN') {
+    cat.stateTimer -= dt;
+    cat.eyeOpen = 0.2;
+    if (cat.stateTimer <= 0) {
+      cat.state = 'WALK_SILL';
+      cat.hopFromY = cat.yOff;
+      cat.hopT = 0;
+      cat.dir = cat.targetX >= cat.x ? 1 : -1;
+    }
+  } else if (cat.state === 'WALK_SILL') {
+    cat.eyeOpen = 1;
+    cat.walkPhase += dt * 7.4;
+    const dist = cat.targetX - cat.x;
+    cat.x += Math.sign(dist) * Math.min(Math.abs(dist), dt * 0.15);
+    if (Math.abs(dist) > 0.002) cat.dir = dist >= 0 ? 1 : -1;
+    cat.hopT = Math.min(1, cat.hopT + dt * 1.6);
+    cat.yOff = lerp(cat.hopFromY, cat.hopToY, smoothstep(0, 1, cat.hopT));
+    if (Math.abs(cat.targetX - cat.x) < 0.012) {
+      cat.x = cat.targetX;
+      cat.yOff = cat.hopToY;
+      cat.state = cat.nextState;
+      cat.stateTimer = cat.state === 'SLEEP_CURLED' ? 10.0 : 7.5;
+      if (cat.state === 'SNIFF_MUG' || cat.state === 'BASK_LAMP') cat.dir = -1;
+    }
+  } else if (cat.state === 'BAT_RAIN') {
+    cat.stateTimer -= dt;
+    cat.eyeOpen = 1;
+    cat.swatTimer -= dt;
+    if (cat.swatTimer <= 0) {
+      cat.swatTimer = rand(0.95, 1.85);
+      cat.pawReach = 1.0;
+      const px = cat.x + cat.dir * 0.035;
+      const py = 0.56 - rand(0, 0.08);
+      for (let i = 0; i < 6; i++) {
+        splashes.push({ x: px, y: py, vx: rand(-0.045, 0.045), vy: rand(-0.05, 0.01), age: 0, life: 0.62 });
+      }
+      // Deflect nearest live raindrop slightly when paw hits the glass
+      let nearest = null, bestD = 0.18;
+      for (const d of drops) {
+        const dd = Math.hypot(d.x - px, d.y - py);
+        if (dd < bestD) { bestD = dd; nearest = d; }
+      }
+      if (nearest) nearest.x = clamp(nearest.x + cat.dir * 0.04, 0.04, 0.96);
+    }
+  } else if (cat.state === 'STALK_MOTH') {
+    cat.stateTimer -= dt;
+    cat.eyeOpen = 1;
+    if (moth.active) {
+      const target = clamp(moth.x, 0.25, 0.80);
+      const dx = target - cat.x;
+      cat.dir = dx >= 0 ? 1 : -1;
+      cat.x += clamp(dx, -dt * 0.16, dt * 0.16);
+      cat.walkPhase += Math.abs(dx) > 0.01 ? dt * 9.0 : 0;
+      cat.swatTimer -= dt;
+      if (Math.abs(dx) < 0.08 && cat.swatTimer <= 0) {
+        cat.pawReach = 1.0;
+        cat.swatTimer = 1.0;
+        splashes.push({ x: moth.x, y: moth.y, vx: rand(-0.03, 0.03), vy: -0.02, age: 0, life: 0.45 });
+      }
+    }
+  } else if (cat.state === 'SNIFF_MUG') {
+    cat.stateTimer -= dt;
+    cat.dir = -1;
+    cat.eyeOpen = 1;
+    cat.swatTimer -= dt;
+    if (cat.swatTimer <= 0 && P_STEAM > 0.1) {
+      cat.recoil = 1.0;
+      cat.alertIcon = 0.9;
+      cat.swatTimer = rand(2.5, 4.0);
+    }
+  } else if (cat.state === 'BASK_LAMP') {
+    cat.stateTimer -= dt;
+    cat.eyeOpen = 0.4;
+    if (Math.random() < dt * 0.9 && purrs.length < 8) {
+      purrs.push({ x: cat.x + rand(-0.03, 0.03), y: 0.66, age: 0, life: 1.5, ch: Math.random() < 0.5 ? '~' : '·' });
+    }
+    cat.swatTimer -= dt;
+    if (cat.swatTimer <= 0) { cat.pawReach = 0.72; cat.swatTimer = rand(3.0, 4.8); }
+  } else if (cat.state === 'PERCH_BOOKS') {
+    cat.stateTimer -= dt;
+    cat.groomPhase += dt * 4.2;
+    cat.eyeOpen = owl.active ? 1 : 0.45;
+    if (owl.active) cat.dir = owl.x >= cat.x ? 1 : -1;
+  } else if (cat.state === 'SLEEP_CURLED') {
+    cat.stateTimer -= dt;
+    cat.eyeOpen = 0;
+    if (Math.random() < dt * 0.75 && purrs.length < 6) {
+      purrs.push({ x: cat.x + rand(-0.02, 0.02), y: 0.67, age: 0, life: 1.8, ch: Math.random() < 0.5 ? 'z' : '·' });
+    }
+  } else if (cat.state === 'STARTLED_STORM') {
+    cat.stateTimer -= dt;
+    cat.eyeOpen = 1;
+  }
+
+  if (cat.stateTimer <= 0 && cat.state !== 'WALK_SILL') {
+    cat.autoIdx = (cat.autoIdx + 1) % AUTO_SEQ.length;
+    const next = AUTO_SEQ[cat.autoIdx];
+    if (next === 'STALK_MOTH' && !moth.active && P_WILD > 0.02) spawnMoth(0.76, 0.36);
+    else startTransition(next === 'STALK_MOTH' ? 'BAT_RAIN' : next);
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  // Sheet lightning wash during storm flashes
+  if (flash > 0.02) {
+    ctx.fillStyle = css([205, 224, 255], flash * 0.34);
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const wx0 = W * 0.08, wx1 = W * 0.92;
+  const wy0 = H * 0.06, wy1 = H * 0.77;
+  const sRow = Math.floor(wy1 / CH);
+  const sillY = sRow * CH;
+  const bookTopY = sillY - CH * 2.55;
+
+  // Warm amber desk-lamp radial pool
+  const lampX = W * 0.21, lampY = sillY - H * 0.24;
+  if (P_LAMP > 0.02) {
+    const lg = ctx.createRadialGradient(lampX, lampY + 10, 4, lampX + 28, lampY + 46, Math.min(W, H) * 0.56);
+    lg.addColorStop(0, css(PAL.lampCore, clamp(0.36 * P_LAMP, 0, 0.58)));
+    lg.addColorStop(0.32, css(PAL.lamp, clamp(0.16 * P_LAMP, 0, 0.30)));
+    lg.addColorStop(1, css(PAL.lamp, 0));
+    ctx.fillStyle = lg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Twinkling stars, crescent moon & shooting stars in clear/snow skies
+  if (P_WEATHER === 'clear' || P_WEATHER === 'snow') {
+    for (const st of stars) {
+      const tw = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(tSec * 1.6 + st.ph));
+      drawText(st.ch, lerp(wx0, wx1, st.x), lerp(wy0, wy1, st.y), PAL.moon, tw * 0.80);
+    }
+    drawText('☾', lerp(wx0, wx1, 0.80), lerp(wy0, wy1, 0.21), PAL.moon, 0.95);
+    if (meteor) {
+      const a = 1 - meteor.age / meteor.life;
+      drawText('*', lerp(wx0, wx1, meteor.x), lerp(wy0, wy1, meteor.y), PAL.lampCore, a);
+      drawText('·', lerp(wx0, wx1, meteor.x + 0.03), lerp(wy0, wy1, meteor.y - 0.01), PAL.moon, a * 0.65);
+    }
+  }
+
+  // Gliding distant owl across moonlit pines
+  if (owl.active) {
+    const ox = lerp(wx0, wx1, clamp(owl.x, 0, 1));
+    const oy = lerp(wy0, wy1, owl.y) + Math.sin(tSec * 3.5) * 4;
+    drawText(Math.sin(tSec * 5.2) > 0 ? '/^v^\\' : '-=v=-', ox, oy, mix(PAL.moon, PAL.pine, 0.42), 0.82);
+  }
+
+  // Layered pine silhouette ridge outside window
+  for (let c = Math.floor(wx0 / CW); c < Math.ceil(wx1 / CW); c++) {
+    const nx = (c * CW - wx0) / (wx1 - wx0);
+    const ridge = Math.sin(nx * 14.5 + 0.8) * 0.045 + Math.sin(nx * 31.2) * 0.025 + 0.12;
+    const hRows = Math.max(1, Math.floor((ridge * (wy1 - wy0)) / CH));
+    const baseRow = Math.floor(wy1 / CH);
+    for (let k = 1; k <= hRows; k++) {
+      const col = mix(PAL.pine, [185, 206, 238], flash * 0.28);
+      drawCell(k === hRows ? '▲' : '▓', c, baseRow - k, col, 0.86);
+    }
+  }
+
+  // Exterior rain or snow
+  if (P_WEATHER !== 'clear') {
+    for (const s of streaks) {
+      const ch = P_WEATHER === 'snow' ? (s.ph > 3.5 ? '*' : '·') : '/';
+      drawText(ch, lerp(wx0, wx1, s.x), lerp(wy0, wy1, s.y), PAL.rain, P_WEATHER === 'snow' ? 0.74 : 0.44);
+    }
+  }
+
+  // Beaded 2x4 Braille rainwater rivulets sliding down glass
+  if (P_WEATHER === 'rain' || P_WEATHER === 'storm') {
+    for (const d of drops) {
+      const px = lerp(wx0 + 8, wx1 - 8, d.x);
+      const py = lerp(wy0, wy1, d.y);
+      const lenPx = d.len * (wy1 - wy0);
+      const nearLamp = clamp(1 - Math.hypot(px - lampX, py - lampY) / (W * 0.36), 0, 1) * P_LAMP;
+      const dCol = mix(PAL.rain, PAL.lamp, nearLamp * 0.72);
+      for (let k = 0; k < 10; k++) {
+        const fy = py - k * (lenPx / 10);
+        if (fy < wy0 || fy > wy1) continue;
+        setDot(px + Math.sin(fy * 0.08 + d.ph) * 2.2, fy, dCol, (1 - k / 10) * 0.80);
+      }
+      if (py > wy0 && py < wy1) setDot(px + 1, py, mix(dCol, PAL.lampCore, 0.42), 0.96);
+    }
+  }
+
+  // 6-pane mullioned timber window frame in Braille
+  const m1 = lerp(wx0, wx1, 1 / 3), m2 = lerp(wx0, wx1, 2 / 3);
+  const midY = lerp(wy0, wy1, 0.46);
+  lineB(wx0, wy0, wx1, wy0, PAL.frame, 0.94);
+  lineB(wx0, wy0, wx0, wy1, PAL.frame, 0.94);
+  lineB(wx1, wy0, wx1, wy1, PAL.frame, 0.94);
+  lineB(m1, wy0, m1, wy1, PAL.frame, 0.90);
+  lineB(m2, wy0, m2, wy1, PAL.frame, 0.90);
+  lineB(wx0, midY, wx1, midY, PAL.frame, 0.90);
+  lineB(m1 + 2, wy0, m1 + 2, wy1, PAL.sill, 0.76);
+  lineB(m2 + 2, wy0, m2 + 2, wy1, PAL.sill, 0.76);
+  lineB(wx0, midY + 2, wx1, midY + 2, PAL.sill, 0.76);
+
+  // Articulated banker's desk lamp on left sill
+  const lBaseX = W * 0.14;
+  lineB(lBaseX - 20, sillY - 1, lBaseX + 20, sillY - 1, PAL.catRim, 0.92);
+  lineB(lBaseX - 20, sillY - 3, lBaseX + 20, sillY - 3, PAL.catRim, 0.72);
+  lineB(lBaseX - 6, sillY - 3, lBaseX - 14, lampY - 12, PAL.catRim, 0.92);
+  lineB(lBaseX - 14, lampY - 12, lampX - 8, lampY - 20, PAL.catRim, 0.92);
+  lineB(lampX - 24, lampY - 11, lampX + 20, lampY - 15, PAL.lamp, 0.98);
+  lineB(lampX - 15, lampY - 27, lampX + 9, lampY - 29, PAL.lamp, 0.96);
+  lineB(lampX - 24, lampY - 11, lampX - 15, lampY - 27, PAL.lamp, 0.96);
+  lineB(lampX + 20, lampY - 15, lampX + 9, lampY - 29, PAL.lamp, 0.96);
+
+  // Flush Braille window, lamp, and rain BEFORE the wooden sill & books & cat so layering is rock-solid
+  flushBraille();
+
+  // Dark study paneled flanks framing the window on wide screens
+  const lPaneEnd = Math.floor(wx0 / CW), rPaneStart = Math.ceil(wx1 / CW);
+  for (let r = 0; r < sRow; r++) {
+    for (let c = 0; c < lPaneEnd; c++) {
+      if ((c + r) % 4 === 0) drawCell('│', c, r, PAL.frame, 0.22);
+    }
+    for (let c = rPaneStart; c < COLS; c++) {
+      if ((c + r) % 4 === 0) drawCell('│', c, r, PAL.frame, 0.22);
+    }
+  }
+
+  // Wooden window sill & lower study wall
+  for (let c = 0; c < COLS; c++) {
+    const px = (c + 0.5) * CW;
+    const near = clamp(1 - Math.abs(px - lampX) / (W * 0.52), 0, 1) * P_LAMP;
+    drawCell('═', c, sRow, mix(PAL.sill, PAL.lamp, near * 0.44), 0.96);
+    drawCell('▓', c, sRow + 1, mix(PAL.frame, PAL.sill, 0.35), 0.80);
+    for (let r = sRow + 2; r < ROWS; r++) {
+      drawCell((c + r) % 7 === 0 ? '░' : '·', c, r, PAL.frame, 0.26);
+    }
+  }
+
+  // Desk lamp bulb & golden drifting dust motes
+  drawText('✦', lampX - 2, lampY - 10, PAL.lampCore, 0.98 * Math.min(1, 0.4 + P_LAMP));
+  for (const m of motes) {
+    const tw = 0.35 + 0.65 * Math.sin(tSec * 2.2 + m.ph);
+    drawText('·', m.x * W, m.y * H, PAL.lampCore, tw * 0.62 * P_LAMP);
+  }
+
+  // Steaming ceramic mug resting solidly on sill
+  const mugX = W * LM.mugObj;
+  drawText('[_]d', mugX, sillY - CH * 0.82, mix(PAL.steam, PAL.lamp, 0.25), 0.96);
+  drawText('‾‾‾', mugX, sillY - CH * 1.48, PAL.lampCore, 0.72);
+  for (const st of steam) {
+    const f = st.age / st.life;
+    const sy = sillY - CH * 2.0 - f * H * 0.25;
+    const sx = mugX + Math.sin(f * 6.5 + st.ph + tSec * 1.4) * (8 + f * 12);
+    drawText(f < 0.3 ? '(' : f < 0.65 ? '~' : '·', sx, sy, PAL.steam, Math.sin(f * Math.PI) * 0.68 * Math.min(1, P_STEAM));
+  }
+
+  // Stack of 3 leather-bound books resting flush on the wooden sill (no floating gap!)
+  const bkX = W * LM.books;
+  drawText('┌─────────┐', bkX, sillY - CH * 2.45, mix(PAL.book, PAL.lamp, 0.30), 0.95);
+  drawText('│≡≡≡≡≡≡≡≡≡│', bkX, sillY - CH * 1.55, PAL.book, 0.96);
+  drawText('└═════════┘', bkX, sillY - CH * 0.65, PAL.catRim, 0.94);
+  drawText('┆', bkX + CW * 2.5, sillY - CH * 0.05, PAL.lamp, 0.78);
+
+  // ── Articulated 9-Pose Autonomous Cat Rig (Drawn IN FRONT of sill & books in bold 2x4 Braille!) ──
+  const cx = W * cat.x;
+  const hopArc = cat.state === 'WALK_SILL' && Math.abs(cat.hopFromY - cat.hopToY) > 0.1
+    ? Math.sin(cat.hopT * Math.PI) * CH * 2.6 : 0;
+  const cy = lerp(sillY - 2, bookTopY - 2, cat.yOff) - hopArc;
+  const dir = cat.dir;
+  const sc = clamp(Math.min(W / 560, H / 315) * 1.05, 0.85, 1.85);
+  const warmGlow = clamp(1 - Math.abs(cx - lampX) / (W * 0.42), 0, 1) * P_LAMP;
+  const rim = mix(PAL.catRim, PAL.lampCore, warmGlow * 0.48);
+  const body = mix(PAL.cat, PAL.catRim, 0.22);
+  const breath = Math.sin(tSec * 1.65) * 1.6 * sc;
+
+  const thickLine = (x0, y0, x1, y1, col, a) => {
+    lineB(x0, y0, x1, y1, col, a);
+    lineB(x0, y0 + 1.4, x1, y1 + 1.4, col, a * 0.85);
+  };
+  const drawHead = (hx, hy, r, earTilt = 0, earScale = 1) => {
+    // Soft dark backing behind head so window rain never clutters the face
+    ctx.fillStyle = css(PAL.bgTop, 0.88);
+    ctx.beginPath();
+    ctx.arc(hx, hy, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    circleB(hx, hy, r, rim, 0.98, 28);
+    circleB(hx, hy, r - 1.3, rim, 0.65, 24);
+    for (const side of [-1, 1]) {
+      const bx0 = hx + side * r * 0.22;
+      const bx1 = hx + side * r * 0.82;
+      const tipX = hx + side * r * 0.65 + earTilt * 5 * sc;
+      const tipY = hy - r * 1.72 * earScale;
+      thickLine(bx0, hy - r * 0.72, tipX, tipY, rim, 0.98);
+      thickLine(tipX, tipY, bx1, hy - r * 0.40, rim, 0.98);
+    }
+  };
+
+  let eyeX = cx + dir * 10 * sc, eyeY = cy - 18 * sc;
+
+  const drawTail = (bx, by, mode) => {
+    for (let k = 0; k <= 26; k++) {
+      const f = k / 26;
+      let tx, ty;
+      if (mode === 'bristle') {
+        tx = bx - dir * f * 10 * sc; ty = by - f * 38 * sc;
+        setDot(tx - 1.6, ty, rim, 0.98); setDot(tx + 1.6, ty, rim, 0.98);
+      } else if (mode === 'stalk') {
+        const wag = Math.sin(tSec * 8.5 + f * 4) * 5 * sc * f;
+        tx = bx - dir * (f * 30) * sc; ty = by + wag - Math.sin(f * Math.PI) * 5 * sc;
+      } else if (mode === 'high') {
+        tx = bx - dir * (Math.sin(f * 2.4 + tSec * 2.1) * 7 + f * 6) * sc;
+        ty = by - f * 30 * sc - Math.sin(f * Math.PI) * 6 * sc;
+      } else {
+        const wave = Math.sin(tSec * 1.6) * 7 * sc;
+        tx = bx - dir * (f * 30) * sc;
+        ty = by - Math.sin(f * Math.PI) * 9 * sc + f * wave * 0.45;
+      }
+      setDot(tx, ty, rim, 0.97);
+      setDot(tx, ty + 1.6, rim, 0.78);
+    }
+  };
+
+  if (cat.state === 'SLEEP_CURLED' || cat.state === 'BASK_LAMP') {
+    const R = 23 * sc;
+    ctx.fillStyle = css(PAL.bgTop, 0.90);
+    ctx.beginPath(); ctx.ellipse(cx, cy - 1, R, R * (0.72 - breath * 0.01), 0, Math.PI, Math.PI * 2); ctx.fill();
+    arcB(cx, cy - 1, R, Math.PI, Math.PI * 2, rim, 0.98, 44, 0.72 - breath * 0.012);
+    arcB(cx, cy - 1, R - 2.0, Math.PI * 1.04, Math.PI * 1.96, body, 0.90, 36, 0.68);
+    const hx = cx + dir * R * 0.50, hy = cy - R * 0.36 - breath * 0.35;
+    drawHead(hx, hy, 9.5 * sc, 0);
+    drawTail(cx - dir * R * 0.28, cy - 2, 'curl');
+    if (cat.state === 'BASK_LAMP' && cat.pawReach > 0.1) {
+      const reach = cat.pawReach * 18 * sc;
+      thickLine(hx + dir * 4 * sc, cy - 4 * sc, hx + dir * (12 * sc + reach * 0.4), cy - 8 * sc - reach, rim, 0.98);
+    }
+    eyeX = hx; eyeY = hy + 0.5;
+  } else if (cat.state === 'STRETCH_YAWN') {
+    const rearX = cx - dir * 18 * sc, frontX = cx + dir * 20 * sc;
+    thickLine(frontX, cy - 2, frontX + dir * 16 * sc, cy - 2, rim, 0.98);
+    thickLine(frontX, cy - 2, frontX - dir * 6 * sc, cy - 10 * sc, rim, 0.97);
+    thickLine(frontX - dir * 6 * sc, cy - 10 * sc, rearX, cy - 26 * sc, rim, 0.98);
+    thickLine(rearX, cy - 26 * sc, rearX - dir * 4 * sc, cy - 2, rim, 0.98);
+    lineB(rearX + dir * 5 * sc, cy - 22 * sc, rearX + dir * 3 * sc, cy - 2, body, 0.88);
+    const hx = frontX - dir * 1 * sc, hy = cy - 17 * sc;
+    drawHead(hx, hy, 8.8 * sc, 0);
+    drawTail(rearX, cy - 25 * sc, 'high');
+    eyeX = hx; eyeY = hy + 0.5;
+  } else if (cat.state === 'WALK_SILL') {
+    const stride = Math.sin(cat.walkPhase) * 9 * sc;
+    const bob = Math.abs(Math.sin(cat.walkPhase)) * 2.5 * sc;
+    const backY = cy - 19 * sc - bob;
+    ctx.fillStyle = css(PAL.bgTop, 0.88);
+    ctx.fillRect(cx - 18 * sc, backY, 36 * sc, 9 * sc);
+    thickLine(cx - 18 * sc, backY, cx + 18 * sc, backY, rim, 0.98);
+    lineB(cx - 18 * sc, backY + 7 * sc, cx + 18 * sc, backY + 7 * sc, rim, 0.72);
+    thickLine(cx + dir * 13 * sc, backY + 5 * sc, cx + dir * 13 * sc + stride, cy - 1, rim, 0.97);
+    lineB(cx + dir * 8 * sc, backY + 6 * sc, cx + dir * 8 * sc - stride, cy - 1, body, 0.88);
+    thickLine(cx - dir * 13 * sc, backY + 5 * sc, cx - dir * 13 * sc - stride, cy - 1, rim, 0.97);
+    lineB(cx - dir * 8 * sc, backY + 6 * sc, cx - dir * 8 * sc + stride, cy - 1, body, 0.88);
+    const hx = cx + dir * 21 * sc, hy = backY - 5 * sc;
+    drawHead(hx, hy, 9.0 * sc, 0);
+    drawTail(cx - dir * 18 * sc, backY + 1, 'high');
+    eyeX = hx + dir * 1.5 * sc; eyeY = hy + 0.5;
+  } else if (cat.state === 'STALK_MOTH') {
+    const wiggle = Math.sin(tSec * 14) * 2.0 * sc;
+    ctx.fillStyle = css(PAL.bgTop, 0.88);
+    ctx.fillRect(cx - 20 * sc, cy - 12 * sc + wiggle, 36 * sc, 9 * sc);
+    thickLine(cx - 20 * sc, cy - 12 * sc + wiggle, cx + 16 * sc, cy - 11 * sc, rim, 0.98);
+    thickLine(cx - 18 * sc, cy - 12 * sc, cx - 18 * sc, cy - 1, rim, 0.96);
+    thickLine(cx + 12 * sc, cy - 11 * sc, cx + 16 * sc, cy - 1, rim, 0.96);
+    const hx = cx + dir * 20 * sc, hy = cy - 15 * sc - cat.pawReach * 10 * sc;
+    drawHead(hx, hy, 9.2 * sc, dir * 0.4, 0.9);
+    if (cat.pawReach > 0.1) thickLine(hx - dir * 4 * sc, cy - 10 * sc, hx + dir * 8 * sc, hy - 14 * sc * cat.pawReach, rim, 0.98);
+    drawTail(cx - dir * 18 * sc, cy - 11 * sc, 'stalk');
+    eyeX = hx + dir * 1.5 * sc; eyeY = hy + 0.5;
+  } else if (cat.state === 'STARTLED_STORM') {
+    arcB(cx, cy - 8 * sc, 19 * sc, Math.PI, Math.PI * 2, rim, 0.99, 34, 1.08);
+    thickLine(cx - 16 * sc, cy - 8 * sc, cx - 18 * sc, cy - 1, rim, 0.98);
+    thickLine(cx + 16 * sc, cy - 8 * sc, cx + 18 * sc, cy - 1, rim, 0.98);
+    const hx = cx + dir * 17 * sc, hy = cy - 22 * sc;
+    drawHead(hx, hy, 9.2 * sc, 0, 1.15);
+    drawTail(cx - dir * 14 * sc, cy - 16 * sc, 'bristle');
+    eyeX = hx; eyeY = hy + 0.5;
+  } else {
+    // Upright sitting poses: BAT_RAIN, SNIFF_MUG, PERCH_BOOKS
+    const bob = cat.state === 'PERCH_BOOKS' ? Math.sin(cat.groomPhase) * 2.2 * sc : 0;
+    const backShift = cat.state === 'SNIFF_MUG' ? -cat.recoil * dir * 7 * sc : 0;
+    ctx.fillStyle = css(PAL.bgTop, 0.90);
+    ctx.beginPath(); ctx.ellipse(cx - dir * 1 * sc, cy - 11 * sc, 13 * sc, 14 * sc, 0, 0, Math.PI * 2); ctx.fill();
+    arcB(cx - dir * 3 * sc, cy - 11 * sc, 14 * sc, Math.PI * 0.72, Math.PI * 1.98, rim, 0.98, 30, 1.18);
+    thickLine(cx + dir * 8 * sc, cy - 1, cx + dir * 8 * sc, cy - 20 * sc, rim, 0.97);
+    const hx = cx + dir * 5 * sc + backShift, hy = cy - 30 * sc + bob;
+    drawHead(hx, hy, 9.5 * sc, 0);
+    if (cat.state === 'SNIFF_MUG') {
+      lineB(hx + dir * 8 * sc, hy + 2, hx + dir * 18 * sc, hy - 1, rim, 0.88);
+      lineB(hx + dir * 8 * sc, hy + 4, hx + dir * 18 * sc, hy + 5, rim, 0.88);
+    }
+    if (cat.state === 'BAT_RAIN' && cat.pawReach > 0.08) {
+      const reach = cat.pawReach * 26 * sc;
+      thickLine(cx + dir * 8 * sc, cy - 16 * sc, cx + dir * 20 * sc, cy - 20 * sc - reach, rim, 0.99);
+    } else if (cat.state === 'PERCH_BOOKS') {
+      const gLift = (0.5 + 0.5 * Math.sin(cat.groomPhase)) * 12 * sc;
+      thickLine(cx + dir * 7 * sc, cy - 14 * sc, hx + dir * 3 * sc, cy - 18 * sc - gLift, rim, 0.97);
+    }
+    drawTail(cx - dir * 10 * sc, cy - 3, 'curl');
+    eyeX = hx + dir * 1.5 * sc; eyeY = hy + 0.5;
+  }
+
+  // Fluttering nocturnal moth drawn in crisp Braille wings
+  if (moth.active) {
+    const mx = lerp(wx0, wx1, moth.x), my = lerp(wy0, wy1, moth.y);
+    const wing = Math.sin(tSec * 28) * 5 + 8;
+    lineB(mx, my, mx - wing, my - 4, PAL.lampCore, 0.98);
+    lineB(mx, my, mx + wing, my - 4, PAL.lampCore, 0.98);
+    lineB(mx, my, mx - wing * 0.7, my + 4, PAL.lamp, 0.88);
+    lineB(mx, my, mx + wing * 0.7, my + 4, PAL.lamp, 0.88);
+  }
+
+  flushBraille();
+
+  // Crisp, proportionate cat eyes (scaled subtly so they sit cleanly inside the head!)
+  const eyeFS = Math.max(7, Math.round(FS * 0.82));
+  ctx.font = `700 ${eyeFS}px ${FONT_STACK}`;
+  const eyeGlyph = cat.state === 'BASK_LAMP' || cat.state === 'PERCH_BOOKS' ? '^^'
+                 : cat.eyeOpen > 0.5 ? '••' : '--';
+  drawText(eyeGlyph, eyeX, eyeY, cat.eyeOpen > 0.5 ? PAL.lampCore : rim, cat.eyeOpen > 0.5 ? 0.98 : 0.78);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  if (cat.alertIcon > 0.1) drawText('!', eyeX, eyeY - 22 * sc, PAL.lampCore, clamp(cat.alertIcon, 0, 1));
+
+  // Window paw-splash droplets & purr/sleep glyphs
+  for (const sp of splashes) {
+    const f = sp.age / sp.life;
+    drawText(f < 0.4 ? '°' : '·', lerp(wx0, wx1, sp.x), lerp(wy0, wy1, sp.y), PAL.lampCore, (1 - f) * 0.92);
+  }
+  for (const pr of purrs) {
+    const f = pr.age / pr.life;
+    drawText(pr.ch, pr.x * W, pr.y * H, rim, Math.sin(f * Math.PI) * 0.76);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

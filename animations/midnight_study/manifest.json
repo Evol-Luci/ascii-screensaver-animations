@@ -1,0 +1,89 @@
+{
+  "id": "midnight_study",
+  "name": "Midnight Study",
+  "description": "A quiet rain-soaked study window at midnight in pure text: 2x4 Braille rain rivulets and snow slide down mullioned glass overlooking moonlit pines and visiting moths, while an amber desk lamp warms a sill with a steaming mug, stacked books, and a living cat that prowls, perches, sniffs steam, basks in lamplight, and bats at raindrops.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Overall animation pace.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Window lighting and room atmosphere.",
+      "defaultValue": "amber",
+      "options": [
+        "amber",
+        "winter",
+        "matcha",
+        "storm",
+        "mono"
+      ]
+    },
+    {
+      "key": "weather",
+      "type": "select",
+      "label": "Weather",
+      "description": "Exterior sky and glass condition.",
+      "defaultValue": "rain",
+      "options": [
+        "rain",
+        "snow",
+        "storm",
+        "clear"
+      ]
+    },
+    {
+      "key": "catBehavior",
+      "type": "select",
+      "label": "Cat Behavior",
+      "description": "Autonomous exploration, playful, or sleepy.",
+      "defaultValue": "autonomous",
+      "options": [
+        "autonomous",
+        "playful",
+        "sleepy"
+      ]
+    },
+    {
+      "key": "wildlife",
+      "type": "range",
+      "label": "Wildlife",
+      "description": "Frequency of visiting moths and owls.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1
+    },
+    {
+      "key": "lampGlow",
+      "type": "range",
+      "label": "Lamp Glow",
+      "description": "Brightness of the warm desk lamp pool.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1
+    },
+    {
+      "key": "steamDensity",
+      "type": "range",
+      "label": "Steam Density",
+      "description": "Amount of steam rising from the mug.",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1
+    }
+  ]
+}
