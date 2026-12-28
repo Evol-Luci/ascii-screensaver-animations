@@ -1,642 +1,946 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Fluid</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Fluid</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            background: #020208;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
+    body {
+      background: #03030c;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
 
-        body.screensaver-mode { cursor: none; }
-
-        #fluid-canvas {
-            display: block;
-            opacity: 0;
-            transition: opacity 2s ease-in;
-        }
-
-        .credits-popup {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: rgba(6, 10, 22, 0.92);
-            border: 1px solid rgba(60, 140, 200, 0.35);
-            border-radius: 8px;
-            padding: 20px 24px;
-            font-family: 'JetBrains Mono', 'Courier New', monospace;
-            font-size: 12px;
-            color: #5090b0;
-            max-width: 280px;
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
-            z-index: 100;
-            line-height: 1.6;
-        }
-        .credits-popup.visible { opacity: 1; }
-        .credits-popup h2 {
-            font-size: 14px;
-            font-weight: 700;
-            color: #40a0d0;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .credits-popup .credits-label {
-            font-size: 10px;
-            color: #2a5070;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            margin-bottom: 4px;
-        }
-        .credits-popup hr {
-            border: none;
-            border-top: 1px solid rgba(60, 140, 200, 0.25);
-            margin: 12px 0;
-        }
-        .credits-popup a { color: #4090b0; text-decoration: none; }
-    </style>
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 1.1s ease-in;
+    }
+  </style>
 </head>
 <body>
-<canvas id="fluid-canvas"></canvas>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
 <script>
-const _params = new URLSearchParams(window.location.search);
-const DELAYED_START    = _params.has('delayedStart');
-const START_AT         = parseInt(_params.get('startAt') || '0', 10);
+// Fluid v2.0 — Real-time isotropic Navier-Stokes fluid observatory in pure text.
+//
+// - Corrected rectangular boundary conditions + interior solid obstacle mask.
+// - Aspect-matched isotropic grid (dx = dy = 1), zero-allocation reference swaps,
+//   16-iteration Red-Black SOR pressure projection, and Fedkiw vorticity confinement.
+// - Dual-species dye advection (dyeA / dyeB) + thermal buoyancy channel with
+//   filmic tone mapping and shear/vorticity rim highlights.
+// - Five choreographed regimes (vortex, jets, karman, thermal, kaleidoscope)
+//   plus automatic smooth `cycle`, advected tracer motes, GPU-smoothed volumetric
+//   glow, and four glyph renderers: hybrid, ascii, 2x4 Braille, and streamlines.
 
-const P_SPEED      = parseFloat(_params.get('speed')      || '1');
+// ─── Parameters ──────────────────────────────────────────────────────────────
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) {
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+}
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+
+const P_SPEED      = numParam('speed', 1, 0.2, 4);
 const P_PALETTE    = _params.get('palette') || 'plasma';
-const P_RESOLUTION = _params.get('resolution') || 'medium';
-const P_DIFFUSION  = parseFloat(_params.get('diffusion')   || '0.0001');
-const P_VISCOSITY  = parseFloat(_params.get('viscosity')   || '0');
-const P_DYEFADE    = parseFloat(_params.get('dyeFade')     || '0.995');
+const P_FLOW_RAW   = _params.get('flowMode') || 'cycle';
+const P_GLYPH_RAW  = _params.get('glyphStyle') || 'hybrid';
+const P_RES_RAW    = _params.get('resolution') || 'medium';
+const P_TURB       = numParam('turbulence', 1, 0, 2);
+const P_GLOW       = numParam('glowIntensity', 1, 0, 2);
 
-const canvas = document.getElementById('fluid-canvas');
-const ctx    = canvas.getContext('2d');
+// Backward-compatible viscosity mapping:
+// UI v2.0 uses 0..1 (default 0.15 -> v*v*0.0012). Legacy tiny values 0 < v <= 0.002 stay tiny.
+const _rawVisc = numParam('viscosity', 0.15, 0, 1);
+const PHYS_VISC = (_rawVisc > 0 && _rawVisc <= 0.002) ? _rawVisc : (_rawVisc * _rawVisc * 0.0012);
 
-const FONT_SIZE = 14;
-let CHAR_W = 8.4;
-let CHAR_H = 17.5;
+// Backward-compatible dyeFade mapping:
+// UI v2.0 uses 0.2..2.0 (default 1.0); legacy 0.984/0.995 naturally land right at ~1.0!
+const P_DYE_FADE   = numParam('dyeFade', 1, 0.2, 2);
+const DYE_HALF_LIFE = 2.0 + 7.5 * P_DYE_FADE; // seconds (frame-rate independent)
 
-const RESOLUTIONS = {
-    low:    { N: 50, M: 25 },
-    medium: { N: 70, M: 35 },
-    high:   { N: 100, M: 50 },
-    ultra:  { N: 140, M: 70 },
-};
+// Silent legacy diffusion parameter support (not exposed in v2.0 schema)
+const LEGACY_DIFF  = numParam('diffusion', 0.00004, 0, 0.01) * 0.35;
 
-const RES = RESOLUTIONS[P_RESOLUTION] || RESOLUTIONS.high;
-const N = RES.N;
-const M = RES.M;
+const FLOW_MODES = ['vortex', 'jets', 'karman', 'thermal', 'kaleidoscope'];
+const P_FLOW = (P_FLOW_RAW === 'cycle' || FLOW_MODES.includes(P_FLOW_RAW)) ? P_FLOW_RAW : 'cycle';
+const P_GLYPH = ['hybrid', 'ascii', 'braille', 'streamlines'].includes(P_GLYPH_RAW) ? P_GLYPH_RAW : 'hybrid';
+const RES_BASES = { low: 32, medium: 48, high: 64, ultra: 84 };
+const RES_BASE = RES_BASES[P_RES_RAW] || 48;
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) {
+  return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+}
+function css(c, a = 1) {
+  return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`;
+}
+function posMod(v, m) { return ((v % m) + m) % m; }
+
+// ─── 6 Curated Filmic Palettes ───────────────────────────────────────────────
+// Each palette defines backdrop vignette, dye species A & B, blended mid-tone,
+// vorticity/shear rim highlight, obstacle stone tint, and glow boost.
 const PALETTES = {
-    plasma: {
-        stops: [
-            {t:0.00, r:0,   g:0,   b:30 },
-            {t:0.15, r:40,  g:0,   b:100},
-            {t:0.35, r:160, g:0,   b:100},
-            {t:0.55, r:255, g:60,  b:20  },
-            {t:0.75, r:255, g:200, b:30  },
-            {t:0.90, r:255, g:255, b:100},
-            {t:1.00, r:255, g:255, b:220},
-        ],
-        bg: '#02020a',
-    },
-    ocean: {
-        stops: [
-            {t:0.00, r:0,   g:0,   b:20 },
-            {t:0.20, r:0,   g:20,  b:80 },
-            {t:0.45, r:0,   g:80,  b:180},
-            {t:0.70, r:0,   g:160, b:240},
-            {t:0.90, r:80,  g:220, b:255},
-            {t:1.00, r:200, g:240, b:255},
-        ],
-        bg: '#02060e',
-    },
-    fire: {
-        stops: [
-            {t:0.00, r:5,   g:0,   b:0  },
-            {t:0.20, r:80,  g:5,   b:0  },
-            {t:0.40, r:200, g:40,  b:0  },
-            {t:0.60, r:255, g:140, b:0  },
-            {t:0.80, r:255, g:220, b:60 },
-            {t:1.00, r:255, g:255, b:200},
-        ],
-        bg: '#080202',
-    },
-    neon: {
-        stops: [
-            {t:0.00, r:0,   g:0,   b:30 },
-            {t:0.20, r:60,  g:0,   b:140},
-            {t:0.40, r:180, g:0,   b:200},
-            {t:0.60, r:255, g:40,  b:120},
-            {t:0.80, r:255, g:180, b:40 },
-            {t:1.00, r:255, g:240, b:200},
-        ],
-        bg: '#04020a',
-    },
-    mono: {
-        stops: [
-            {t:0.00, r:5,   g:5,   b:5  },
-            {t:0.40, r:80,  g:80,  b:80 },
-            {t:0.70, r:180, g:180, b:180},
-            {t:1.00, r:255, g:255, b:255},
-        ],
-        bg: '#020202',
-    },
+  plasma: {
+    bgIn: [12, 8, 34], bgOut: [3, 3, 12],
+    a: [198, 52, 224], b: [42, 214, 248], mid: [132, 92, 255], rim: [255, 226, 168],
+    stone: [88, 86, 128], mote: [176, 168, 232],
+    mono: false,
+  },
+  ocean: {
+    bgIn: [6, 28, 48], bgOut: [2, 7, 16],
+    a: [24, 108, 228], b: [48, 232, 206], mid: [52, 168, 238], rim: [216, 250, 255],
+    stone: [68, 104, 126], mote: [148, 218, 238],
+    mono: false,
+  },
+  fire: {
+    bgIn: [36, 10, 6], bgOut: [9, 3, 2],
+    a: [214, 48, 24], b: [252, 184, 48], mid: [248, 112, 28], rim: [255, 248, 212],
+    stone: [112, 82, 72], mote: [242, 176, 112],
+    mono: false,
+  },
+  neon: {
+    bgIn: [24, 6, 42], bgOut: [5, 2, 12],
+    a: [255, 42, 198], b: [36, 246, 255], mid: [148, 68, 255], rim: [246, 255, 255],
+    stone: [98, 72, 132], mote: [204, 148, 255],
+    mono: false,
+  },
+  ink: {
+    bgIn: [16, 20, 26], bgOut: [5, 6, 8],
+    a: [146, 158, 176], b: [56, 128, 142], mid: [112, 152, 166], rim: [232, 198, 136],
+    stone: [94, 98, 104], mote: [182, 186, 192],
+    mono: false,
+  },
+  mono: {
+    bgIn: [20, 20, 22], bgOut: [3, 3, 4],
+    a: [142, 142, 142], b: [212, 212, 212], mid: [178, 178, 178], rim: [252, 252, 252],
+    stone: [96, 96, 96], mote: [172, 172, 172],
+    mono: true,
+  },
 };
 
 const PAL = PALETTES[P_PALETTE] || PALETTES.plasma;
+document.body.style.background = css(PAL.bgOut, 1);
 
-const DENSITY_CHARS = ' .·:;=+*#%@';
-
-function palColor(t) {
-    t = Math.max(0, Math.min(1, t));
-    const stops = PAL.stops;
-    for (let i = 0; i < stops.length - 1; i++) {
-        if (t <= stops[i + 1].t) {
-            const m = (t - stops[i].t) / (stops[i + 1].t - stops[i].t);
-            return [
-                Math.round(stops[i].r + m * (stops[i+1].r - stops[i].r)),
-                Math.round(stops[i].g + m * (stops[i+1].g - stops[i].g)),
-                Math.round(stops[i].b + m * (stops[i+1].b - stops[i].b)),
-            ];
-        }
-    }
-    const last = stops[stops.length - 1];
-    return [last.r, last.g, last.b];
+function shadeDye(dA, dB, curlMag) {
+  const D = dA + dB;
+  if (D < 0.002) return [0, 0, 0, 0];
+  const lum = 1 - Math.exp(-D * 0.65);
+  const t = clamp(dB / (D + 1e-5), 0, 1);
+  // Smooth 3-stop blend through palette mid tone to avoid muddy gray mixing
+  let r, g, b;
+  if (t < 0.5) {
+    const k = t * 2;
+    r = lerp(PAL.a[0], PAL.mid[0], k);
+    g = lerp(PAL.a[1], PAL.mid[1], k);
+    b = lerp(PAL.a[2], PAL.mid[2], k);
+  } else {
+    const k = (t - 0.5) * 2;
+    r = lerp(PAL.mid[0], PAL.b[0], k);
+    g = lerp(PAL.mid[1], PAL.b[1], k);
+    b = lerp(PAL.mid[2], PAL.b[2], k);
+  }
+  const rimAmt = clamp(curlMag * 0.24 * lum + Math.pow(lum, 2.2) * 0.42, 0, 0.85);
+  r = lerp(r, PAL.rim[0], rimAmt);
+  g = lerp(g, PAL.rim[1], rimAmt);
+  b = lerp(b, PAL.rim[2], rimAmt);
+  if (PAL.mono) {
+    const v = clamp(Math.round(r * 0.299 + g * 0.587 + b * 0.114), 0, 255);
+    return [v, v, v, lum];
+  }
+  return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255), lum];
 }
 
-const SZ = (N + 2) * (M + 2);
+// ─── Canvases & Quantized Glyph Sprite Cache ─────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const glowCanvas = document.createElement('canvas');
+const gctx = glowCanvas.getContext('2d');
+let glowImg = null;
 
-function IX(i, j) { return i + (N + 2) * j; }
+let W = 0, H = 0, FS = 12, CW = 7.2, CH = 13.2, COLS = 0, ROWS = 0, dpr = 1;
 
-let u = new Float32Array(SZ);
-let v = new Float32Array(SZ);
-let u0 = new Float32Array(SZ);
-let v0 = new Float32Array(SZ);
-let dens = new Float32Array(SZ);
-let dens0 = new Float32Array(SZ);
-let dyeR = new Float32Array(SZ);
-let dyeG = new Float32Array(SZ);
-let dyeB = new Float32Array(SZ);
-let dyeR0 = new Float32Array(SZ);
-let dyeG0 = new Float32Array(SZ);
-let dyeB0 = new Float32Array(SZ);
-
-let trail = new Float32Array(SZ);
-let trailR = new Float32Array(SZ);
-let trailG = new Float32Array(SZ);
-let trailB = new Float32Array(SZ);
-
-function swap(a, b) {
-    const tmp = new Float32Array(a);
-    a.set(b);
-    b.set(tmp);
-    return [a, b];
+const glyphCache = new Map();
+function sprite(ch, col, size) {
+  size = size || FS;
+  const q = (v) => (clamp(v, 0, 255) >> 3) << 3;
+  const r = q(col[0]), g = q(col[1]), b = q(col[2]);
+  const key = ch + '|' + size + '|' + r + ',' + g + ',' + b;
+  let s = glyphCache.get(key);
+  if (!s) {
+    if (glyphCache.size > 7000) glyphCache.clear();
+    const w = Math.ceil(size * 0.68) + 4;
+    const h = Math.ceil(size * 1.24) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr);
+    c.height = Math.ceil(h * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    x.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.fillText(ch, w / 2, h / 2);
+    s = { c, w, h };
+    glyphCache.set(key, s);
+  }
+  return s;
 }
 
-function setBnd(b, x) {
+function stamp(ch, colIdx, rowIdx, col, alpha) {
+  if (alpha <= 0.02) return;
+  const s = sprite(ch, col, FS);
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(s.c, (colIdx + 0.5) * CW - s.w / 2, (rowIdx + 0.5) * CH - s.h / 2, s.w, s.h);
+}
+
+// ─── Isotropic Rectangular Navier-Stokes Solver (Zero-Alloc) ─────────────────
+const MAX_VEL = 16;
+const SOR_ITERS = 16;
+const SOR_OMEGA = 1.45;
+const CYCLE_SECONDS = 45;
+
+let N = 0, M = 0, stride = 0, size = 0;
+let u, v, u0, v0, dyeA, dyeA0, dyeB, dyeB0, temp, temp0, pField, divField, curl, absCurl;
+let solid; // Uint8Array interior obstacle mask (1 = solid cell)
+let obstacles = []; // [{cx, cy, r, alpha}]
+
+// Advected Lagrangian tracer motes
+const MOTE_COUNT = 88;
+const moteX = new Float32Array(MOTE_COUNT);
+const moteY = new Float32Array(MOTE_COUNT);
+const moteKind = new Uint8Array(MOTE_COUNT);
+
+function allocFields(n, m) {
+  N = n; M = m;
+  stride = N + 2;
+  size = stride * (M + 2);
+  u = new Float32Array(size);
+  v = new Float32Array(size);
+  u0 = new Float32Array(size);
+  v0 = new Float32Array(size);
+  dyeA = new Float32Array(size);
+  dyeA0 = new Float32Array(size);
+  dyeB = new Float32Array(size);
+  dyeB0 = new Float32Array(size);
+  temp = new Float32Array(size);
+  temp0 = new Float32Array(size);
+  pField = new Float32Array(size);
+  divField = new Float32Array(size);
+  curl = new Float32Array(size);
+  absCurl = new Float32Array(size);
+  solid = new Uint8Array(size);
+  glowCanvas.width = N;
+  glowCanvas.height = M;
+  glowImg = gctx.createImageData(N, M);
+}
+
+function resampleGrid(oldN, oldM, oldStride, src, dst) {
+  for (let j = 1; j <= M; j++) {
+    const sy = clamp(((j - 0.5) / M) * oldM + 0.5, 1, oldM);
+    const j0 = Math.floor(sy), j1 = Math.min(oldM, j0 + 1), fy = sy - j0;
     for (let i = 1; i <= N; i++) {
-        x[IX(0,     i)] = b === 1 ? -x[IX(1, i)] : x[IX(1, i)];
-        x[IX(N + 1, i)] = b === 1 ? -x[IX(N, i)] : x[IX(N, i)];
+      const sx = clamp(((i - 0.5) / N) * oldN + 0.5, 1, oldN);
+      const i0 = Math.floor(sx), i1 = Math.min(oldN, i0 + 1), fx = sx - i0;
+      const a = src[j0 * oldStride + i0];
+      const b = src[j0 * oldStride + i1];
+      const c = src[j1 * oldStride + i0];
+      const d = src[j1 * oldStride + i1];
+      dst[j * stride + i] = lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
     }
+  }
+}
+
+function initMotes() {
+  for (let k = 0; k < MOTE_COUNT; k++) {
+    moteX[k] = Math.random() * Math.max(1, N);
+    moteY[k] = Math.random() * Math.max(1, M);
+    moteKind[k] = k % 3;
+  }
+}
+
+// Corrected rectangular boundary conditions + interior obstacle enforcement
+function setBnd(b, x) {
+  const s = stride;
+  // Vertical walls: j = 1..M at i = 0 and i = N + 1
+  for (let j = 1; j <= M; j++) {
+    const row = j * s;
+    x[row]         = b === 1 ? -x[row + 1] : x[row + 1];
+    x[row + N + 1] = b === 1 ? -x[row + N] : x[row + N];
+  }
+  // Horizontal walls: i = 1..N at j = 0 and j = M + 1
+  const topBot = (M + 1) * s;
+  const lastRow = M * s;
+  for (let i = 1; i <= N; i++) {
+    x[i]          = b === 2 ? -x[s + i] : x[s + i];
+    x[topBot + i] = b === 2 ? -x[lastRow + i] : x[lastRow + i];
+  }
+  // Corners
+  x[0]              = 0.5 * (x[1] + x[s]);
+  x[N + 1]          = 0.5 * (x[N] + x[s + N + 1]);
+  x[topBot]         = 0.5 * (x[lastRow] + x[topBot + 1]);
+  x[topBot + N + 1] = 0.5 * (x[lastRow + N + 1] + x[topBot + N]);
+
+  // Solid interior obstacle mask
+  if (obstacles.length > 0) {
     for (let j = 1; j <= M; j++) {
-        x[IX(j, 0)]     = b === 2 ? -x[IX(j, 1)] : x[IX(j, 1)];
-        x[IX(j, M + 1)] = b === 2 ? -x[IX(j, M)] : x[IX(j, M)];
+      const row = j * s;
+      for (let i = 1; i <= N; i++) {
+        if (solid[row + i]) {
+          x[row + i] = 0;
+        }
+      }
     }
-    x[IX(0,     0)]     = 0.5 * (x[IX(1, 0)]     + x[IX(0, 1)]);
-    x[IX(0,     M + 1)] = 0.5 * (x[IX(1, M + 1)] + x[IX(0, M)]);
-    x[IX(N + 1, 0)]     = 0.5 * (x[IX(N, 0)]     + x[IX(N + 1, 1)]);
-    x[IX(N + 1, M + 1)] = 0.5 * (x[IX(N, M + 1)] + x[IX(N + 1, M)]);
+  }
+}
+
+function linSolve(b, x, x0, a, cInv, iters) {
+  const s = stride;
+  for (let k = 0; k < iters; k++) {
+    for (let color = 0; color < 2; color++) {
+      for (let j = 1; j <= M; j++) {
+        const row = j * s;
+        let i = 1 + ((j + color) & 1);
+        for (; i <= N; i += 2) {
+          const idx = row + i;
+          if (solid[idx]) { x[idx] = 0; continue; }
+          const gs = (x0[idx] + a * (x[idx - 1] + x[idx + 1] + x[idx - s] + x[idx + s])) * cInv;
+          x[idx] = x[idx] + SOR_OMEGA * (gs - x[idx]);
+        }
+      }
+    }
+    setBnd(b, x);
+  }
 }
 
 function diffuse(b, x, x0, diff, dt) {
-    const a = dt * diff * N * M;
-    if (a === 0) { x.set(x0); return; }
-    for (let k = 0; k < 4; k++) {
-        for (let j = 1; j <= M; j++) {
-            for (let i = 1; i <= N; i++) {
-                x[IX(i, j)] = (x0[IX(i, j)] + a * (
-                    x[IX(i-1, j)] + x[IX(i+1, j)] +
-                    x[IX(i, j-1)] + x[IX(i, j+1)]
-                )) / (1 + 4 * a);
-            }
-        }
-        setBnd(b, x);
-    }
+  if (diff <= 0) {
+    x.set(x0);
+    return;
+  }
+  const a = dt * diff * Math.min(N, M) * Math.min(N, M) * 0.15;
+  linSolve(b, x, x0, a, 1 / (1 + 4 * a), 4);
 }
 
-function advect(b, d, d0, uu, vv, dt) {
-    const dt0x = dt * N;
-    const dt0y = dt * M;
-    for (let j = 1; j <= M; j++) {
-        for (let i = 1; i <= N; i++) {
-            let x = i - dt0x * uu[IX(i, j)];
-            let y = j - dt0y * vv[IX(i, j)];
-            x = Math.max(0.5, Math.min(N + 0.5, x));
-            y = Math.max(0.5, Math.min(M + 0.5, y));
-            const i0 = Math.floor(x), i1 = i0 + 1;
-            const j0 = Math.floor(y), j1 = j0 + 1;
-            const s1 = x - i0, s0 = 1 - s1;
-            const t1 = y - j0, t0 = 1 - t1;
-            d[IX(i, j)] = s0 * (t0 * d0[IX(i0, j0)] + t1 * d0[IX(i0, j1)]) +
-                          s1 * (t0 * d0[IX(i1, j0)] + t1 * d0[IX(i1, j1)]);
-        }
+function advect(b, d, d0, velU, velV, dt) {
+  const s = stride;
+  const dt0 = dt;
+  for (let j = 1; j <= M; j++) {
+    const row = j * s;
+    for (let i = 1; i <= N; i++) {
+      const idx = row + i;
+      if (solid[idx]) { d[idx] = 0; continue; }
+      let x = i - dt0 * velU[idx];
+      let y = j - dt0 * velV[idx];
+      if (x < 0.5) x = 0.5; else if (x > N + 0.5) x = N + 0.5;
+      if (y < 0.5) y = 0.5; else if (y > M + 0.5) y = M + 0.5;
+      const i0 = x | 0, i1 = i0 + 1;
+      const j0 = y | 0, j1 = j0 + 1;
+      const s1 = x - i0, s0 = 1 - s1;
+      const t1 = y - j0, t0 = 1 - t1;
+      const r0 = j0 * s, r1 = j1 * s;
+      d[idx] = s0 * (t0 * d0[r0 + i0] + t1 * d0[r1 + i0])
+             + s1 * (t0 * d0[r0 + i1] + t1 * d0[r1 + i1]);
     }
-    setBnd(b, d);
+  }
+  setBnd(b, d);
 }
 
-function project(uu, vv, p, div) {
-    for (let j = 1; j <= M; j++) {
-        for (let i = 1; i <= N; i++) {
-            div[IX(i, j)] = -0.5 * (
-                (uu[IX(i+1, j)] - uu[IX(i-1, j)]) / N +
-                (vv[IX(i, j+1)] - vv[IX(i, j-1)]) / M
-            );
-            p[IX(i, j)] = 0;
-        }
+// Isotropic projection (dx = dy = 1) with Red-Black SOR
+function project(velU, velV, p, div) {
+  const s = stride;
+  for (let j = 1; j <= M; j++) {
+    const row = j * s;
+    for (let i = 1; i <= N; i++) {
+      const idx = row + i;
+      if (solid[idx]) { div[idx] = 0; p[idx] = 0; continue; }
+      div[idx] = -0.5 * (velU[idx + 1] - velU[idx - 1] + velV[idx + s] - velV[idx - s]);
+      p[idx] = 0;
     }
-    setBnd(0, div);
+  }
+  setBnd(0, div);
+  setBnd(0, p);
+
+  // Red-Black SOR Poisson solve
+  for (let k = 0; k < SOR_ITERS; k++) {
+    for (let color = 0; color < 2; color++) {
+      for (let j = 1; j <= M; j++) {
+        const row = j * s;
+        let i = 1 + ((j + color) & 1);
+        for (; i <= N; i += 2) {
+          const idx = row + i;
+          if (solid[idx]) { p[idx] = 0; continue; }
+          const gs = (div[idx] + p[idx - 1] + p[idx + 1] + p[idx - s] + p[idx + s]) * 0.25;
+          p[idx] = p[idx] + SOR_OMEGA * (gs - p[idx]);
+        }
+      }
+    }
     setBnd(0, p);
-    for (let k = 0; k < 4; k++) {
-        for (let j = 1; j <= M; j++) {
-            for (let i = 1; i <= N; i++) {
-                p[IX(i, j)] = (div[IX(i, j)] +
-                    p[IX(i-1, j)] + p[IX(i+1, j)] +
-                    p[IX(i, j-1)] + p[IX(i, j+1)]
-                ) / 4;
-            }
-        }
-        setBnd(0, p);
+  }
+
+  for (let j = 1; j <= M; j++) {
+    const row = j * s;
+    for (let i = 1; i <= N; i++) {
+      const idx = row + i;
+      if (solid[idx]) { velU[idx] = 0; velV[idx] = 0; continue; }
+      velU[idx] -= 0.5 * (p[idx + 1] - p[idx - 1]);
+      velV[idx] -= 0.5 * (p[idx + s] - p[idx - s]);
     }
+  }
+  setBnd(1, velU);
+  setBnd(2, velV);
+}
+
+// Fedkiw / Stam Vorticity Confinement
+function vorticityConfinement(dt) {
+  const s = stride;
+  for (let j = 1; j <= M; j++) {
+    const row = j * s;
+    for (let i = 1; i <= N; i++) {
+      const idx = row + i;
+      const w = 0.5 * ((v[idx + 1] - v[idx - 1]) - (u[idx + s] - u[idx - s]));
+      curl[idx] = w;
+      absCurl[idx] = Math.abs(w);
+    }
+  }
+  if (P_TURB <= 0.001) return;
+  const eps = 2.4 * P_TURB * dt;
+  for (let j = 2; j < M; j++) {
+    const row = j * s;
+    for (let i = 2; i < N; i++) {
+      const idx = row + i;
+      if (solid[idx]) continue;
+      const dx = 0.5 * (absCurl[idx + 1] - absCurl[idx - 1]);
+      const dy = 0.5 * (absCurl[idx + s] - absCurl[idx - s]);
+      const len = Math.hypot(dx, dy) + 1e-5;
+      const nx = dx / len, ny = dy / len;
+      const w = curl[idx];
+      u[idx] += ny * w * eps;
+      v[idx] -= nx * w * eps;
+    }
+  }
+}
+
+function clampVelocities() {
+  for (let idx = 0; idx < size; idx++) {
+    if (u[idx] > MAX_VEL) u[idx] = MAX_VEL;
+    else if (u[idx] < -MAX_VEL) u[idx] = -MAX_VEL;
+    if (v[idx] > MAX_VEL) v[idx] = MAX_VEL;
+    else if (v[idx] < -MAX_VEL) v[idx] = -MAX_VEL;
+  }
+}
+
+function injectSplatter(cx, cy, radius, fx, fy, amtA, amtB, amtT) {
+  const iMin = Math.max(1, Math.floor(cx - radius));
+  const iMax = Math.min(N, Math.ceil(cx + radius));
+  const jMin = Math.max(1, Math.floor(cy - radius));
+  const jMax = Math.min(M, Math.ceil(cy + radius));
+  const r2 = Math.max(0.5, radius * radius);
+  for (let j = jMin; j <= jMax; j++) {
+    const row = j * stride;
+    const dy = j - cy;
+    for (let i = iMin; i <= iMax; i++) {
+      const idx = row + i;
+      if (solid[idx]) continue;
+      const dx = i - cx;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= r2) continue;
+      const w = Math.exp(-d2 / (r2 * 0.42));
+      u[idx] += fx * w;
+      v[idx] += fy * w;
+      dyeA[idx] += amtA * w;
+      dyeB[idx] += amtB * w;
+      if (amtT) temp[idx] += amtT * w;
+    }
+  }
+}
+
+// ─── Flow Mode Choreography & Obstacles ──────────────────────────────────────
+let simTime = 0;
+let activeMode = P_FLOW === 'cycle' ? 'vortex' : P_FLOW;
+let lastCycleIdx = -1;
+
+function rebuildObstacles(mode) {
+  solid.fill(0);
+  obstacles = [];
+  if (mode !== 'karman' || N < 20 || M < 14) return;
+  const defs = [
+    { cx: N * 0.28, cy: M * 0.48, r: Math.max(2.2, Math.min(N, M) * 0.085) },
+    { cx: N * 0.56, cy: M * 0.68, r: Math.max(1.8, Math.min(N, M) * 0.062) },
+  ];
+  obstacles = defs;
+  for (const ob of defs) {
+    const r2 = ob.r * ob.r;
     for (let j = 1; j <= M; j++) {
-        for (let i = 1; i <= N; i++) {
-            uu[IX(i, j)] -= 0.5 * (p[IX(i+1, j)] - p[IX(i-1, j)]) * N;
-            vv[IX(i, j)] -= 0.5 * (p[IX(i, j+1)] - p[IX(i, j-1)]) * M;
+      const dy = j - ob.cy;
+      for (let i = 1; i <= N; i++) {
+        const dx = i - ob.cx;
+        if (dx * dx + dy * dy <= r2) {
+          solid[j * stride + i] = 1;
         }
+      }
     }
-    setBnd(1, uu);
-    setBnd(2, vv);
+  }
 }
 
-const dt = 0.12;
-
-function fluidStep() {
-    [u, u0] = swap(u, u0);
-    diffuse(1, u, u0, P_VISCOSITY, dt);
-    [v, v0] = swap(v, v0);
-    diffuse(2, v, v0, P_VISCOSITY, dt);
-    project(u, v, u0, v0);
-    [u, u0] = swap(u, u0);
-    [v, v0] = swap(v, v0);
-    advect(1, u, u0, u0, v0, dt);
-    advect(2, v, v0, u0, v0, dt);
-    project(u, v, u0, v0);
-    [dens, dens0] = swap(dens, dens0);
-    diffuse(0, dens, dens0, P_DIFFUSION, dt);
-    [dens, dens0] = swap(dens, dens0);
-    advect(0, dens, dens0, u, v, dt);
-    [dyeR, dyeR0] = swap(dyeR, dyeR0);
-    diffuse(0, dyeR, dyeR0, P_DIFFUSION, dt);
-    advect(0, dyeR, dyeR0, u, v, dt);
-    [dyeG, dyeG0] = swap(dyeG, dyeG0);
-    diffuse(0, dyeG, dyeG0, P_DIFFUSION, dt);
-    advect(0, dyeG, dyeG0, u, v, dt);
-    [dyeB, dyeB0] = swap(dyeB, dyeB0);
-    diffuse(0, dyeB, dyeB0, P_DIFFUSION, dt);
-    advect(0, dyeB, dyeB0, u, v, dt);
-}
-
-function addSource(x, s, dt2) {
-    for (let i = 0; i < SZ; i++) x[i] += dt2 * s[i];
-}
-
-const dyeColors = [
-    [1.0, 0.15, 0.25],
-    [0.15, 1.0, 0.35],
-    [0.2, 0.3, 1.0],
-    [1.0, 1.0, 0.15],
-    [0.1, 1.0, 1.0],
-    [1.0, 0.3, 1.0],
-    [1.0, 0.5, 0.05],
-    [0.5, 1.0, 0.7],
-];
-
-const EMITTER_TYPES = ['stream', 'burst', 'pulse', 'orbit'];
-let emitterTimer = 0;
-let emitterList = [];
-let globalAnim = 0;
-
-class Emitter {
-    constructor(x, y, type) {
-        this.x = x;
-        this.y = y;
-        this.type = type;
-        this.life = 180 + Math.floor(Math.random() * 300);
-        this.age = 0;
-        this.color = dyeColors[Math.floor(Math.random() * dyeColors.length)];
-        this.phase = Math.random() * Math.PI * 2;
-        this.orbitAngle = Math.random() * Math.PI * 2;
-        this.orbitRadius = 3 + Math.random() * 6;
-        this.orbitSpeed = 0.02 + Math.random() * 0.03;
-        this.pulsePhase = Math.random() * Math.PI * 2;
-
-        if (type === 'stream') {
-            this.angle = Math.random() * Math.PI * 2;
-            this.vx = Math.cos(this.angle) * (2 + Math.random() * 3);
-            this.vy = Math.sin(this.angle) * (2 + Math.random() * 3);
-            this.rate = 60 + Math.floor(Math.random() * 60);
-        } else if (type === 'burst') {
-            this.rate = 120 + Math.floor(Math.random() * 120);
-        } else if (type === 'pulse') {
-            this.rate = 80;
-            this.pulseRate = 0.03 + Math.random() * 0.04;
-        } else {
-            this.rate = 50 + Math.floor(Math.random() * 40);
-            this.orbitDir = Math.random() < 0.5 ? 1 : -1;
-        }
+function applyFlowForces(dt) {
+  if (P_FLOW === 'cycle') {
+    const idx = Math.floor(simTime / CYCLE_SECONDS) % FLOW_MODES.length;
+    if (idx !== lastCycleIdx) {
+      lastCycleIdx = idx;
+      activeMode = FLOW_MODES[idx];
+      rebuildObstacles(activeMode);
     }
+  } else if (activeMode !== P_FLOW || (activeMode === 'karman' && obstacles.length === 0)) {
+    activeMode = P_FLOW;
+    rebuildObstacles(activeMode);
+  }
+
+  const rad = Math.max(2.0, Math.min(N, M) * 0.065);
+  const t = simTime;
+  const fScale = Math.min(N, M) * 0.22;
+
+  if (activeMode === 'vortex') {
+    // Two orbiting counter-rotating emitters + periodic dipole burst
+    const a1 = t * 0.85, a2 = a1 + Math.PI;
+    const ox = N * 0.24, oy = M * 0.22;
+    const x1 = N * 0.5 + Math.cos(a1) * ox, y1 = M * 0.5 + Math.sin(a1) * oy;
+    const x2 = N * 0.5 + Math.cos(a2) * ox, y2 = M * 0.5 + Math.sin(a2) * oy;
+    injectSplatter(x1, y1, rad, -Math.sin(a1) * fScale * 1.15, Math.cos(a1) * fScale * 1.05, 1.35 * dt * 2.2, 0.1 * dt, 0);
+    injectSplatter(x2, y2, rad, -Math.sin(a2) * fScale * 1.15, Math.cos(a2) * fScale * 1.05, 0.1 * dt, 1.35 * dt * 2.2, 0);
+    // Periodic central swirl pulse
+    const pulse = Math.sin(t * 0.9);
+    if (pulse > 0.92) {
+      const ang = t * 2.3;
+      injectSplatter(N * 0.5, M * 0.5, rad * 1.1, Math.cos(ang) * fScale * 1.6, Math.sin(ang) * fScale * 1.6, 1.1 * dt * 3, 1.1 * dt * 3, 0);
+    }
+  } else if (activeMode === 'jets') {
+    // Opposing angled high-momentum shear curtains
+    const yA = M * (0.42 + Math.sin(t * 0.7) * 0.16);
+    const yB = M * (0.58 - Math.sin(t * 0.7) * 0.16);
+    injectSplatter(N * 0.10, yA, rad * 1.05, fScale * 1.85, Math.sin(t * 1.4) * fScale * 0.45, 1.6 * dt * 2.4, 0.05 * dt, 0);
+    injectSplatter(N * 0.90, yB, rad * 1.05, -fScale * 1.85, -Math.sin(t * 1.4) * fScale * 0.45, 0.05 * dt, 1.6 * dt * 2.4, 0);
+  } else if (activeMode === 'karman') {
+    // Steady laminar inflow from left edge shedding alternating vortices behind obstacles
+    const osc = Math.sin(t * 1.8) * 0.25;
+    for (let j = 3; j <= M - 2; j += Math.max(2, Math.floor(M / 12))) {
+      const band = (j < M * 0.5) ? 1 : 0;
+      const yf = j + osc * 2;
+      injectSplatter(2.5, yf, rad * 0.95, fScale * 2.15, osc * fScale * 0.3, band ? 1.3 * dt * 2.2 : 0.12 * dt, band ? 0.12 * dt : 1.3 * dt * 2.2, 0);
+    }
+    // Gentle left-to-right wind
+    for (let j = 1; j <= M; j++) {
+      const row = j * stride;
+      if (!solid[row + 2]) u[row + 2] = lerp(u[row + 2], fScale * 1.05, 0.32);
+    }
+  } else if (activeMode === 'thermal') {
+    // Rising buoyant plumes from shifting floor vents
+    const x1 = N * (0.30 + Math.sin(t * 0.45) * 0.12);
+    const x2 = N * (0.70 - Math.sin(t * 0.37) * 0.12);
+    injectSplatter(x1, M * 0.88, rad * 1.15, Math.sin(t * 1.6) * fScale * 0.22, -fScale * 0.75, 1.5 * dt * 2.4, 0.15 * dt, 2.4 * dt * 2.5);
+    injectSplatter(x2, M * 0.88, rad * 1.15, Math.cos(t * 1.3) * fScale * 0.22, -fScale * 0.75, 0.15 * dt, 1.5 * dt * 2.4, 2.4 * dt * 2.5);
+    // Apply upward buoyancy force & cool ceiling
+    for (let j = 1; j <= M; j++) {
+      const row = j * stride;
+      for (let i = 1; i <= N; i++) {
+        const idx = row + i;
+        v[idx] -= temp[idx] * 2.4 * dt;
+        temp[idx] *= (j < 4 ? 0.88 : 0.992);
+      }
+    }
+  } else if (activeMode === 'kaleidoscope') {
+    // 4-fold symmetric pulsing mandala blooms
+    const arms = 4;
+    const baseR = Math.min(N, M) * (0.28 + Math.sin(t * 0.8) * 0.08);
+    const dir = Math.sin(t * 0.55) >= 0 ? 1 : -1;
+    for (let k = 0; k < arms; k++) {
+      const ang = t * 0.42 + (k / arms) * Math.PI * 2;
+      const cx = N * 0.5 + Math.cos(ang) * baseR;
+      const cy = M * 0.5 + Math.sin(ang) * baseR;
+      const fx = (-Math.cos(ang) * dir * 0.85 - Math.sin(ang) * 0.65) * fScale * 1.1;
+      const fy = (-Math.sin(ang) * dir * 0.85 + Math.cos(ang) * 0.65) * fScale * 1.1;
+      injectSplatter(cx, cy, rad * 0.85, fx, fy, (k % 2 === 0 ? 1.3 : 0.1) * dt * 2.2, (k % 2 === 1 ? 1.3 : 0.1) * dt * 2.2, 0);
+    }
+  }
+
+  // Subtle low-frequency ambient drift so regions never stagnate
+  const driftPhase = t * 0.23;
+  const cx = N * 0.5 + Math.sin(driftPhase) * N * 0.18;
+  const cy = M * 0.5 + Math.cos(driftPhase * 1.3) * M * 0.18;
+  injectSplatter(cx, cy, rad * 1.3, Math.cos(driftPhase) * 0.5, Math.sin(driftPhase * 1.1) * 0.5, 0.08 * dt, 0.08 * dt, 0);
 }
 
-function spawnEmitter() {
-    const margin = Math.max(4, Math.floor(N * 0.1));
-    const x = margin + Math.floor(Math.random() * (N - 2 * margin));
-    const y = margin + Math.floor(Math.random() * (M - 2 * margin));
-    const type = EMITTER_TYPES[Math.floor(Math.random() * EMITTER_TYPES.length)];
-    emitterList.push(new Emitter(x, y, type));
+// ─── Full Solver Step (Zero-Allocation Swaps) ────────────────────────────────
+function stepFluid(dt) {
+  let tmp;
+  applyFlowForces(dt);
+
+  // Vorticity confinement before diffusion/projection keeps swirls crisp
+  vorticityConfinement(dt);
+  clampVelocities();
+
+  // Velocity step
+  tmp = u0; u0 = u; u = tmp;
+  diffuse(1, u, u0, PHYS_VISC, dt);
+  tmp = v0; v0 = v; v = tmp;
+  diffuse(2, v, v0, PHYS_VISC, dt);
+
+  project(u, v, pField, divField);
+
+  tmp = u0; u0 = u; u = tmp;
+  tmp = v0; v0 = v; v = tmp;
+  advect(1, u, u0, u0, v0, dt);
+  advect(2, v, v0, u0, v0, dt);
+
+  project(u, v, pField, divField);
+
+  // Dual-species dye advection (with proper swaps so diffusion actually runs!)
+  if (LEGACY_DIFF > 0) {
+    tmp = dyeA0; dyeA0 = dyeA; dyeA = tmp;
+    diffuse(0, dyeA, dyeA0, LEGACY_DIFF, dt);
+    tmp = dyeB0; dyeB0 = dyeB; dyeB = tmp;
+    diffuse(0, dyeB, dyeB0, LEGACY_DIFF, dt);
+  }
+  tmp = dyeA0; dyeA0 = dyeA; dyeA = tmp;
+  advect(0, dyeA, dyeA0, u, v, dt);
+  tmp = dyeB0; dyeB0 = dyeB; dyeB = tmp;
+  advect(0, dyeB, dyeB0, u, v, dt);
+
+  if (activeMode === 'thermal') {
+    tmp = temp0; temp0 = temp; temp = tmp;
+    advect(0, temp, temp0, u, v, dt);
+  }
+
+  // Frame-rate-independent exponential dye decay + soft ceiling governor
+  const decay = Math.pow(0.5, dt / DYE_HALF_LIFE);
+  let totalD = 0;
+  for (let idx = 0; idx < size; idx++) {
+    let a = dyeA[idx] * decay;
+    let b = dyeB[idx] * decay;
+    if (a > 6.5) a = 6.5;
+    if (b > 6.5) b = 6.5;
+    dyeA[idx] = a;
+    dyeB[idx] = b;
+    totalD += a + b;
+  }
+
+  // Anti-stagnation soft boost if mean screen density gets too thin
+  const meanD = totalD / Math.max(1, N * M);
+  if (meanD < 0.08) {
+    injectSplatter(N * 0.5, M * 0.5, Math.min(N, M) * 0.14, 1.5, -1.2, 0.7, 0.7, 0.2);
+  }
+
+  // Update advected Lagrangian tracer motes (with positive modulo wrap)
+  for (let k = 0; k < MOTE_COUNT; k++) {
+    const xi = clamp(Math.round(moteX[k]), 1, N);
+    const yi = clamp(Math.round(moteY[k]), 1, M);
+    const idx = yi * stride + xi;
+    moteX[k] = posMod(moteX[k] + (u[idx] * 0.55 + 0.18) * dt, N);
+    moteY[k] = posMod(moteY[k] + (v[idx] * 0.55 - 0.12) * dt, M);
+  }
 }
 
-function processEmitters() {
-    globalAnim++;
-    for (const em of emitterList) {
-        em.age++;
-
-        const dx = em.type === 'orbit' ? Math.cos(globalAnim * em.orbitSpeed * em.orbitDir + em.orbitAngle) * em.orbitRadius : 0;
-        const dy = em.type === 'orbit' ? Math.sin(globalAnim * em.orbitSpeed * em.orbitDir + em.orbitAngle) * em.orbitRadius : 0;
-        const cx = Math.floor(em.x + dx);
-        const cy = Math.floor(em.y + dy);
-
-        if (em.type === 'stream') {
-            em.x += em.vx * 0.03;
-            em.y += em.vy * 0.03;
-            em.vx *= 0.998;
-            em.vy *= 0.998;
-        }
-
-        let injectRate = em.rate;
-        if (em.type === 'pulse') {
-            injectRate = Math.max(0, em.rate * (0.5 + 0.5 * Math.sin(globalAnim * em.pulseRate + em.pulsePhase)));
-        } else if (em.type === 'burst') {
-            const burstPhase = (globalAnim + em.phase * 100) % 200;
-            injectRate = burstPhase < 20 ? em.rate * 3 : em.rate * 0.3;
-        }
-
-        const xi = Math.floor(cx);
-        const yi = Math.floor(cy);
-        if (xi < 1 || xi > N || yi < 1 || yi > M) continue;
-
-        const idx = IX(xi, yi);
-        const force = injectRate * 0.008 * P_SPEED;
-        if (em.type === 'stream') {
-            u0[idx] += em.vx * force;
-            v0[idx] += em.vy * force;
-        } else if (em.type === 'orbit') {
-            const orbitalVx = -Math.sin(globalAnim * em.orbitSpeed * em.orbitDir + em.orbitAngle) * 2;
-            const orbitalVy = Math.cos(globalAnim * em.orbitSpeed * em.orbitDir + em.orbitAngle) * 2;
-            u0[idx] += orbitalVx * force;
-            v0[idx] += orbitalVy * force;
-        } else if (em.type === 'burst') {
-            for (let d = 0; d < 4; d++) {
-                const ni = xi + [0,1,0,-1][d];
-                const nj = yi + [-1,0,1,0][d];
-                if (ni >= 1 && ni <= N && nj >= 1 && nj <= M) {
-                    const nidx = IX(ni, nj);
-                    u0[nidx] += [0, 1, 0, -1][d] * force * 2;
-                    v0[nidx] += [-1, 0, 1, 0][d] * force * 2;
-                }
-            }
-        } else if (em.type === 'pulse') {
-            const pulseForce = force * (1 + Math.sin(globalAnim * em.pulseRate + em.pulsePhase));
-            u0[idx] += (Math.random() - 0.5) * pulseForce;
-            v0[idx] += (Math.random() - 0.5) * pulseForce;
-        }
-
-        dens0[idx] += injectRate * 0.4;
-        dyeR0[idx] += em.color[0] * injectRate * 0.3;
-        dyeG0[idx] += em.color[1] * injectRate * 0.3;
-        dyeB0[idx] += em.color[2] * injectRate * 0.3;
-    }
-    emitterList = emitterList.filter(e => e.age < e.life);
-
-    emitterTimer++;
-    const spawnInterval = Math.max(10, Math.floor(60 / P_SPEED));
-    if (emitterTimer >= spawnInterval) {
-        emitterTimer = 0;
-        spawnEmitter();
-    }
-}
-
-function fadeDye() {
-    const fade = P_DYEFADE;
-    const trailFade = 0.998; // Slower fade for trail
-    for (let i = 0; i < SZ; i++) {
-        // Update trails to match current dye if brighter, else decay
-        if (dens[i] > trail[i]) {
-            trail[i] = dens[i];
-            trailR[i] = dyeR[i];
-            trailG[i] = dyeG[i];
-            trailB[i] = dyeB[i];
-        } else {
-            trail[i] *= trailFade;
-            trailR[i] *= trailFade;
-            trailG[i] *= trailFade;
-            trailB[i] *= trailFade;
-        }
-
-        dyeR[i] *= fade;
-        dyeG[i] *= fade;
-        dyeB[i] *= fade;
-        dens[i] *= fade;
-    }
+// ─── Resize (0×0 Safe + Live Bilinear Field Resampling) ──────────────────────
+function paintBackdrop() {
+  if (!W || !H) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
 }
 
 function measureFont() {
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    CHAR_W = ctx.measureText('M').width;
-    CHAR_H = FONT_SIZE * 1.25;
+  ctx.font = `700 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+  const m = ctx.measureText('M').width;
+  if (m > 0) CW = m;
 }
 
 function resize() {
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
-    measureFont();
+  const nw = window.innerWidth;
+  const nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const firstInit = (N === 0 || M === 0);
+
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  FS = clamp(Math.round(Math.min(W, H) / 48), 9, 17);
+  measureFont();
+  CH = FS * 1.10;
+  COLS = Math.max(40, Math.floor(W / CW));
+  ROWS = Math.max(20, Math.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  glyphCache.clear();
+  paintBackdrop();
+
+  // Aspect-matched isotropic simulation grid
+  const aspect = W / Math.max(1, H);
+  let targetN, targetM;
+  if (aspect >= 1) {
+    targetM = RES_BASE;
+    targetN = Math.round(RES_BASE * aspect);
+  } else {
+    targetN = RES_BASE;
+    targetM = Math.round(RES_BASE / Math.max(0.4, aspect));
+  }
+  targetN = clamp(targetN, 28, 180);
+  targetM = clamp(targetM, 20, 110);
+
+  if (firstInit) {
+    allocFields(targetN, targetM);
+    rebuildObstacles(activeMode);
+    initMotes();
+    // Pre-warm solver steps so frame 1 is immediately rich & swirling
+    const warmSteps = activeMode === 'karman' ? 62 : 42;
+    for (let s = 0; s < warmSteps; s++) {
+      simTime += 0.08;
+      stepFluid(0.08);
+    }
+  } else if (targetN !== N || targetM !== M) {
+    const oldN = N, oldM = M, oldStride = stride;
+    const oldU = u, oldV = v, oldA = dyeA, oldB = dyeB;
+    allocFields(targetN, targetM);
+    resampleGrid(oldN, oldM, oldStride, oldU, u);
+    resampleGrid(oldN, oldM, oldStride, oldV, v);
+    resampleGrid(oldN, oldM, oldStride, oldA, dyeA);
+    resampleGrid(oldN, oldM, oldStride, oldB, dyeB);
+    rebuildObstacles(activeMode);
+    initMotes();
+  }
 }
 
 window.addEventListener('resize', resize);
-
-function render() {
-    ctx.fillStyle = PAL.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.font = `${FONT_SIZE}px 'JetBrains Mono', 'Courier New', monospace`;
-    ctx.textBaseline = 'top';
-
-    const cellW = canvas.width / N;
-    const cellH = canvas.height / M;
-    const cLen = DENSITY_CHARS.length;
-
-    const satBoost = 1.2;
-    const brightBoost = 1.1;
-
-    // Precalculate background particles
-    const time = Date.now() * 0.001;
-    const pCount = Math.floor((N * M) * 0.03); // 3% of cells have particles
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    for (let p = 0; p < pCount; p++) {
-        const px = (p * 73.1 + time * 10) % N;
-        const py = (p * 31.7 - time * 15) % M;
-        ctx.fillText('.', px * cellW, py * cellH);
-    }
-
-    const bloomPositions = [];
-
-    for (let j = 1; j <= M; j++) {
-        for (let i = 1; i <= N; i++) {
-            const idx = IX(i, j);
-            let d = dens[idx];
-            let t = trail[idx];
-
-            if (d < 0.005 && t < 0.005) continue;
-
-            let r, g, b;
-            let renderD = 0;
-
-            if (d > t * 0.5) {
-                // Primary fluid
-                renderD = d;
-                r = Math.min(255, Math.max(0, Math.floor(dyeR[idx] * 255)));
-                g = Math.min(255, Math.max(0, Math.floor(dyeG[idx] * 255)));
-                b = Math.min(255, Math.max(0, Math.floor(dyeB[idx] * 255)));
-            } else {
-                // Wake trail
-                renderD = t * 0.4; // Fade trail visually
-                r = Math.min(255, Math.max(0, Math.floor(trailR[idx] * 255)));
-                g = Math.min(255, Math.max(0, Math.floor(trailG[idx] * 255)));
-                b = Math.min(255, Math.max(0, Math.floor(trailB[idx] * 255)));
-            }
-
-            const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-            r = Math.min(255, Math.round(gray + (r - gray) * satBoost));
-            g = Math.min(255, Math.round(gray + (g - gray) * satBoost));
-            b = Math.min(255, Math.round(gray + (b - gray) * satBoost));
-
-            r = Math.min(255, Math.round(r * brightBoost));
-            g = Math.min(255, Math.round(g * brightBoost));
-            b = Math.min(255, Math.round(b * brightBoost));
-
-            const density = Math.min(1, renderD * 0.12);
-            
-            // Determine character based on velocity and curl
-            const vx = u[idx];
-            const vy = v[idx];
-            const speed = Math.sqrt(vx*vx + vy*vy);
-            
-            // Curl (vorticity)
-            const curl = (v[IX(i+1, j)] - v[IX(i-1, j)]) * 0.5 - (u[IX(i, j+1)] - u[IX(i, j-1)]) * 0.5;
-
-            let ch = '';
-            if (Math.abs(curl) > 0.4 && speed > 0.1) {
-                const VORTEX_CHARS = ['@', '©', '⊛', 'O'];
-                ch = VORTEX_CHARS[Math.floor((Math.abs(curl) * 10) % VORTEX_CHARS.length)];
-            } else if (speed > 0.2 && d > t * 0.5) {
-                // Directional characters for primary fluid
-                const angle = Math.atan2(vy, vx);
-                // Map angle to chars: / \ | — ~
-                const octant = Math.round(8 * angle / (2*Math.PI) + 8) % 8;
-                const DIR_CHARS = ['—', '\\', '|', '/', '—', '\\', '|', '/'];
-                ch = DIR_CHARS[octant];
-            } else {
-                // Standard density
-                const charIdx = Math.min(cLen - 1, Math.floor(density * cLen));
-                ch = DENSITY_CHARS[charIdx];
-            }
-
-            const alpha = Math.min(1, renderD * 0.15);
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = `rgb(${r},${g},${b})`;
-            
-            const px = (i - 1) * cellW;
-            const py = (j - 1) * cellH;
-            ctx.fillText(ch, px, py);
-
-            if (d > 2.5) {
-                bloomPositions.push({ x: px + CHAR_W/2, y: py + CHAR_H/2, r, g, b, a: Math.min(1, (d - 2.5) * 0.2) });
-            }
-        }
-    }
-    ctx.globalAlpha = 1;
-
-    // Render bloom passes
-    if (bloomPositions.length > 0) {
-        const prevComp = ctx.globalCompositeOperation;
-        ctx.globalCompositeOperation = 'lighter';
-        for (let bp of bloomPositions) {
-            const rad = CHAR_H * 2.5;
-            const grad = ctx.createRadialGradient(bp.x, bp.y, 0, bp.x, bp.y, rad);
-            grad.addColorStop(0, `rgba(${bp.r},${bp.g},${bp.b},${bp.a * 0.2})`);
-            grad.addColorStop(1, `rgba(${bp.r},${bp.g},${bp.b},0)`);
-            ctx.fillStyle = grad;
-            ctx.fillRect(bp.x - rad, bp.y - rad, rad * 2, rad * 2);
-        }
-        ctx.globalCompositeOperation = prevComp;
-    }
+if (document.fonts) {
+  document.fonts.ready.then(() => {
+    glyphCache.clear();
+    if (W >= 4 && H >= 4) measureFont();
+  });
 }
 
-function loop() {
-    processEmitters();
-    addSource(u, u0, dt);
-    addSource(v, v0, dt);
-    addSource(dens, dens0, dt);
-    addSource(dyeR, dyeR0, dt);
-    addSource(dyeG, dyeG0, dt);
-    addSource(dyeB, dyeB0, dt);
-    u0.fill(0);
-    v0.fill(0);
-    dens0.fill(0);
-    dyeR0.fill(0);
-    dyeG0.fill(0);
-    dyeB0.fill(0);
-    fluidStep();
-    fadeDye();
-    render();
-    requestAnimationFrame(loop);
+// ─── Bilinear Field Sampling Helper ──────────────────────────────────────────
+function sampleBilinear(field, gx, gy) {
+  const x = clamp(gx, 1, N);
+  const y = clamp(gy, 1, M);
+  const i0 = x | 0, i1 = i0 < N ? i0 + 1 : i0;
+  const j0 = y | 0, j1 = j0 < M ? j0 + 1 : j0;
+  const fx = x - i0, fy = y - j0;
+  const r0 = j0 * stride, r1 = j1 * stride;
+  return (1 - fy) * ((1 - fx) * field[r0 + i0] + fx * field[r0 + i1])
+       + fy       * ((1 - fx) * field[r1 + i0] + fx * field[r1 + i1]);
+}
+
+// ─── Volumetric Glow Pass (Single ImageData -> GPU-Smoothed Screen Blit) ──────
+function renderGlow() {
+  if (P_GLOW <= 0.01 || !glowImg) return;
+  const data = glowImg.data;
+  const gAlphaScale = clamp(P_GLOW * 0.55, 0, 0.95);
+  let ptr = 0;
+  for (let j = 1; j <= M; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= N; i++) {
+      const idx = row + i;
+      const dA = dyeA[idx], dB = dyeB[idx];
+      const D = dA + dB;
+      if (D < 0.04) {
+        data[ptr] = 0; data[ptr + 1] = 0; data[ptr + 2] = 0; data[ptr + 3] = 0;
+      } else {
+        const col = shadeDye(dA, dB, absCurl[idx]);
+        data[ptr]     = col[0] | 0;
+        data[ptr + 1] = col[1] | 0;
+        data[ptr + 2] = col[2] | 0;
+        data[ptr + 3] = clamp(col[3] * gAlphaScale * 255, 0, 255) | 0;
+      }
+      ptr += 4;
+    }
+  }
+  gctx.putImageData(glowImg, 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(glowCanvas, 0, 0, W, H);
+  ctx.restore();
+}
+
+// ─── 4 Pure-Text Glyph Renderers ─────────────────────────────────────────────
+const ASCII_RAMP = ' .:-=+*#%@';
+const HYBRID_RAMP = ' ·.:;=+*#%@';
+const SWIRL_CHARS = ['◌', '◎', '◉', '*'];
+const BRAILLE_BITS = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
+
+function flowGlyph(vx, vy, spd) {
+  const ang = Math.atan2(vy, vx);
+  const a = ((ang / Math.PI) + 1) * 4; // 0..8
+  const idx = Math.round(a) & 3;
+  if (spd > 5.0) return ['═', '╲', '║', '╱'][idx];
+  return ['─', '\\', '│', '/'][idx];
+}
+
+function renderCells() {
+  if (P_GLYPH === 'braille') {
+    for (let r = 0; r < ROWS; r++) {
+      const baseGy = 1 + ((r + 0.5) / ROWS) * (M - 1);
+      for (let c = 0; c < COLS; c++) {
+        const baseGx = 1 + ((c + 0.5) / COLS) * (N - 1);
+        const gi = clamp(Math.round(baseGx), 1, N);
+        const gj = clamp(Math.round(baseGy), 1, M);
+        if (solid[gj * stride + gi]) {
+          const edge = !solid[gj * stride + gi - 1] || !solid[gj * stride + gi + 1]
+                    || !solid[(gj - 1) * stride + gi] || !solid[(gj + 1) * stride + gi];
+          stamp(edge ? '░' : '▒', c, r, PAL.stone, edge ? 0.72 : 0.9);
+          continue;
+        }
+        const sA = sampleBilinear(dyeA, baseGx, baseGy);
+        const sB = sampleBilinear(dyeB, baseGx, baseGy);
+        const cw = sampleBilinear(absCurl, baseGx, baseGy);
+        const D = sA + sB;
+        if (D < 0.08) continue;
+
+        let bits = 0;
+        const stepX = (N - 1) / (COLS * 2);
+        const stepY = (M - 1) / (ROWS * 4);
+        for (let py = 0; py < 4; py++) {
+          const gy = baseGy + (py - 1.5) * stepY;
+          for (let px = 0; px < 2; px++) {
+            const gx = baseGx + (px - 0.5) * stepX;
+            const sd = sampleBilinear(dyeA, gx, gy) + sampleBilinear(dyeB, gx, gy);
+            const thr = 0.16 + ((px + py * 2 + c * 3 + r * 5) & 3) * 0.12;
+            if (sd > thr) bits |= BRAILLE_BITS[py][px];
+          }
+        }
+        if (bits === 0) continue;
+        const col = shadeDye(sA, sB, cw);
+        stamp(String.fromCharCode(0x2800 + bits), c, r, col, clamp(col[3] * 1.15, 0.18, 0.98));
+      }
+    }
+    return;
+  }
+
+  for (let r = 0; r < ROWS; r++) {
+    const gy = 1 + ((r + 0.5) / ROWS) * (M - 1);
+    for (let c = 0; c < COLS; c++) {
+      const gx = 1 + ((c + 0.5) / COLS) * (N - 1);
+      const gi = clamp(Math.round(gx), 1, N);
+      const gj = clamp(Math.round(gy), 1, M);
+      if (solid[gj * stride + gi]) {
+        const edge = !solid[gj * stride + gi - 1] || !solid[gj * stride + gi + 1]
+                  || !solid[(gj - 1) * stride + gi] || !solid[(gj + 1) * stride + gi];
+        stamp(edge ? '░' : '▒', c, r, PAL.stone, edge ? 0.72 : 0.9);
+        continue;
+      }
+
+      const dA = sampleBilinear(dyeA, gx, gy);
+      const dB = sampleBilinear(dyeB, gx, gy);
+      const D = dA + dB;
+      if (D < 0.05) continue;
+
+      const vx = sampleBilinear(u, gx, gy);
+      const vy = sampleBilinear(v, gx, gy);
+      const cw = sampleBilinear(absCurl, gx, gy);
+      const spd = Math.hypot(vx, vy);
+      const col = shadeDye(dA, dB, cw);
+      const lum = col[3];
+
+      let ch;
+      if (P_GLYPH === 'ascii') {
+        const idx = clamp(Math.floor(lum * (ASCII_RAMP.length - 1)), 1, ASCII_RAMP.length - 1);
+        ch = ASCII_RAMP[idx];
+      } else if (P_GLYPH === 'streamlines') {
+        ch = spd < 0.45 ? '·' : (spd < 1.2 ? '~' : flowGlyph(vx, vy, spd));
+      } else {
+        // hybrid: smooth density shading + velocity strokes + crisp swirl cores
+        if (cw > 2.6 && lum > 0.35) {
+          ch = SWIRL_CHARS[clamp(Math.floor(cw * 0.6), 0, SWIRL_CHARS.length - 1)];
+        } else if (spd > 2.4 && lum > 0.18 && lum < 0.72) {
+          ch = flowGlyph(vx, vy, spd);
+        } else {
+          const idx = clamp(Math.floor(lum * (HYBRID_RAMP.length - 1)), 1, HYBRID_RAMP.length - 1);
+          ch = HYBRID_RAMP[idx];
+        }
+      }
+      stamp(ch, c, r, col, clamp(0.18 + lum * 0.85, 0.12, 0.98));
+    }
+  }
+}
+
+function renderMotes() {
+  const glyphs = ['·', '.', '°'];
+  for (let k = 0; k < MOTE_COUNT; k++) {
+    const c = (moteX[k] / N) * COLS;
+    const r = (moteY[k] / M) * ROWS;
+    stamp(glyphs[moteKind[k]], c, r, PAL.mote, 0.16);
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS || !N || !M) return;
+  ctx.clearRect(0, 0, W, H);
+  renderGlow();
+  renderMotes();
+  renderCells();
+  ctx.globalAlpha = 1;
+}
+
+// ─── Main Loop (Fixed-dt Sub-Stepping) ───────────────────────────────────────
+let rafId = null;
+let lastNow = 0;
+
+function tick(now) {
+  if (!lastNow) lastNow = now;
+  const rawDt = clamp((now - lastNow) / 1000, 0.001, 0.05);
+  lastNow = now;
+  const scaledDt = rawDt * P_SPEED;
+  const subSteps = scaledDt > 0.045 ? 2 : 1;
+  const subDt = scaledDt / subSteps;
+  for (let s = 0; s < subSteps; s++) {
+    simTime += subDt;
+    stepFluid(subDt);
+  }
+  render();
+  rafId = requestAnimationFrame(tick);
 }
 
 function startAnimation() {
-    canvas.style.opacity = '1';
-    document.fonts.ready.then(() => {
-        resize();
-        for (let i = 0; i < 5; i++) spawnEmitter();
-        requestAnimationFrame(loop);
-    });
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(tick);
 }
 
 if (START_AT > 0) {
-    const delay = Math.max(100, START_AT - Date.now());
-    setTimeout(startAnimation, delay);
+  setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
 } else if (DELAYED_START) {
-    setTimeout(startAnimation, 4000);
+  setTimeout(startAnimation, 3500);
 } else {
-    setTimeout(startAnimation, 500);
+  startAnimation();
 }
 </script>
 </body>

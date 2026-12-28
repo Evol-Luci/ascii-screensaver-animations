@@ -1,9 +1,9 @@
 {
   "id": "aquarium",
   "name": "Aquarium",
-  "description": "A living reef ecosystem rendered in ASCII art. The simulated fish school rests at night, flees a roaming predator, and swarms feeding events, all under a dynamic day and night lighting cycle complete with sunbeams, drifting plankton, swaying kelp, and scurrying sand crabs.",
+  "description": "A living coral reef in pure ASCII: schools of articulated reef fish dart, forage, flee a prowling shark, and rest among swaying kelp and coral at night, beneath an undulating water surface, shimmering sunbeams, and dancing seabed caustics. Sea turtles, manta rays, seahorses, and scuttling sand crabs share the habitat through a full day, dusk, and bioluminescent night.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -25,6 +25,8 @@
         "tropical",
         "deepsea",
         "freshwater",
+        "twilight",
+        "bioluminescent",
         "neon",
         "mono"
       ]
@@ -33,9 +35,9 @@
       "key": "fishCount",
       "type": "range",
       "label": "Fish Count",
-      "defaultValue": 10,
+      "defaultValue": 14,
       "min": 5,
-      "max": 20,
+      "max": 35,
       "step": 1,
       "integer": true
     },
@@ -53,6 +55,16 @@
       "key": "bubbleRate",
       "type": "range",
       "label": "Bubble Rate",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "caustics",
+      "type": "range",
+      "label": "Caustics",
       "defaultValue": 1,
       "min": 0,
       "max": 2,
@@ -86,6 +98,16 @@
       "defaultValue": 1,
       "min": 0,
       "max": 3,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "wildlife",
+      "type": "range",
+      "label": "Wildlife",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
       "step": 0.1,
       "integer": false
     }

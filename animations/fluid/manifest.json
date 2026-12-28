@@ -1,9 +1,9 @@
 {
   "id": "fluid",
   "name": "Fluid",
-  "description": "A real-time fluid dynamics simulation with interactive dye injection. Rendered entirely in ASCII, the solver computes velocity and pressure fields to create incredibly smooth and realistic swirling vortices across your terminal.",
+  "description": "A real-time Navier-Stokes fluid observatory in pure text: dual-species luminous dye swirls with vorticity confinement across five choreographed flow regimes — vortex dipoles, colliding jets, Karman obstacle wakes, buoyant thermals, and symmetric blooms — rendered in hybrid flow glyphs, classic ASCII, fine 2x4 Braille wisps, or streamlines over a soft volumetric glow.",
   "author": "Luci Evol - www.evoldigitalproductions.com",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": "preview.gif",
   "params": [
     {
@@ -26,7 +26,34 @@
         "ocean",
         "fire",
         "neon",
+        "ink",
         "mono"
+      ]
+    },
+    {
+      "key": "flowMode",
+      "type": "select",
+      "label": "Flow Mode",
+      "defaultValue": "cycle",
+      "options": [
+        "cycle",
+        "vortex",
+        "jets",
+        "karman",
+        "thermal",
+        "kaleidoscope"
+      ]
+    },
+    {
+      "key": "glyphStyle",
+      "type": "select",
+      "label": "Glyph Style",
+      "defaultValue": "hybrid",
+      "options": [
+        "hybrid",
+        "ascii",
+        "braille",
+        "streamlines"
       ]
     },
     {
@@ -42,33 +69,43 @@
       ]
     },
     {
-      "key": "diffusion",
+      "key": "turbulence",
       "type": "range",
-      "label": "Diffusion",
-      "defaultValue": 0.0001,
+      "label": "Turbulence",
+      "defaultValue": 1,
       "min": 0,
-      "max": 0.01,
-      "step": 0.0001,
+      "max": 2,
+      "step": 0.1,
       "integer": false
     },
     {
       "key": "viscosity",
       "type": "range",
       "label": "Viscosity",
-      "defaultValue": 0,
+      "defaultValue": 0.15,
       "min": 0,
-      "max": 0.001,
-      "step": 5e-05,
+      "max": 1,
+      "step": 0.05,
       "integer": false
     },
     {
       "key": "dyeFade",
       "type": "range",
       "label": "Dye Fade",
-      "defaultValue": 0.995,
-      "min": 0.98,
-      "max": 1,
-      "step": 0.001,
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "glowIntensity",
+      "type": "range",
+      "label": "Glow Intensity",
+      "defaultValue": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
       "integer": false
     }
   ]
