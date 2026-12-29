@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "animations": [
     {
       "id": "dna",
@@ -4649,6 +4649,1028 @@
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/index.html",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/manifest.json",
         "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/zen_garden/preview.gif"
+      ]
+    },
+    {
+      "id": "ant_farm",
+      "name": "Subterranean Ant Colony",
+      "description": "Cross-section glass-walled formicarium with layered soil strata, swaying surface grass, and an excavated spoil mound. Autonomous worker ants excavate curved 2x4 Braille-edged shafts connecting a queen's chamber, pulsing nursery, and seed granary using simple pheromone trails and state machines.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ant_farm/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Controls ant walking pace, digging rhythm, and pheromone decay rate.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Selects soil strata minerals, formicarium wood frame, and pheromone glow.",
+          "options": [
+            "terracotta",
+            "obsidian_sand",
+            "ochre_clay",
+            "moss_amber",
+            "mono"
+          ],
+          "defaultValue": "terracotta"
+        },
+        {
+          "key": "antCount",
+          "type": "range",
+          "label": "Ant Count",
+          "description": "Sets the number of active worker ants foraging and excavating tunnels.",
+          "min": 10,
+          "max": 36,
+          "step": 2,
+          "defaultValue": 22,
+          "integer": true
+        },
+        {
+          "key": "digRate",
+          "type": "range",
+          "label": "Dig Rate",
+          "description": "Controls how aggressively workers excavate new shafts and chambers.",
+          "min": 0.3,
+          "max": 2.5,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "strataDetail",
+          "type": "range",
+          "label": "Strata Detail",
+          "description": "Adjusts geological band contrast and pebble speck texture in soil.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "showPheromones",
+          "type": "select",
+          "label": "Pheromone Trails",
+          "description": "Shows subtle glowing home and food scent trails inside carved tunnels.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ant_farm/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ant_farm/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/ant_farm/preview.gif"
+      ]
+    },
+    {
+      "id": "astrolabe",
+      "name": "Planispheric Astrolabe",
+      "description": "Ornate gilded brass planispheric astrolabe in pure-text ASCII and 2x4 Braille with stereographic tympan arcs, latitude-accurate horizon and almucantars, rotating zodiac rete with live solar ecliptic bead, 8 named stars, and alidade rule.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/astrolabe/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Sidereal Speed",
+          "description": "Multiplier for rete rotation speed in sidereal_fast mode.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Metal Palette",
+          "description": "Color finish for the brass mater, tympan engravings, and rete.",
+          "options": [
+            "gilded_brass",
+            "verdigris",
+            "star_blueprint",
+            "obsidian_silver",
+            "mono"
+          ],
+          "defaultValue": "gilded_brass"
+        },
+        {
+          "key": "timeMode",
+          "type": "select",
+          "label": "Time Mode",
+          "description": "Rotate continuously as a showcase or align to real Local Sidereal Time.",
+          "options": [
+            "sidereal_fast",
+            "realtime"
+          ],
+          "defaultValue": "sidereal_fast"
+        },
+        {
+          "key": "latitude",
+          "type": "range",
+          "label": "Observer Latitude",
+          "description": "Latitude in degrees controlling the stereographic horizon and almucantars.",
+          "min": 15,
+          "max": 70,
+          "step": 1,
+          "defaultValue": 42,
+          "integer": true
+        },
+        {
+          "key": "showLabels",
+          "type": "select",
+          "label": "Engraved Labels",
+          "description": "Show or hide limb Roman numerals, zodiac tags, star names, and telemetry.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        },
+        {
+          "key": "ornamentation",
+          "type": "range",
+          "label": "Ornamentation",
+          "description": "Detail density for throne filigree scrolls, rivets, and star pointers.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/astrolabe/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/astrolabe/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/astrolabe/preview.gif"
+      ]
+    },
+    {
+      "id": "clocktower",
+      "name": "Midnight Clocktower Interior",
+      "description": "Backlit view looking out from behind a Gothic circular clock face with interlocking Braille gear trains, swinging pendulum, quarter-hour bell chime waves, weather, and fluttering pigeons.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/clocktower/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Animation playback speed multiplier.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Color theme for dial glass, brass gears, and stonework.",
+          "options": [
+            "moonlit_brass",
+            "gothic_amber",
+            "storm_slate",
+            "cathedral_gold",
+            "mono"
+          ],
+          "defaultValue": "moonlit_brass"
+        },
+        {
+          "key": "timeMode",
+          "type": "select",
+          "label": "Time Mode",
+          "description": "Accelerated showcase cycle or live local clock time.",
+          "options": [
+            "accelerated",
+            "realtime"
+          ],
+          "defaultValue": "accelerated"
+        },
+        {
+          "key": "weather",
+          "type": "select",
+          "label": "Exterior Weather",
+          "description": "Atmosphere drifting outside the backlit dial glass.",
+          "options": [
+            "clear",
+            "mist",
+            "snow"
+          ],
+          "defaultValue": "mist"
+        },
+        {
+          "key": "gearDetail",
+          "type": "range",
+          "label": "Gear Detail",
+          "description": "Controls secondary meshing gear density behind the dial.",
+          "min": 0.5,
+          "max": 1.5,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "pendulumSwing",
+          "type": "range",
+          "label": "Pendulum Swing",
+          "description": "Maximum angular amplitude of the brass pendulum.",
+          "min": 0.2,
+          "max": 1.5,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/clocktower/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/clocktower/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/clocktower/preview.gif"
+      ]
+    },
+    {
+      "id": "laundromat",
+      "name": "2AM Neon Laundromat",
+      "description": "Quiet late-night commercial laundromat with flickering fluorescent ceiling tubes, front-loading Braille drum washers tumbling through wash-rinse-spin cycles, rain-streaked window, and passing headlight sweeps.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/laundromat/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Animation playback speed multiplier.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Late-night lighting palette for tubes, neon, and tiles.",
+          "options": [
+            "fluorescent_mint",
+            "sodium_amber",
+            "neon_pink",
+            "midnight_blue",
+            "mono"
+          ],
+          "defaultValue": "fluorescent_mint"
+        },
+        {
+          "key": "machines",
+          "type": "range",
+          "label": "Machines",
+          "description": "Number of front-loading commercial washers in the bank.",
+          "min": 3,
+          "max": 5,
+          "step": 1,
+          "defaultValue": 4,
+          "integer": true
+        },
+        {
+          "key": "flicker",
+          "type": "range",
+          "label": "Tube Flicker",
+          "description": "Frequency of subtle fluorescent ballast flicker dips.",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "defaultValue": 0.35,
+          "integer": false
+        },
+        {
+          "key": "trafficRate",
+          "type": "range",
+          "label": "Traffic Rate",
+          "description": "How often passing headlights sweep across the floor.",
+          "min": 0,
+          "max": 1.5,
+          "step": 0.05,
+          "defaultValue": 0.65,
+          "integer": false
+        },
+        {
+          "key": "rain",
+          "type": "select",
+          "label": "Window Rain",
+          "description": "Toggle slanted rain streaks down the streetfront window.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/laundromat/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/laundromat/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/laundromat/preview.gif"
+      ]
+    },
+    {
+      "id": "lava_lamp",
+      "name": "Thermal Wax Lamp",
+      "description": "Mid-century rocket lava lamp with real thermal-buoyancy metaball wax physics, marching-squares 2x4 Braille contours, temperature-graded ASCII shading, and warm wall-caustic glow.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lava_lamp/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Animation playback speed multiplier.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Wax and fluid color mood.",
+          "options": [
+            "magma_70s",
+            "cobalt_cyan",
+            "ultraviolet",
+            "emerald_acid",
+            "mono"
+          ],
+          "defaultValue": "magma_70s"
+        },
+        {
+          "key": "blobCount",
+          "type": "range",
+          "label": "Wax Blobs",
+          "description": "Number of thermally driven wax metaballs in the vessel.",
+          "min": 4,
+          "max": 9,
+          "step": 1,
+          "defaultValue": 6,
+          "integer": true
+        },
+        {
+          "key": "heat",
+          "type": "range",
+          "label": "Coil Heat",
+          "description": "Heating element power driving thermal buoyancy.",
+          "min": 0.3,
+          "max": 1.8,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "viscosity",
+          "type": "range",
+          "label": "Viscosity",
+          "description": "Fluid drag damping blob velocity and stretch.",
+          "min": 0.3,
+          "max": 1.6,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "wallGlow",
+          "type": "range",
+          "label": "Wall Glow",
+          "description": "Intensity of soft radial wall-caustic light cast behind the glass.",
+          "min": 0,
+          "max": 1.5,
+          "step": 0.05,
+          "defaultValue": 0.9,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lava_lamp/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lava_lamp/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/lava_lamp/preview.gif"
+      ]
+    },
+    {
+      "id": "magnetic_filings",
+      "name": "Iron Filings & Ferrofluid",
+      "description": "Exact 2D magnetic dipole superposition rendering oriented ASCII/Braille iron filings or Rosensweig ferrofluid crowns across dipole, quadrupole, and Halbach arrays with optional flux lines.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/magnetic_filings/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Global playback speed multiplier.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Lab bench color theme.",
+          "defaultValue": "iron_paper",
+          "options": [
+            "iron_paper",
+            "lab_cyan",
+            "ferro_oil",
+            "amber_coil",
+            "mono"
+          ]
+        },
+        {
+          "key": "medium",
+          "type": "select",
+          "label": "Medium",
+          "description": "Iron filings or ferrofluid spikes.",
+          "defaultValue": "filings",
+          "options": [
+            "filings",
+            "ferrofluid"
+          ]
+        },
+        {
+          "key": "poleMode",
+          "type": "select",
+          "label": "Pole Mode",
+          "description": "Pole geometry or cycle.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "dipole",
+            "quadrupole",
+            "halbach"
+          ]
+        },
+        {
+          "key": "fieldStrength",
+          "type": "range",
+          "label": "Field Strength",
+          "description": "Dipole moment magnitude.",
+          "defaultValue": 1.1,
+          "min": 0.4,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "fluxLines",
+          "type": "select",
+          "label": "Flux Lines",
+          "description": "Show RK2 streamlines (0/1).",
+          "defaultValue": 1,
+          "options": [
+            0,
+            1
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/magnetic_filings/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/magnetic_filings/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/magnetic_filings/preview.gif"
+      ]
+    },
+    {
+      "id": "origami",
+      "name": "Kinematic Origami",
+      "description": "Rigid hinged-crease 3D origami via exact Rodrigues edge rotations and analytical Miura-ori kinematics across crane, Miura tessellation, fox mask, and octahedron net in ASCII and 2x4 Braille.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/origami/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Global playback speed multiplier.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Paper stock color theme.",
+          "defaultValue": "washi_cream",
+          "options": [
+            "washi_cream",
+            "indigo_dyed",
+            "crimson_foil",
+            "blueprint",
+            "mono"
+          ]
+        },
+        {
+          "key": "foldSequence",
+          "type": "select",
+          "label": "Fold Form",
+          "description": "Origami form or cycle.",
+          "defaultValue": "cycle",
+          "options": [
+            "cycle",
+            "crane",
+            "miura",
+            "fox",
+            "polyhedron"
+          ]
+        },
+        {
+          "key": "holdTime",
+          "type": "range",
+          "label": "Hold Time (s)",
+          "description": "Finished sculpture hold seconds.",
+          "defaultValue": 5,
+          "min": 2,
+          "max": 12,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "renderMode",
+          "type": "select",
+          "label": "Render Mode",
+          "description": "Shaded, blueprint, or wireframe.",
+          "defaultValue": "shaded",
+          "options": [
+            "shaded",
+            "blueprint",
+            "wireframe"
+          ]
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/origami/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/origami/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/origami/preview.gif"
+      ]
+    },
+    {
+      "id": "pulsar",
+      "name": "Pulsar Wind Nebula",
+      "description": "Spinning magnetized neutron star with tilted 3D dipole field lines, Doppler-beamed relativistic jets, shock torus, filamentary nebula wisps, and starquake glitches in ASCII and 2x4 Braille. Reacts live to PipeWire audio.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pulsar/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Global playback speed multiplier.",
+          "defaultValue": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Color theme from Crab cyan to mono.",
+          "defaultValue": "crab_cyan",
+          "options": [
+            "crab_cyan",
+            "xray_violet",
+            "gamma_gold",
+            "radio_amber",
+            "mono"
+          ]
+        },
+        {
+          "key": "spinRate",
+          "type": "range",
+          "label": "Spin Rate",
+          "description": "Neutron star spin rate.",
+          "defaultValue": 1.2,
+          "min": 0.3,
+          "max": 3,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "obliquity",
+          "type": "range",
+          "label": "Obliquity (deg)",
+          "description": "Dipole tilt angle.",
+          "defaultValue": 38,
+          "min": 10,
+          "max": 75,
+          "step": 1,
+          "integer": true
+        },
+        {
+          "key": "nebulaDensity",
+          "type": "range",
+          "label": "Nebula Density",
+          "description": "Filament wisp density.",
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 1.5,
+          "step": 0.1,
+          "integer": false
+        },
+        {
+          "key": "glitchRate",
+          "type": "range",
+          "label": "Glitch Rate",
+          "description": "Starquake glitch frequency.",
+          "defaultValue": 0.8,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pulsar/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pulsar/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/pulsar/preview.gif"
+      ]
+    },
+    {
+      "id": "sand_dunes",
+      "name": "Shifting Erg & Starlit Caravan",
+      "description": "Three parallax layers of migrating desert erg dunes driven by an asymmetric windward-and-leeward ridge field. Crisp 2x4 Braille knife-edge crests divide lit slopes from shadowed slip-faces while saltation sand ribbons blow downwind, a day-to-starlight sky sweeps overhead, and a camel caravan crosses the ridge.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sand_dunes/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Controls dune migration, wind ribbons, caravan pace, and sky cycle rate.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Selects desert sand minerals, sky tinting, and shadow hues.",
+          "options": [
+            "sahara_cycle",
+            "amber_dusk",
+            "starlight_erg",
+            "red_wadi",
+            "mono"
+          ],
+          "defaultValue": "sahara_cycle"
+        },
+        {
+          "key": "windStrength",
+          "type": "range",
+          "label": "Wind Strength",
+          "description": "Scales baseline wind transport speed and saltation ribbon density.",
+          "min": 0.2,
+          "max": 2.5,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "timeCycle",
+          "type": "select",
+          "label": "Time of Day",
+          "description": "Sweeps continuously from day to starlight, syncs to your real clock and lunar phase, or locks a lighting era.",
+          "options": [
+            "cycle",
+            "realtime",
+            "day",
+            "dusk",
+            "night"
+          ],
+          "defaultValue": "cycle"
+        },
+        {
+          "key": "caravan",
+          "type": "select",
+          "label": "Camel Caravan",
+          "description": "Shows or hides the tiny articulated camel caravan along the midground crest.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        },
+        {
+          "key": "dustHaze",
+          "type": "range",
+          "label": "Dust Haze",
+          "description": "Adjusts low-horizon dust veil and atmospheric shimmer intensity.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 0.9,
+          "integer": false
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sand_dunes/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sand_dunes/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sand_dunes/preview.gif"
+      ]
+    },
+    {
+      "id": "seismograph",
+      "name": "Helicorder Drum Seismograph",
+      "description": "Rotating smoked-paper helicorder drum in pure-text ASCII and 2x4 Braille with pivoting brass stylus arms, multi-channel wrapping traces, P/S/coda earthquake physics, and live audio reactivity.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/seismograph/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Drum Speed",
+          "description": "Multiplier for helicorder drum rotation and trace scroll rate.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Paper & Ink Palette",
+          "description": "Color theme for the recording drum, traces, and brass stylus arms.",
+          "options": [
+            "smoked_paper",
+            "amber_ink",
+            "thermal_cyan",
+            "obsidian_red",
+            "mono"
+          ],
+          "defaultValue": "smoked_paper"
+        },
+        {
+          "key": "channels",
+          "type": "range",
+          "label": "Trace Channels",
+          "description": "Number of simultaneous seismic stylus channels on the drum.",
+          "min": 2,
+          "max": 4,
+          "step": 1,
+          "defaultValue": 3,
+          "integer": true
+        },
+        {
+          "key": "quakeRate",
+          "type": "range",
+          "label": "Quake Frequency",
+          "description": "Controls how often tectonic P/S/coda events occur automatically.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "audioMode",
+          "type": "select",
+          "label": "Audio Mode",
+          "description": "Map live PipeWire audio across frequency bands, sub-bass only, or off.",
+          "options": [
+            "band_split",
+            "sub_bass",
+            "off"
+          ],
+          "defaultValue": "band_split"
+        },
+        {
+          "key": "sensitivity",
+          "type": "range",
+          "label": "Audio Sensitivity",
+          "description": "Gain multiplier for live music stylus deflection.",
+          "min": 0.3,
+          "max": 2.5,
+          "step": 0.1,
+          "defaultValue": 1.2,
+          "integer": false
+        },
+        {
+          "key": "showTelemetry",
+          "type": "select",
+          "label": "Telemetry Strip",
+          "description": "Show or hide magnitude, station code, drum RPM, and event state.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/seismograph/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/seismograph/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/seismograph/preview.gif"
+      ]
+    },
+    {
+      "id": "sonar",
+      "name": "Abyssal Sonar Scope",
+      "description": "Recessed naval PPI sonar CRT rendered in pure-text ASCII and 2x4 Braille with sweeping phosphor afterglow, drifting bathymetric trench contours, a sunken wreck, hydrothermal vents, marine pods, deep-sea leviathan contacts, live PipeWire acoustic hydrophone reactivity, and interactive click-to-ping play mode.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sonar/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Sweep Speed",
+          "description": "Multiplier for sonar sweep rotation and ambient drift speed.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Phosphor Palette",
+          "description": "Color theme for the naval CRT phosphor and bezel.",
+          "options": [
+            "sub_green",
+            "amber_naval",
+            "arctic_cyan",
+            "red_alert",
+            "mono"
+          ],
+          "defaultValue": "sub_green"
+        },
+        {
+          "key": "range",
+          "type": "range",
+          "label": "Range Scale (m)",
+          "description": "Maximum sonar detection range displayed on the scope reticle.",
+          "min": 200,
+          "max": 2000,
+          "step": 100,
+          "defaultValue": 1000,
+          "integer": true
+        },
+        {
+          "key": "contactDensity",
+          "type": "range",
+          "label": "Contact Density",
+          "description": "Controls the number of drifting marine pods and echo blips.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "seafloorDetail",
+          "type": "range",
+          "label": "Seafloor Detail",
+          "description": "Visibility and density of bathymetric contour trenches and wreck relief.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "showHud",
+          "type": "select",
+          "label": "Corner HUD",
+          "description": "Show or hide heading, depth, bearing, contact, and ping readouts.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sonar/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sonar/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sonar/preview.gif"
+      ]
+    },
+    {
+      "id": "sumi_e",
+      "name": "Sumi-e Ink Wash Scroll",
+      "description": "Minimalist generative East Asian ink-wash painting unfolding on textured washi paper. Procedural multi-bristle strokes with dry kasure splits and wet capillary ink bleed paint bamboo, shan-shui mountains, plum branches, and Zen enso circles, stamped with a vermilion hanko seal before gently rinsing away.",
+      "author": "Luci Evol - www.evoldigitalproductions.com",
+      "version": "1.0.0",
+      "preview": "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sumi_e/preview.gif",
+      "params": [
+        {
+          "key": "speed",
+          "type": "range",
+          "label": "Speed",
+          "description": "Controls overall brushing, drying, and scroll rinse speed.",
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "palette",
+          "type": "select",
+          "label": "Palette",
+          "description": "Selects paper ground, ink soot tone, and vermilion seal hue.",
+          "options": [
+            "sumi_washi",
+            "pine_soot",
+            "moon_indigo",
+            "aged_silk",
+            "mono"
+          ],
+          "defaultValue": "sumi_washi"
+        },
+        {
+          "key": "motif",
+          "type": "select",
+          "label": "Motif",
+          "description": "Chooses a single ink-wash composition or cycles through all four.",
+          "options": [
+            "cycle",
+            "bamboo",
+            "mountains",
+            "plum",
+            "enso"
+          ],
+          "defaultValue": "cycle"
+        },
+        {
+          "key": "inkSpread",
+          "type": "range",
+          "label": "Ink Bleed",
+          "description": "Adjusts wet capillary ink diffusion through washi fibers.",
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "defaultValue": 1,
+          "integer": false
+        },
+        {
+          "key": "holdTime",
+          "type": "range",
+          "label": "Hold Time (s)",
+          "description": "Quiet stillness duration after the seal stamps before rinsing away.",
+          "min": 4,
+          "max": 16,
+          "step": 1,
+          "defaultValue": 8,
+          "integer": true
+        },
+        {
+          "key": "sealStamp",
+          "type": "select",
+          "label": "Hanko Seal",
+          "description": "Stamps a square vermilion artist seal when the painting finishes.",
+          "options": [
+            0,
+            1
+          ],
+          "defaultValue": 1
+        }
+      ],
+      "files": [
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sumi_e/index.html",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sumi_e/manifest.json",
+        "https://raw.githubusercontent.com/Evol-Luci/ascii-screensaver-animations/refs/heads/main/animations/sumi_e/preview.gif"
       ]
     }
   ]
