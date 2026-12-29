@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planispheric Astrolabe</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #090704;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Planispheric Astrolabe — Medieval gilded brass instrument in 100% pure text (ASCII + 2x4 Braille).
+//
+// - Throne (kursi) filigree bracket with suspension shackle and stepped mater limb bezel.
+// - Exact South Celestial Pole stereographic tympan clipped to the plate rim: celestial tropics,
+//   meridian, latitude-accurate horizon, almucantars, azimuth arcs, and unequal hour lines.
+// - Pierced rotating rete with off-center zodiac ecliptic ring, 8 real J2000 bright stars with
+//   curved al-muri pointers, and a live calendar Solar Bead (☼) placed at today's true solar
+//   ecliptic longitude with a delicate Braille halo and SUN ☼ <ZOD> telemetry readout.
+// - Counter-gliding diametral alidade sighting rule and central al-qutb pin.
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+function pad(n, w = 2) { return String(Math.floor(Math.max(0, n))).padStart(w, '0'); }
+function wrap360(d) { return ((d % 360) + 360) % 360; }
+
+const P_SPEED  = numParam('speed', 1, 0.25, 3);
+const P_PAL    = _params.get('palette') || 'gilded_brass';
+const P_TIME   = ['sidereal_fast', 'realtime'].includes(_params.get('timeMode')) ? _params.get('timeMode') : 'sidereal_fast';
+const P_LAT    = Math.round(numParam('latitude', 42, 15, 70));
+const P_LABELS = (_params.get('showLabels') ?? '1') !== '0';
+const P_ORN    = numParam('ornamentation', 1, 0, 2);
+
+const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
+const OBL = 23.44 * DEG;
+
+const PALETTES = {
+  gilded_brass:    { bg: '#090704', bgIn: [42, 30, 14], bgOut: [9, 7, 4],   brass: [208, 168, 86],  tympan: [128, 98, 52],  rete: [236, 198, 112], hi: [255, 244, 202], horizon: [255, 214, 126] },
+  verdigris:       { bg: '#050908', bgIn: [16, 38, 34], bgOut: [5, 9, 8],   brass: [112, 182, 158], tympan: [62, 118, 102], rete: [158, 224, 196], hi: [226, 255, 242], horizon: [208, 182, 112] },
+  star_blueprint:  { bg: '#04070e', bgIn: [14, 30, 56], bgOut: [4, 7, 14],  brass: [116, 174, 232], tympan: [62, 106, 162], rete: [168, 216, 255], hi: [236, 248, 255], horizon: [255, 224, 148] },
+  obsidian_silver: { bg: '#070709', bgIn: [26, 26, 34], bgOut: [7, 7, 9],   brass: [168, 174, 188], tympan: [94, 98, 112],  rete: [216, 222, 236], hi: [250, 252, 255], horizon: [188, 216, 255] },
+  mono:            { bg: '#060606', bgIn: [26, 26, 26], bgOut: [6, 6, 6],   brass: [174, 174, 174], tympan: [98, 98, 98],   rete: [224, 224, 224], hi: [255, 255, 255], horizon: [246, 246, 246] },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.gilded_brass;
+document.body.style.background = PAL.bg;
+
+// Named J2000 bright star catalog [name, RA hours, Dec degrees]
+const STARS = [
+  ['Polaris',   2.53,  89.26],
+  ['Vega',     18.62,  38.78],
+  ['Sirius',    6.75, -16.72],
+  ['Aldebaran', 4.60,  16.51],
+  ['Altair',   19.85,   8.87],
+  ['Arcturus', 14.26,  19.18],
+  ['Capella',   5.28,  46.00],
+  ['Rigel',     5.24,  -8.20],
+];
+const ZODIAC = ['ARI', 'TAU', 'GEM', 'CAN', 'LEO', 'VIR', 'LIB', 'SCO', 'SAG', 'CAP', 'AQU', 'PIS'];
+
+function getJulianDaysSinceJ2000() {
+  return Date.now() / 86400000 + 2440587.5 - 2451545.0;
+}
+function getGMST() {
+  const dJ2000 = getJulianDaysSinceJ2000();
+  return wrap360(280.46061837 + 360.98564736629 * dJ2000) * DEG;
+}
+function getSolarEclipticLongitude() {
+  const dJ2000 = getJulianDaysSinceJ2000();
+  const L = wrap360(280.46 + 0.9856474 * dJ2000);
+  const g = wrap360(357.528 + 0.9856003 * dJ2000) * DEG;
+  const lamDeg = wrap360(L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g));
+  const zodIdx = Math.floor(lamDeg / 30) % 12;
+  return { deg: lamDeg, rad: lamDeg * DEG, zod: ZODIAC[zodIdx] };
+}
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.025) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, step = 1.8) {
+  const n = Math.max(2, Math.min(260, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 48, clipR = 0, ccx = cx, ccy = cy) {
+  const c2 = clipR > 0 ? clipR * clipR : 0;
+  for (let i = 0; i <= segs; i++) {
+    const ang = lerp(a0, a1, i / segs);
+    const px = cx + Math.cos(ang) * r;
+    const py = cy + Math.sin(ang) * r;
+    if (c2 > 0 && (px - ccx) * (px - ccx) + (py - ccy) * (py - ccy) > c2) continue;
+    setDot(px, py, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 72, clipR = 0, ccx = cx, ccy = cy) {
+  arcB(cx, cy, r, 0, TAU, col, a, segs, clipR, ccx, ccy);
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawText(str, px, py, col, a, align = 'center', sz = FS) {
+  if (a <= 0.02 || !Number.isFinite(px) || !Number.isFinite(py)) return;
+  ctx.font = `700 ${sz}px ${FONT_STACK}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(str, px, py);
+}
+
+// ─── Persistent Star Dust & Simulation State ─────────────────────────────────
+const DUST = Array.from({ length: 18 }, (_, i) => ({
+  u: hash(i * 4.3),
+  v: hash(i * 8.1),
+  ph: i * 2.1,
+  ch: (i % 5) ? '·' : '+',
+}));
+
+let t = 0;
+let lstBase = 1.25;
+let alidadeAng = 0.62;
+
+function getGeom() {
+  const cx = W * 0.5;
+  const cy = H * 0.55;
+  const R = Math.min(W * 0.30, H * 0.37);
+  return { cx, cy, R };
+}
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const { cx, cy, R } = getGeom();
+  const g = bctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(16, R * 1.85));
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 34), 7, 14);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(24, Math.ceil(W / CW));
+  ROWS = Math.max(14, Math.ceil(H / CH));
+
+  backdrop.width = Math.round(W * dpr);
+  backdrop.height = Math.round(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlpha = new Float32Array(n);
+    bDirty = [];
+  } else {
+    clearBraille();
+  }
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(resize).observe(document.body);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function update(dt) {
+  const sd = dt * P_SPEED;
+  t += sd;
+  if (P_TIME !== 'realtime') {
+    lstBase = (lstBase + (TAU / 72) * sd) % TAU;
+  }
+  alidadeAng = 0.58 + Math.sin(t * 0.22) * 0.95;
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const { cx, cy, R } = getGeom();
+  const Rl = R * 0.94;
+  const Rp = R * 0.84;
+  const Req = Rp / Math.tan((90 * DEG + OBL) * 0.5);
+  const Rcn = Req * Math.tan((90 * DEG - OBL) * 0.5);
+  const phi = P_LAT * DEG;
+  const sP = Math.sin(phi), cP = Math.cos(phi);
+  const lst = ((P_TIME === 'realtime' ? getGMST() : lstBase) % TAU + TAU) % TAU;
+  const sun = getSolarEclipticLongitude();
+
+  // Ambient twinkling starlight dust outside rim
+  for (let i = 0; i < DUST.length; i++) {
+    const d = DUST[i];
+    const sx = d.u * W, sy = d.v * H;
+    if (Math.hypot(sx - cx, sy - cy) > R * 1.15) {
+      drawText(d.ch, sx, sy, PAL.hi, 0.2 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.6 + d.ph)), 'center', Math.max(7, FS - 3));
+    }
+  }
+
+  // Throne (kursi) suspension bracket & shackle ring
+  const tY = cy - R;
+  arcB(cx, tY - R * 0.04, R * 0.20, Math.PI * 1.12, Math.PI * 1.88, PAL.brass, 0.88, 28);
+  circleB(cx, tY - R * 0.28, R * 0.075, PAL.rete, 0.92, 24);
+  if (P_ORN > 0.2) {
+    [-1, 1].forEach((s) => {
+      circleB(cx + s * R * 0.14, tY - R * 0.09, R * 0.055 * Math.min(1.2, P_ORN), PAL.brass, 0.72, 18);
+      lineB(cx + s * R * 0.22, tY, cx, tY - R * 0.21, PAL.rete, 0.65, 2);
+      if (P_ORN >= 1.2) {
+        circleB(cx + s * R * 0.09, tY - R * 0.18, R * 0.032, PAL.hi, 0.55, 14);
+      }
+    });
+  }
+
+  // Stepped mater bezel & limb degree ticks
+  circleB(cx, cy, R, PAL.brass, 0.96, 116);
+  circleB(cx, cy, Rl, PAL.tympan, 0.78, 108);
+  circleB(cx, cy, Rp, PAL.brass, 0.86, 104);
+  for (let d = 0; d < 360; d += 5) {
+    const rd = d * DEG;
+    const mj = (d % 15) === 0;
+    const r0 = mj ? Rp : Rl * 0.96;
+    lineB(cx + Math.cos(rd) * r0, cy + Math.sin(rd) * r0, cx + Math.cos(rd) * R, cy + Math.sin(rd) * R, mj ? PAL.rete : PAL.tympan, mj ? 0.82 : 0.45, 2);
+    if (P_ORN >= 0.8 && (d % 45) === 0) {
+      setDot(cx + Math.cos(rd) * R * 0.97, cy + Math.sin(rd) * R * 0.97, PAL.hi, 0.85);
+    }
+  }
+
+  // Stereographic tympan: tropics, axes, almucantars & horizon
+  circleB(cx, cy, Rcn, PAL.tympan, 0.42, 60);
+  circleB(cx, cy, Req, PAL.tympan, 0.56, 72);
+  lineB(cx - Rp, cy, cx + Rp, cy, PAL.tympan, 0.36, 3);
+  lineB(cx, cy - Rp, cx, cy + Rp, PAL.tympan, 0.42, 3);
+
+  for (let aD = 0; aD <= 75; aD += 15) {
+    const a = aD * DEG;
+    const D = sP + Math.sin(a);
+    if (Math.abs(D) < 0.02) continue;
+    const vc = cP / D;
+    const rh = Math.cos(a) / Math.abs(D);
+    const isHorizon = aD === 0;
+    circleB(cx, cy - vc * Req, rh * Req, isHorizon ? PAL.horizon : PAL.tympan, isHorizon ? 0.92 : 0.36, isHorizon ? 90 : 58, Rp, cx, cy);
+  }
+  const yZenith = cy - (cP / (1 + sP)) * Req;
+  if (Math.abs(yZenith - cy) < Rp) {
+    drawText('+', cx, yZenith, PAL.horizon, 0.78, 'center', Math.max(7, FS - 3));
+  }
+
+  // Azimuth arcs
+  const secP = 1 / Math.max(0.15, cP);
+  const tanP = sP / Math.max(0.15, cP);
+  for (let k = 1; k <= 5; k++) {
+    const al = (k * Math.PI) / 6;
+    const sA = Math.sin(al);
+    if (Math.abs(sA) >= 0.08) {
+      circleB(cx + secP * (Math.cos(al) / sA) * Req, cy + tanP * Req, (secP / sA) * Req, PAL.tympan, 0.24, 64, Rp, cx, cy);
+    }
+  }
+
+  // Unequal / planetary hour arcs below horizon
+  const hV = cP / Math.max(0.15, sP);
+  const hR = 1 / Math.max(0.15, sP);
+  for (let h = -2; h <= 2; h++) {
+    const rx = cx + h * Rp * 0.24;
+    const ry = cy + Rp * 0.42;
+    if (Math.hypot(rx - cx, ry - (cy - hV * Req)) > hR * Req) {
+      arcB(rx, ry, Rp * 0.52, Math.PI * 0.15, Math.PI * 0.85, PAL.tympan, 0.22, 22, Rp, cx, cy);
+    }
+  }
+
+  // Rotating rete: off-center zodiac ecliptic ring
+  const eR = (Rp + Rcn) * 0.5;
+  const eO = (Rp - Rcn) * 0.5;
+  const eX = cx + Math.sin(lst) * eO;
+  const eY = cy + Math.cos(lst) * eO;
+  circleB(eX, eY, eR, PAL.rete, 0.92, 100, Rp, cx, cy);
+  circleB(eX, eY, eR * 0.93, PAL.brass, 0.58, 88, Rp, cx, cy);
+  for (let z = 0; z < 12; z++) {
+    const za = lst + (z * TAU) / 12;
+    const x1 = eX + Math.cos(za) * eR;
+    const y1 = eY + Math.sin(za) * eR;
+    if (Math.hypot(x1 - cx, y1 - cy) <= Rp + 1) {
+      lineB(eX + Math.cos(za) * eR * 0.93, eY + Math.sin(za) * eR * 0.93, x1, y1, PAL.rete, 0.78, 2);
+    }
+    if (P_LABELS && (R > 150 || (z % 2) === 0)) {
+      const lx = eX + Math.cos(za + 0.26) * eR * 0.84;
+      const ly = eY + Math.sin(za + 0.26) * eR * 0.84;
+      if (Math.hypot(lx - cx, ly - cy) < Rp * 0.86) {
+        drawText(ZODIAC[z], lx, ly, PAL.rete, 0.65, 'center', Math.max(7, FS - 4));
+      }
+    }
+  }
+
+  // Live Calendar Solar Bead (☼) on the zodiac ecliptic ring
+  const sunAng = lst + sun.rad;
+  const sunX = eX + Math.cos(sunAng) * eR;
+  const sunY = eY + Math.sin(sunAng) * eR;
+  const sunPulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+  if (Math.hypot(sunX - cx, sunY - cy) <= Rp + 2) {
+    circleB(sunX, sunY, Math.max(5.5, R * 0.042 + sunPulse * 1.4), mix(PAL.horizon, PAL.hi, 0.45), 0.55 + sunPulse * 0.30, 18, Rp + 4, cx, cy);
+    circleB(sunX, sunY, Math.max(9.5, R * 0.068 + sunPulse * 2.0), PAL.horizon, 0.22 + sunPulse * 0.18, 24, Rp + 4, cx, cy);
+  }
+
+  // 8 named bright stars with curved al-muri pointers
+  let highest = { name: 'Polaris', sinAlt: -1, x: cx, y: cy };
+  for (let i = 0; i < STARS.length; i++) {
+    const [name, raH, decD] = STARS[i];
+    const dec = decD * DEG;
+    const Ha = lst - (raH * TAU) / 24;
+    const rS = Req * Math.tan((90 * DEG - dec) * 0.5);
+    if (rS > Rp * 0.98) continue;
+    const sx = cx + rS * Math.sin(Ha);
+    const sy = cy - rS * Math.cos(Ha);
+    const sinAlt = sP * Math.sin(dec) + cP * Math.cos(dec) * Math.cos(Ha);
+    const above = sinAlt > 0;
+    if (sinAlt > highest.sinAlt) highest = { name, sinAlt, x: sx, y: sy };
+
+    const ea = Math.atan2(sy - eY, sx - eX);
+    const er = Math.min(eR, Math.hypot(sx - eX, sy - eY) * 0.92);
+    const ax = eX + Math.cos(ea) * er;
+    const ay = eY + Math.sin(ea) * er;
+    const sg = (i % 2) ? 1 : -1;
+    const curveScale = 0.14 * (0.75 + 0.25 * P_ORN);
+    const mxp = (ax + sx) * 0.5 + (sy - ay) * curveScale * sg;
+    const myp = (ay + sy) * 0.5 - (sx - ax) * curveScale * sg;
+
+    lineB(ax, ay, mxp, myp, above ? PAL.rete : PAL.tympan, above ? 0.72 : 0.34, 2.3);
+    lineB(mxp, myp, sx, sy, above ? PAL.hi : PAL.tympan, above ? 0.90 : 0.40, 2.1);
+    circleB(sx, sy, above ? 2.6 : 1.7, above ? PAL.hi : PAL.tympan, above ? 0.98 : 0.45, 8);
+    if (P_LABELS && above) {
+      drawText(name.toUpperCase(), sx, sy - Math.max(9, FS * 0.8), PAL.hi, 0.76, 'center', Math.max(7, FS - 4));
+    }
+  }
+
+  // Diametral alidade sighting rule & central al-qutb pin
+  const ax0 = cx - Math.cos(alidadeAng) * Rl;
+  const ay0 = cy - Math.sin(alidadeAng) * Rl;
+  const ax1 = cx + Math.cos(alidadeAng) * Rl;
+  const ay1 = cy + Math.sin(alidadeAng) * Rl;
+  const nx = -Math.sin(alidadeAng) * 2.8;
+  const ny = Math.cos(alidadeAng) * 2.8;
+  lineB(ax0, ay0, ax1, ay1, PAL.hi, 0.88, 1.9);
+  lineB(ax0 + nx, ay0 + ny, ax1 + nx, ay1 + ny, PAL.brass, 0.55, 2.6);
+  lineB(ax0 - nx, ay0 - ny, ax1 - nx, ay1 - ny, PAL.brass, 0.55, 2.6);
+  circleB(cx, cy, Math.max(3, R * 0.045), PAL.hi, 0.95, 16);
+
+  flushBraille();
+
+  // Render glowing ☼ solar bead glyph on top of Braille halo
+  if (Math.hypot(sunX - cx, sunY - cy) <= Rp + 2) {
+    drawText('☼', sunX, sunY, mix(PAL.horizon, PAL.hi, 0.7 + sunPulse * 0.3), 0.98, 'center', Math.max(10, FS + 1));
+  }
+
+  // Limb cardinal Roman numerals & observatory telemetry
+  if (P_LABELS) {
+    const lh = ((lst / TAU) * 24 + 24) % 24;
+    const hh = Math.floor(lh);
+    const mm = Math.floor((lh - hh) * 60);
+    const fl = Math.max(8, FS - 2);
+    const fh = Math.max(9, FS - 1);
+    const px = CW * 2.2;
+
+    drawText('XII', cx, cy - R * 1.10, PAL.rete, 0.80, 'center', fl);
+    drawText('VI', cx, cy + R * 1.10, PAL.rete, 0.80, 'center', fl);
+    drawText('III', cx + R * 1.12, cy, PAL.rete, 0.80, 'left', fl);
+    drawText('IX', cx - R * 1.12, cy, PAL.rete, 0.80, 'right', fl);
+
+    drawText(`LAT ${P_LAT}°N`, px, CH * 2.1, PAL.brass, 0.90, 'left', fh);
+    drawText(`LST ${pad(hh)}:${pad(mm)}`, W - px, CH * 2.1, PAL.rete, 0.92, 'right', fh);
+    drawText(`SUN ☼ ${sun.zod}`, W - px, CH * 3.3, PAL.horizon, 0.92, 'right', fh);
+
+    drawText(P_TIME === 'realtime' ? 'REALTIME' : 'SIDEREAL', px, H - CH * 2.1, PAL.tympan, 0.85, 'left', fh);
+    drawText(`HIGH: ${highest.name.toUpperCase()}`, W - px, H - CH * 2.1, PAL.hi, 0.88, 'right', fh);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

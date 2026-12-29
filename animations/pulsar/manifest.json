@@ -1,0 +1,80 @@
+{
+  "id": "pulsar",
+  "name": "Pulsar Wind Nebula",
+  "description": "Spinning magnetized neutron star with tilted 3D dipole field lines, Doppler-beamed relativistic jets, shock torus, filamentary nebula wisps, and starquake glitches in ASCII and 2x4 Braille. Reacts live to PipeWire audio.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "audioReactive": true,
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Global playback speed multiplier.",
+      "defaultValue": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Color theme from Crab cyan to mono.",
+      "defaultValue": "crab_cyan",
+      "options": [
+        "crab_cyan",
+        "xray_violet",
+        "gamma_gold",
+        "radio_amber",
+        "mono"
+      ]
+    },
+    {
+      "key": "spinRate",
+      "type": "range",
+      "label": "Spin Rate",
+      "description": "Neutron star spin rate.",
+      "defaultValue": 1.2,
+      "min": 0.3,
+      "max": 3,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "obliquity",
+      "type": "range",
+      "label": "Obliquity (deg)",
+      "description": "Dipole tilt angle.",
+      "defaultValue": 38,
+      "min": 10,
+      "max": 75,
+      "step": 1,
+      "integer": true
+    },
+    {
+      "key": "nebulaDensity",
+      "type": "range",
+      "label": "Nebula Density",
+      "description": "Filament wisp density.",
+      "defaultValue": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.1,
+      "integer": false
+    },
+    {
+      "key": "glitchRate",
+      "type": "range",
+      "label": "Glitch Rate",
+      "description": "Starquake glitch frequency.",
+      "defaultValue": 0.8,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "integer": false
+    }
+  ]
+}

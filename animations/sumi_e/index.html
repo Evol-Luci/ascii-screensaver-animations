@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sumi-e Ink Wash Scroll</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0c0b0a;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Sumi-e Ink Wash Scroll — Pure-text ASCII + 2x4 Unicode Braille.
+//
+// - Hanging scroll framed by box-drawing wooden rollers, silk side borders, and Braille cords.
+// - Fixed 84x36 logical wet ink-wash grid with capillary diffusion biased along mulberry fibers.
+// - Multi-bristle calligraphic curves with dry kasure splits across 4 motifs:
+//   bamboo, shan-shui mountains, plum branch, and Zen enso circle.
+// - Vermilion hanko artist seal with expanding Braille ripple before quiet ma hold & rain rinse.
+// - Interactive Play Mode (I key or parent postMessage { type: 'interactive', active }):
+//   click-drag paints velocity-sensitive freehand washi ink strokes (fast = dry kasure, slow = wet bleed),
+//   right-click or S stamps a vermilion hanko seal (印/墨) at cursor, C clears user strokes/seals,
+//   wheel adjusts brush width, Escape exits and notifies parent.
+
+'use strict';
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+function hex(s) { const v = parseInt(s, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
+
+const P_SPEED    = numParam('speed', 1, 0.25, 3);
+const P_PAL      = _params.get('palette') || 'sumi_washi';
+const P_MOTIF    = ['cycle', 'bamboo', 'mountains', 'plum', 'enso'].includes(_params.get('motif')) ? _params.get('motif') : 'cycle';
+const P_SPREAD   = numParam('inkSpread', 1, 0, 2);
+const P_HOLD     = Math.round(numParam('holdTime', 8, 4, 16));
+const P_SEAL     = (_params.get('sealStamp') ?? '1') !== '0';
+
+// [bgIn, bgOut, paperTop, paperBot, mount, fiber, ink, wash, blossom, seal]
+const PALETTES = {
+  sumi_washi:  ['201d18','0c0b0a','dad0ba','c2b69c','7c6a52','988c76','181614','625e56','c45e68','c63426'].map(hex),
+  pine_soot:   ['182028','090d12','ccd2d4','b0babe','5e6e78','86949c','121c24','526670','b25a6a','bc3630'].map(hex),
+  moon_indigo: ['0f162a','050812','101930','0a1022','485c84','34466c','dae6fa','6e84ae','b0d0f8','da6044'].map(hex),
+  aged_silk:   ['261b12','100b08','ceb890','b2986e','745638','927a56','2c1c12','745c40','ba563c','b63a28'].map(hex),
+  mono:        ['141414','060606','141414','0b0b0b','6c6c6c','3e3e3e','eaeaea','828282','d2d2d2','f6f6f6'].map(hex),
+};
+const PAL = PALETTES[P_PAL] || PALETTES.sumi_washi;
+document.body.style.background = `rgb(${PAL[1][0]},${PAL[1][1]},${PAL[1][2]})`;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+const GLYPHS = [' ', '·', ':', '.', '░', '▒', '▓', '█'];
+const MOTIFS = ['bamboo', 'mountains', 'plum', 'enso'];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+let scrollX = 0, scrollY = 0, scrollW = 0, scrollH = 0;
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, step = 1.8) {
+  const n = Math.max(2, Math.min(200, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 28) {
+  for (let i = 0; i <= segs; i++) {
+    const g = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(g) * r, cy + Math.sin(g) * r, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 36) { arcB(cx, cy, r, 0, Math.PI * 2, col, a, segs); }
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m || !bCol[idx]) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], bAlpha[idx]);
+    ctx.fillText(String.fromCharCode(0x2800 | m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function setFont(size, weight = 700) {
+  ctx.font = `${weight} ${Math.max(8, Math.round(size))}px ${FONT_STACK}`;
+}
+
+function updateScrollBounds() {
+  const padX = W < 440 ? W * 0.05 : W * 0.12;
+  const padY = H * 0.075;
+  scrollX = padX;
+  scrollY = padY;
+  scrollW = Math.max(40, W - padX * 2);
+  scrollH = Math.max(40, H - padY * 2);
+}
+
+function paintBackdrop() {
+  if (W < 4 || H < 4) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, Math.hypot(W, H) * 0.65);
+  g.addColorStop(0, css(PAL[0], 1));
+  g.addColorStop(1, css(PAL[1], 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+
+  // Draw mulberry washi paper wash onto the backdrop canvas so #scene stays 100% pure text.
+  const pg = bctx.createLinearGradient(scrollX, scrollY, scrollX, scrollY + scrollH);
+  pg.addColorStop(0, css(PAL[2], 0.96));
+  pg.addColorStop(1, css(PAL[3], 0.96));
+  bctx.fillStyle = pg;
+  bctx.fillRect(scrollX, scrollY, scrollW, scrollH);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 34), 7, 14);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  const mw = ctx.measureText('M').width;
+  CW = mw > 0 ? mw : FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(24, Math.ceil(W / CW));
+  ROWS = Math.max(14, Math.ceil(H / CH));
+
+  backdrop.width = Math.round(W * dpr);
+  backdrop.height = Math.round(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlpha = new Float32Array(n);
+  }
+  bDirty.length = 0;
+  bMask.fill(0);
+  bAlpha.fill(0);
+
+  updateScrollBounds();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(document.body);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+// ─── Procedural Motifs & Logical Ink Grids ───────────────────────────────────
+const IW = 84, IH = 36;
+const ink = new Float32Array(IW * IH);
+const wet = new Float32Array(IW * IH);
+const tone = new Uint8Array(IW * IH);
+
+// Dedicated user capillary grid so 'C' clears user strokes cleanly without wiping the scroll motif
+const uInk = new Float32Array(IW * IH);
+const uWet = new Float32Array(IW * IH);
+let userStrokes = [];
+let userSeals = [];
+let nextSealGlyphIdx = 0;
+
+function sumiMotif(name, sd) {
+  const st = [], bl = [];
+  const r = (i) => hash(sd * 31.7 + i * 17.3);
+  const add = (pts, w, tn = 0, dry = 0.25) => st.push({ pts, w, tn, dry });
+
+  if (name === 'bamboo') {
+    const dx = 0.72 + (r(1) - 0.5) * 0.08;
+    add([[dx, 0.96, 0.6], [dx - 0.04, 0.62, 0.55], [dx - 0.07, 0.28, 0.45], [dx - 0.09, 0.08, 0.3]], 0.7, 1, 0.35);
+    const stalks = [{ x: 0.36, lean: 0.08, w: 1.05, n: 5 }, { x: 0.52, lean: -0.06, w: 0.85, n: 4 }];
+    stalks.forEach((s, si) => {
+      let cx = s.x + (r(10 + si) - 0.5) * 0.05;
+      let cy = 0.95;
+      for (let k = 0; k < s.n; k++) {
+        const ny = cy - (0.16 + r(20 + k + si * 7) * 0.04);
+        const nx = cx + s.lean * 0.22 + (r(30 + k + si * 5) - 0.5) * 0.025;
+        add([[cx, cy, 0.95], [lerp(cx, nx, 0.5), lerp(cy, ny, 0.5), 0.72], [nx, ny + 0.012, 0.95]], s.w * (1 - k * 0.08), 0, 0.22);
+        add([[nx - 0.022, ny + 0.008, 0.9], [nx + 0.022, ny + 0.006, 0.9]], 0.55, 0, 0.15);
+        if (k >= 1) {
+          const sd2 = (k + si) % 2 ? -1 : 1;
+          for (let l = 0; l < 3 + (k % 2); l++) {
+            const a = sd2 * (0.35 + l * 0.32 + r(50 + l + k * 9) * 0.18) - 0.47;
+            const ln = 0.11 + r(70 + l + k * 4) * 0.09;
+            const cc = Math.abs(Math.cos(a)) * ln * sd2;
+            const sn = Math.sin(a) * ln;
+            add([[nx, ny + 0.005, 0.95], [nx + cc * 0.5, ny + sn * 0.45 - 0.04, 0.85], [nx + cc, ny + sn * 0.6 + 0.04, 0.18]], 0.58, 0, 0.55);
+          }
+        }
+        cx = nx; cy = ny;
+      }
+    });
+    return { st, bl, seal: [0.84, 0.80] };
+  }
+
+  if (name === 'mountains') {
+    const far = [], mid = [];
+    for (let i = 0; i <= 14; i++) {
+      const u = 0.06 + (i / 14) * 0.88;
+      far.push([u, 0.56 - 0.18 * Math.exp(-(((u - 0.34) / 0.18) ** 2)) - 0.23 * Math.exp(-(((u - 0.68) / 0.22) ** 2)) + (r(100 + i) - 0.5) * 0.03, 0.62]);
+      mid.push([u, 0.68 - 0.27 * Math.exp(-(((u - 0.54) / 0.22) ** 2)) - 0.10 * Math.exp(-(((u - 0.18) / 0.12) ** 2)) + (r(120 + i) - 0.5) * 0.025, 0.78]);
+    }
+    add(far, 0.95, 1, 0.48);
+    add(mid, 1.0, 1, 0.32);
+    add([[0.06, 0.88, 0.5], [0.16, 0.76, 0.88], [0.28, 0.58, 0.96], [0.35, 0.63, 0.8], [0.46, 0.79, 0.52], [0.6, 0.88, 0.22]], 1.15, 0, 0.35);
+    add([[0.27, 0.6, 0.9], [0.22, 0.72, 0.7], [0.18, 0.83, 0.3]], 0.7, 0, 0.55);
+    add([[0.3, 0.61, 0.85], [0.37, 0.74, 0.55], [0.44, 0.85, 0.2]], 0.65, 0, 0.62);
+    add([[0.52, 0.76, 0.38], [0.88, 0.76, 0.2]], 0.45, 1, 0.6);
+    add([[0.58, 0.83, 0.32], [0.92, 0.83, 0.18]], 0.4, 1, 0.65);
+    add([[0.29, 0.59, 0.92], [0.31, 0.51, 0.85], [0.35, 0.47, 0.65]], 0.42, 0, 0.2);
+    add([[0.27, 0.51, 0.8], [0.37, 0.49, 0.72]], 0.4, 0, 0.5);
+    add([[0.29, 0.46, 0.8], [0.39, 0.44, 0.6]], 0.38, 0, 0.55);
+    return { st, bl, seal: [0.85, 0.80] };
+  }
+
+  if (name === 'plum') {
+    const main = [[0.08, 0.84, 1], [0.21, 0.68, 0.95], [0.32, 0.72, 0.88], [0.48, 0.52, 0.84], [0.64, 0.44, 0.76], [0.79, 0.29, 0.55], [0.89, 0.24, 0.28]];
+    add(main, 1.15, 0, 0.44);
+    const twigs = [
+      [[0.32, 0.71, 0.8], [0.39, 0.51, 0.68], [0.44, 0.33, 0.45], [0.5, 0.22, 0.22]],
+      [[0.48, 0.52, 0.75], [0.6, 0.59, 0.6], [0.71, 0.56, 0.32]],
+      [[0.64, 0.44, 0.7], [0.62, 0.26, 0.48], [0.67, 0.16, 0.22]],
+      [[0.21, 0.68, 0.72], [0.15, 0.49, 0.48], [0.22, 0.37, 0.24]],
+    ];
+    twigs.forEach((t) => add(t, 0.58, 0, 0.5));
+    const branches = [...twigs, main.slice(3)];
+    branches.forEach((t, ti) => {
+      t.forEach((p, pi) => {
+        if (!pi && ti < 4) return;
+        const count = pi === t.length - 1 ? 2 : 1;
+        for (let b = 0; b < count; b++) {
+          bl.push({
+            u: clamp(p[0] + (r(200 + ti * 13 + pi * 5 + b) - 0.5) * 0.06, 0.1, 0.92),
+            v: clamp(p[1] + (r(240 + ti * 11 + pi * 7 + b) - 0.5) * 0.06, 0.1, 0.88),
+            at: 0.55 + ((ti * 0.08 + pi * 0.03) % 0.42),
+            sz: 0.7 + r(280 + ti * 9 + pi + b) * 0.6,
+          });
+        }
+      });
+    });
+    return { st, bl, seal: [0.83, 0.80] };
+  }
+
+  const pts = [];
+  for (let i = 0; i <= 34; i++) {
+    const k = i / 34;
+    const a = -0.35 + k * Math.PI * 1.82;
+    const wb = 1 + 0.025 * Math.sin(k * 7.3 + sd) + 0.015 * Math.cos(k * 13.1);
+    const p = k < 0.12 ? lerp(0.88, 1, k / 0.12) : k < 0.62 ? 1 - (k - 0.12) * 0.18 : lerp(0.9, 0.16, (k - 0.62) / 0.38);
+    pts.push([0.5 + Math.cos(a) * 0.255 * wb, 0.49 + Math.sin(a) * 0.315 * wb, p]);
+  }
+  add(pts, 1.65, 0, 0.82);
+  return { st, bl, seal: [0.78, 0.79] };
+}
+
+function depositGrid(gridInk, gridWet, gridTone, u, v, w, p, tn, wetScale = 0.55) {
+  const gx = u * (IW - 1), gy = v * (IH - 1);
+  const rad = Math.max(0.65, w * (0.7 + p * 0.9));
+  const rc = Math.ceil(rad);
+  const ix = Math.round(gx), iy = Math.round(gy);
+  for (let dy = -rc; dy <= rc; dy++) {
+    const y = iy + dy;
+    if (y < 1 || y >= IH - 1) continue;
+    for (let dx = -rc; dx <= rc; dx++) {
+      const x = ix + dx;
+      if (x < 1 || x >= IW - 1) continue;
+      const d = Math.hypot(x - gx, (y - gy) * 1.15);
+      if (d > rad) continue;
+      const am = clamp(p * (1 - d / (rad + 0.01)) * (tn === 1 ? 0.58 : 0.95), 0, 1);
+      const i = y * IW + x;
+      if (am > gridInk[i]) {
+        gridInk[i] = Math.min(1, lerp(gridInk[i], am, 0.72));
+        if (gridTone) gridTone[i] = tn;
+      }
+      gridWet[i] = Math.min(1, gridWet[i] + am * wetScale);
+    }
+  }
+}
+
+let motifIdx = 0;
+let motifName = P_MOTIF === 'cycle' ? 'bamboo' : P_MOTIF;
+let seed = 1;
+let plan = sumiMotif(motifName, seed);
+let phase = 'painting';
+let cursor = 0;
+let holdElapsed = 0;
+let dissolve = 0;
+let sealed = false;
+let sealT = 0;
+let tSec = 0;
+
+function depositRange(c0, c1, bleed = 0) {
+  const n = plan.st.length;
+  for (let s = 0; s < n; s++) {
+    const z = plan.st[s];
+    const s0 = s / n, s1 = (s + 1) / n;
+    if (c1 <= s0 || c0 >= s1) continue;
+    const f0 = clamp((c0 - s0) / (s1 - s0), 0, 1);
+    const f1 = clamp((c1 - s0) / (s1 - s0), 0, 1);
+    const sg = z.pts.length - 1;
+    const steps = Math.max(4, Math.ceil((f1 - f0) * sg * 5));
+    for (let i = 0; i <= steps; i++) {
+      const f = lerp(f0, f1, i / steps);
+      const ps = f * sg;
+      const k = Math.min(sg - 1, Math.floor(ps));
+      const t = ps - k;
+      const a = z.pts[k], b = z.pts[k + 1];
+      const u = lerp(a[0], b[0], t);
+      const v = lerp(a[1], b[1], t);
+      const p = lerp(a[2], b[2], t);
+      if (z.dry > 0.4 && f > 0.65 && hash(u * 91 + v * 53 + i) < z.dry * (f - 0.5) * 0.7) continue;
+      depositGrid(ink, wet, tone, u, v, z.w, p, z.tn);
+      if (bleed > 0 && z.tn === 1) depositGrid(ink, wet, tone, u, Math.min(0.88, v + 0.045), z.w * 0.9, p * 0.35, 1);
+    }
+  }
+}
+
+function loadMotif(name, preProgress = 0) {
+  ink.fill(0); wet.fill(0); tone.fill(0);
+  seed += 1.37;
+  motifName = name;
+  plan = sumiMotif(name, seed);
+  phase = 'painting';
+  cursor = preProgress;
+  holdElapsed = 0;
+  dissolve = 0;
+  sealed = false;
+  sealT = 0;
+  if (preProgress > 0) depositRange(0, preProgress, 0.5);
+}
+
+loadMotif(motifName, P_MOTIF === 'cycle' || motifName === 'bamboo' ? 0.52 : 0.35);
+
+// ─── Interactive Play Mode (Freehand Washi Brush + Hanko Seals) ──────────────
+let interactive = false;
+let ptrX = 0, ptrY = 0, ptrIn = false;
+let ptrDown = false;
+let activeStroke = null;
+let lastU = 0, lastV = 0, lastPtrMs = 0;
+let brushVel = 0;
+let brushScale = 1.0;
+
+function toScrollUV(px, py) {
+  return {
+    u: (px - scrollX) / Math.max(1, scrollW),
+    v: (py - scrollY) / Math.max(1, scrollH),
+  };
+}
+function insideScroll(u, v) { return u >= 0.01 && u <= 0.99 && v >= 0.01 && v <= 0.99; }
+
+function setInteractive(active) {
+  interactive = !!active;
+  document.body.style.cursor = interactive ? 'none' : '';
+  if (!interactive) {
+    ptrDown = false;
+    activeStroke = null;
+  } else if (W > 0 && !ptrIn) {
+    ptrX = W * 0.5;
+    ptrY = H * 0.5;
+    ptrIn = true;
+  }
+}
+
+function stampUserSeal(px, py, preferredGlyph = null) {
+  const { u, v } = toScrollUV(px, py);
+  const cu = clamp(u, 0.06, 0.94);
+  const cv = clamp(v, 0.08, 0.92);
+  const glyph = preferredGlyph || (nextSealGlyphIdx++ % 2 === 0 ? '印' : '墨');
+  userSeals.push({ u: cu, v: cv, glyph, t: 0.01 });
+  if (userSeals.length > 24) userSeals.shift();
+}
+
+function clearUserArt() {
+  userStrokes = [];
+  userSeals = [];
+  uInk.fill(0);
+  uWet.fill(0);
+  activeStroke = null;
+}
+
+function addBrushPoint(u, v, vel) {
+  if (!activeStroke) return;
+  // Fast movement = crisp bristly dry kasure; slow movement = fuller wet ink bleed
+  const speedNorm = clamp(vel / 0.85, 0, 1);
+  const pressure = lerp(1.0, 0.24, speedNorm);
+  const dry = lerp(0.10, 0.92, speedNorm);
+  const w = (0.72 + pressure * 0.88) * brushScale;
+  const pt = [clamp(u, 0.01, 0.99), clamp(v, 0.01, 0.99), pressure, dry, w];
+
+  const prev = activeStroke.pts[activeStroke.pts.length - 1];
+  activeStroke.pts.push(pt);
+  if (activeStroke.pts.length > 240) activeStroke.pts.shift();
+
+  // Interpolate wet ink deposit along segment into the capillary grid
+  const dist = prev ? Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) : 0;
+  const steps = Math.max(1, Math.min(18, Math.ceil(dist * 75)));
+  const wetAmt = lerp(0.82, 0.14, speedNorm);
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps;
+    const iu = prev ? lerp(prev[0], pt[0], k) : pt[0];
+    const iv = prev ? lerp(prev[1], pt[1], k) : pt[1];
+    // Dry fast strokes leave authentic capillary bristle gaps
+    if (dry > 0.55 && hash(iu * 127 + iv * 73 + i) < (dry - 0.4) * 0.58) continue;
+    depositGrid(uInk, uWet, null, iu, iv, w * (1 - speedNorm * 0.25), pressure * lerp(0.95, 0.55, speedNorm), 0, wetAmt);
+  }
+}
+
+window.addEventListener('message', (ev) => {
+  if (ev.data && ev.data.type === 'interactive') {
+    setInteractive(!!ev.data.active);
+  }
+});
+
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+  if (ev.key === 'Escape' && interactive) {
+    setInteractive(false);
+    if (window.parent !== window) window.parent.postMessage({ type: 'exitInteractive' }, '*');
+    return;
+  }
+  if (ev.key === 'i' || ev.key === 'I') {
+    setInteractive(!interactive);
+    return;
+  }
+  if (!interactive) return;
+
+  if (ev.key === 'c' || ev.key === 'C') {
+    clearUserArt();
+  } else if (ev.key === 's' || ev.key === 'S') {
+    stampUserSeal(ptrIn ? ptrX : scrollX + scrollW * 0.82, ptrIn ? ptrY : scrollY + scrollH * 0.80);
+  }
+});
+
+window.addEventListener('pointermove', (ev) => {
+  ptrX = ev.clientX;
+  ptrY = ev.clientY;
+  ptrIn = true;
+  if (!interactive || !ptrDown) return;
+
+  const { u, v } = toScrollUV(ptrX, ptrY);
+  const now = performance.now();
+  const dt = Math.max(0.008, (now - lastPtrMs) / 1000);
+  const dist = Math.hypot(u - lastU, v - lastV);
+  if (dist < 0.003) return;
+  const rawVel = dist / dt;
+  brushVel = lerp(brushVel, rawVel, 0.45);
+  lastU = u; lastV = v; lastPtrMs = now;
+  if (insideScroll(u, v)) addBrushPoint(u, v, brushVel);
+});
+
+window.addEventListener('pointerdown', (ev) => {
+  if (!interactive) return;
+  ptrX = ev.clientX;
+  ptrY = ev.clientY;
+  ptrIn = true;
+  if (ev.button === 2) {
+    stampUserSeal(ptrX, ptrY, '印');
+    return;
+  }
+  if (ev.button !== 0) return;
+  const { u, v } = toScrollUV(ptrX, ptrY);
+  if (!insideScroll(u, v)) return;
+  ptrDown = true;
+  lastU = u; lastV = v; lastPtrMs = performance.now();
+  brushVel = 0.04;
+  activeStroke = { pts: [], seed: Math.random() * 1000 };
+  userStrokes.push(activeStroke);
+  if (userStrokes.length > 60) userStrokes.shift();
+  addBrushPoint(u, v, brushVel);
+});
+
+window.addEventListener('pointerup', () => {
+  ptrDown = false;
+  activeStroke = null;
+});
+window.addEventListener('pointerleave', () => {
+  ptrIn = false;
+  ptrDown = false;
+  activeStroke = null;
+});
+window.addEventListener('contextmenu', (ev) => {
+  if (interactive) ev.preventDefault();
+});
+window.addEventListener('wheel', (ev) => {
+  if (!interactive) return;
+  ev.preventDefault();
+  brushScale = clamp(brushScale + (ev.deltaY < 0 ? 0.12 : -0.12), 0.5, 2.2);
+}, { passive: false });
+
+// ─── Simulation Update & Pure-Text Render ────────────────────────────────────
+function diffuseGrid(gInk, gWet, gTone, dt) {
+  for (let y = 1; y < IH - 1; y++) {
+    for (let x = 1; x < IW - 1; x++) {
+      const i = y * IW + x;
+      const w = gWet[i];
+      if (w <= 0.025) continue;
+      const v = gInk[i];
+      if (v > 0.05 && P_SPREAD > 0.01) {
+        const d = w * P_SPREAD * 0.24 * dt;
+        const hAmt = v * d * 0.32;
+        const vAmt = v * d * 0.18;
+        const nb = [[-1, hAmt], [1, hAmt], [-IW, vAmt], [IW, vAmt]];
+        for (let k = 0; k < 4; k++) {
+          const idx = i + nb[k][0];
+          const am = nb[k][1];
+          if (am > gInk[idx]) {
+            gInk[idx] = Math.min(0.95, gInk[idx] + am);
+            if (gTone) gTone[idx] = gTone[i];
+          }
+        }
+      }
+      gWet[i] = w * Math.max(0, 1 - dt * 0.36);
+    }
+  }
+}
+
+function update(dt) {
+  tSec += dt;
+  brushVel *= Math.exp(-dt * 6);
+
+  diffuseGrid(ink, wet, tone, dt);
+  diffuseGrid(uInk, uWet, null, dt);
+
+  if (sealT > 0) sealT = Math.min(1, sealT + dt * 1.4);
+  for (let i = 0; i < userSeals.length; i++) {
+    if (userSeals[i].t < 1) userSeals[i].t = Math.min(1, userSeals[i].t + dt * 1.45);
+  }
+
+  if (phase === 'painting') {
+    const prev = cursor;
+    cursor = Math.min(1, cursor + dt * (motifName === 'enso' ? 0.26 : 0.16));
+    depositRange(prev, cursor, 0.2);
+    if (cursor >= 1) {
+      if (P_SEAL) { sealed = true; sealT = 0.01; }
+      phase = 'holding';
+      holdElapsed = 0;
+    }
+  } else if (phase === 'holding') {
+    // Pause auto-rinse while interactive so the user's strokes aren't wiped mid-painting
+    if (!interactive && (holdElapsed += dt) >= P_HOLD) {
+      phase = 'dissolving';
+      dissolve = 0;
+    }
+  } else {
+    if (interactive) {
+      phase = 'holding';
+      holdElapsed = 0;
+      return;
+    }
+    dissolve += dt * 0.38;
+    const f = Math.max(0, 1 - dt * 1.25);
+    for (let i = 0; i < ink.length; i++) {
+      ink[i] *= f * (0.985 + hash(i + tSec * 4) * 0.02);
+      uInk[i] *= f * (0.985 + hash(i + tSec * 4.3) * 0.02);
+    }
+    if (dissolve >= 1) {
+      if (P_MOTIF === 'cycle') motifIdx = (motifIdx + 1) % MOTIFS.length;
+      userStrokes = [];
+      userSeals = [];
+      uInk.fill(0); uWet.fill(0);
+      loadMotif(P_MOTIF === 'cycle' ? MOTIFS[motifIdx] : P_MOTIF, 0);
+    }
+  }
+}
+
+function renderSeal(hx, hy, hf, glyph, rippleT, alpha) {
+  if (rippleT > 0 && rippleT < 0.99) {
+    circleB(hx, hy, hf * (1 + rippleT * 1.45), PAL[9], (1 - rippleT) * 0.65 * alpha, 24);
+  }
+  lineB(hx - hf, hy - hf, hx + hf, hy - hf, PAL[9], 0.95 * alpha);
+  lineB(hx + hf, hy - hf, hx + hf, hy + hf, PAL[9], 0.95 * alpha);
+  lineB(hx + hf, hy + hf, hx - hf, hy + hf, PAL[9], 0.95 * alpha);
+  lineB(hx - hf, hy + hf, hx - hf, hy - hf, PAL[9], 0.95 * alpha);
+  setFont(Math.max(10, hf * 1.35), 700);
+  ctx.fillStyle = css(PAL[9], 0.95 * alpha);
+  ctx.fillText(glyph, hx, hy + 0.5);
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const px = scrollX, py = scrollY, sw = scrollW, sh = scrollH;
+  const cw = sw / IW, ch = sh / IH;
+  const af = phase === 'dissolving' ? clamp(1 - dissolve * 0.92, 0, 1) : 1;
+
+  // Hanging silk cords + top nail
+  lineB(W * 0.5, H * 0.018, px + sw * 0.24, py, PAL[4], 0.72);
+  lineB(W * 0.5, H * 0.018, px + sw * 0.76, py, PAL[4], 0.72);
+  circleB(W * 0.5, H * 0.018, 2.5, PAL[9], 0.85, 12);
+
+  // Sparse mulberry washi fiber grain
+  setFont(FS * 0.82, 400);
+  const fibers = "·,'-~";
+  for (let r = 0; r < IH; r += 2) {
+    for (let c = 0; c < IW; c += 3) {
+      const h = hash(r * 131 + c * 47 + 7);
+      if (h > 0.74) {
+        ctx.fillStyle = css(PAL[5], 0.22 + (h - 0.74) * 0.4);
+        ctx.fillText(fibers[Math.floor(h * 19) % 5], px + (c + 0.5) * cw, py + (r + 0.5) * ch);
+      }
+    }
+  }
+
+  // Wooden scroll rollers & silk side borders
+  setFont(Math.max(9, FS), 400);
+  ctx.fillStyle = css(PAL[4], 0.78);
+  const roller = '╞' + '═'.repeat(Math.max(2, Math.floor(sw / (CW * 0.9)) - 2)) + '╡';
+  ctx.fillText(roller, W * 0.5, py);
+  ctx.fillText(roller, W * 0.5, py + sh);
+  const vr = Math.max(4, Math.floor(sh / CH));
+  for (let i = 1; i < vr; i++) {
+    const y = py + (i / vr) * sh;
+    ctx.fillText('│', px, y);
+    ctx.fillText('│', px + sw, y);
+  }
+
+  // Logical capillary wet ink-wash grid (generative + user ink combined)
+  setFont(Math.min(cw * 1.65, ch * 1.15), 400);
+  for (let y = 0; y < IH; y++) {
+    for (let c = 0; c < IW; c++) {
+      const i = y * IW + c;
+      const d = Math.max(ink[i], uInk[i]);
+      if (d <= 0.08) continue;
+      const isUser = uInk[i] > ink[i];
+      const col = (!isUser && tone[i] === 1) ? PAL[7] : PAL[6];
+      ctx.fillStyle = css(col, (0.28 + d * 0.7) * af);
+      ctx.fillText(GLYPHS[clamp(Math.floor(d * 7), 1, 7)], px + (c + 0.5) * cw, py + (y + 0.5) * ch);
+    }
+  }
+
+  // Multi-bristle calligraphic motif strokes + kasure dry splits
+  const nS = plan.st.length;
+  for (let s = 0; s < nS; s++) {
+    const z = plan.st[s];
+    const s0 = s / nS, s1 = (s + 1) / nS;
+    if (cursor <= s0) continue;
+    const sg = z.pts.length - 1;
+    const mS = clamp((cursor - s0) / (s1 - s0), 0, 1) * sg;
+    const col = z.tn === 1 ? PAL[7] : PAL[6];
+    const brs = Math.max(3, Math.round(2 + z.w * 3.2));
+    for (let k = 0; k < sg && k < mS; k++) {
+      const a = z.pts[k], b = z.pts[k + 1];
+      const t = Math.min(1, mS - k);
+      const x0 = px + a[0] * sw, y0 = py + a[1] * sh;
+      const x1 = px + lerp(a[0], b[0], t) * sw, y1 = py + lerp(a[1], b[1], t) * sh;
+      const ln = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const nx = -(y1 - y0) / ln, ny = (x1 - x0) / ln;
+      const f = (k + t) / sg;
+      const pr = lerp(a[2], b[2], t);
+      for (let br = 0; br < brs; br++) {
+        if (z.dry > 0.35 && f > 0.58 && hash(s * 97 + k * 23 + br * 7) < z.dry * (f - 0.45) * 1.1) continue;
+        const off = (br / (brs - 1) - 0.5) * z.w * Math.min(W, H) * 0.011 * (0.45 + pr * 0.75 + z.dry * f * 0.75);
+        lineB(x0 + nx * off, y0 + ny * off, x1 + nx * off, y1 + ny * off, col, (0.42 + pr * 0.55) * af, 1.9);
+      }
+    }
+  }
+
+  // Freehand user ink strokes with velocity-sensitive dry-brush taper
+  for (let si = 0; si < userStrokes.length; si++) {
+    const st = userStrokes[si];
+    const pts = st.pts;
+    if (pts.length === 1) {
+      const p0 = pts[0];
+      circleB(px + p0[0] * sw, py + p0[1] * sh, Math.max(2, p0[4] * 3.5), PAL[6], 0.88 * af, 10);
+      continue;
+    }
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const x0 = px + a[0] * sw, y0 = py + a[1] * sh;
+      const x1 = px + b[0] * sw, y1 = py + b[1] * sh;
+      const ln = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const nx = -(y1 - y0) / ln, ny = (x1 - x0) / ln;
+      const pr = (a[2] + b[2]) * 0.5;
+      const dry = (a[3] + b[3]) * 0.5;
+      const w = (a[4] + b[4]) * 0.5;
+      const brs = Math.max(3, Math.round(3 + w * 3.4));
+      for (let br = 0; br < brs; br++) {
+        // Fast strokes open bristly kasure gaps along outer hairs
+        const edge = Math.abs((br / (brs - 1)) - 0.5) * 2;
+        if (dry > 0.35 && hash(st.seed + k * 29 + br * 11) < dry * (0.35 + edge * 0.72)) continue;
+        const off = (br / (brs - 1) - 0.5) * w * Math.min(W, H) * 0.012 * (0.5 + pr * 0.55 + dry * 0.9);
+        lineB(x0 + nx * off, y0 + ny * off, x1 + nx * off, y1 + ny * off, PAL[6], (0.38 + pr * 0.58) * af, 1.8);
+      }
+    }
+  }
+
+  // Blossom accents
+  for (let i = 0; i < plan.bl.length; i++) {
+    const b = plan.bl[i];
+    if (cursor < b.at) continue;
+    const bx = px + b.u * sw, by = py + b.v * sh;
+    circleB(bx, by, Math.max(2.5, b.sz * Math.min(W, H) * 0.011), PAL[8], 0.88 * af, 10);
+    setFont(FS * 0.9, 700);
+    ctx.fillStyle = css(PAL[8], 0.92 * af);
+    ctx.fillText('✦', bx, by);
+  }
+
+  // Generative hanko seal
+  const hf = Math.max(9, Math.min(W, H) * 0.032);
+  if (sealed || (cursor >= 0.99 && P_SEAL)) {
+    renderSeal(px + plan.seal[0] * sw, py + plan.seal[1] * sh, hf, '印', sealT, af);
+  }
+
+  // User-stamped vermilion hanko seals
+  for (let i = 0; i < userSeals.length; i++) {
+    const us = userSeals[i];
+    renderSeal(px + us.u * sw, py + us.v * sh, hf * 0.92, us.glyph, us.t, af);
+  }
+
+  // Rain-rinse dissolve streaks
+  if (phase === 'dissolving') {
+    for (let i = 0; i < 22; i++) {
+      const rx = px + hash(i * 41.3 + Math.floor(tSec * 2)) * sw;
+      const ry = py + ((dissolve * 1.6 + hash(i * 19.7)) % 1) * sh;
+      lineB(rx, ry, rx, Math.min(py + sh, ry + sh * 0.14), PAL[7], 0.32 * (1 - dissolve));
+    }
+  }
+
+  // Interactive Play Mode pure-text brush tip reticle & bottom-right hint
+  if (interactive) {
+    if (ptrIn) {
+      const rTip = Math.max(5, (ptrDown ? lerp(11, 6, clamp(brushVel / 0.85, 0, 1)) : 8) * brushScale);
+      const retCol = ptrDown ? PAL[9] : PAL[6];
+      circleB(ptrX, ptrY, rTip, retCol, 0.85, 16);
+      setDot(ptrX, ptrY, PAL[9], 0.96);
+      lineB(ptrX - rTip - 4, ptrY, ptrX - rTip + 1, ptrY, retCol, 0.65, 1.8);
+      lineB(ptrX + rTip - 1, ptrY, ptrX + rTip + 4, ptrY, retCol, 0.65, 1.8);
+      lineB(ptrX, ptrY - rTip - 4, ptrX, ptrY - rTip + 1, retCol, 0.65, 1.8);
+      lineB(ptrX, ptrY + rTip - 1, ptrX, ptrY + rTip + 4, retCol, 0.65, 1.8);
+    }
+    setFont(Math.max(10, FS * 0.92), 400);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    const hint = `INTERACTIVE · [Drag] Brush ${brushScale.toFixed(1)}× · [R-Click/S] Seal · [C] Clear · [I/Esc] Exit`;
+    ctx.fillStyle = css(PAL[4], 0.92);
+    ctx.fillText(hint, W - Math.max(12, CW * 1.5), H - Math.max(8, CH * 0.55));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+  }
+
+  flushBraille();
+}
+
+// ─── Loop & Delayed Start ────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) * P_SPEED : 0.016 * P_SPEED;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+{
+  "id": "ant_farm",
+  "name": "Subterranean Ant Colony",
+  "description": "Cross-section glass-walled formicarium with layered soil strata, swaying surface grass, and an excavated spoil mound. Autonomous worker ants excavate curved 2x4 Braille-edged shafts connecting a queen's chamber, pulsing nursery, and seed granary using simple pheromone trails and state machines.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Controls ant walking pace, digging rhythm, and pheromone decay rate.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Selects soil strata minerals, formicarium wood frame, and pheromone glow.",
+      "options": [
+        "terracotta",
+        "obsidian_sand",
+        "ochre_clay",
+        "moss_amber",
+        "mono"
+      ],
+      "defaultValue": "terracotta"
+    },
+    {
+      "key": "antCount",
+      "type": "range",
+      "label": "Ant Count",
+      "description": "Sets the number of active worker ants foraging and excavating tunnels.",
+      "min": 10,
+      "max": 36,
+      "step": 2,
+      "defaultValue": 22,
+      "integer": true
+    },
+    {
+      "key": "digRate",
+      "type": "range",
+      "label": "Dig Rate",
+      "description": "Controls how aggressively workers excavate new shafts and chambers.",
+      "min": 0.3,
+      "max": 2.5,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "strataDetail",
+      "type": "range",
+      "label": "Strata Detail",
+      "description": "Adjusts geological band contrast and pebble speck texture in soil.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "showPheromones",
+      "type": "select",
+      "label": "Pheromone Trails",
+      "description": "Shows subtle glowing home and food scent trails inside carved tunnels.",
+      "options": [
+        0,
+        1
+      ],
+      "defaultValue": 1
+    }
+  ]
+}

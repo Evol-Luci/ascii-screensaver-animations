@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2AM Neon Laundromat</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #050909;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// 2AM Neon Laundromat — 100% pure-text foreground (ASCII + 2x4 Braille).
+//
+// - Brushed-steel box-drawing front-loading washers with 2x4 Braille glass portholes,
+//   cycling through WASH, RINSE, SPIN (with cabinet shake), and IDLE.
+// - Flickering fluorescent ceiling tubes, OPEN 24H / WASH·DRY neon signage, vending glow.
+// - Real-time wall clock displaying actual local Date() hands + HH:MM:SS digital readout.
+// - Hour-aware streetfront window sky glow & passing car headlight traffic cadence.
+// - Optional procedural Web Audio (toggle with M, off by default):
+//   * Soft 120 Hz fluorescent ballast hum + 60 Hz undertone modulated by lamp gain
+//   * Rhythmic bandpass-filtered noise drum slosh synced to washer drum rotation phase
+//   * Distant rain-on-glass filtered noise when rain is enabled
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+const { sin, cos, floor: flr, ceil, abs, min, max, hypot, round: rnd, PI } = Math;
+const TAU = PI * 2;
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? (v < lo ? lo : v > hi ? hi : v) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function selParam(name, allowed, fallback) {
+  const raw = _params.get(name);
+  return allowed.includes(raw) ? raw : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rgba(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = sin(n * 127.1 + 311.7) * 43758.5453123; return s - flr(s); }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function hx(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function luma(c) { const y = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; return [y, y, y]; }
+
+const PALETTE_NAMES = ['fluorescent_mint', 'sodium_amber', 'neon_pink', 'midnight_blue', 'mono'];
+const P_SPEED    = numParam('speed', 1, 0.25, 3);
+const P_PAL      = selParam('palette', PALETTE_NAMES, 'fluorescent_mint');
+const P_MACHINES = clamp(rnd(numParam('machines', 4, 3, 5)), 3, 5);
+const P_FLICKER  = numParam('flicker', 0.35, 0, 1);
+const P_TRAFFIC  = numParam('trafficRate', 0.65, 0, 1.5);
+const P_RAIN     = (_params.get('rain') ?? '1') === '0' ? 0 : 1;
+
+function makePalettes(keys, rows) {
+  const out = {};
+  for (const [name, vals] of Object.entries(rows)) {
+    const p = { bg: vals[0] };
+    keys.forEach((k, i) => { p[k] = hx(vals[i + 1]); });
+    out[name] = p;
+  }
+  return out;
+}
+
+const PALETTES = makePalettes(['tb', 'sl', 'nn', 'bm', 'vd', 'tA', 'tB', 'cl', 'fm', 'rn'], {
+  fluorescent_mint: ['#050909', '#b2ffe0', '#94aeaa', '#ff7692', '#ffe8b0', '#6ad6ff', '#3c5652', '#182626', '#c4e8e0', '#e4fff8', '#92ccc6'],
+  sodium_amber:     ['#090604', '#ffd690', '#ac9880', '#ff7248', '#fff4d2', '#76e2c6', '#583e2a', '#241812', '#f2cc9e', '#fff0d8', '#d2ae84'],
+  neon_pink:        ['#09050b', '#ffa8e2', '#a292b2', '#62f6ff', '#ffe0f6', '#ffc462', '#4e3056', '#1e1224', '#f6b8e8', '#ffe8f8', '#c69eda'],
+  midnight_blue:    ['#040710', '#94d0ff', '#849aba', '#ff88a4', '#e8f4ff', '#8effd4', '#2c3e5c', '#121a2c', '#acd4fc', '#e4f2ff', '#8ab6ea'],
+  mono:             ['#070707', '#e8e8e8', '#9e9e9e', '#ffffff', '#f4f4f4', '#c6c6c6', '#4e4e4e', '#1c1c1c', '#d4d4d4', '#f4f4f4', '#b2b2b2'],
+});
+const P = PALETTES[P_PAL] || PALETTES.fluorescent_mint;
+const IS_MONO = P_PAL === 'mono';
+document.body.style.background = P.bg;
+
+// ─── Hour-Aware Window Sky Glow & Traffic Cadence ────────────────────────────
+const SKY_STOPS = [
+  { h:  0.0, top: [ 10,  16,  34], hor: [ 24,  34,  62], a: 0.24, traf: 0.62 }, // Deep midnight
+  { h:  4.5, top: [ 12,  18,  38], hor: [ 36,  32,  58], a: 0.26, traf: 0.65 }, // Quiet pre-dawn
+  { h:  6.2, top: [ 44,  42,  78], hor: [204, 122,  94], a: 0.34, traf: 1.05 }, // Soft amber/rose dawn
+  { h:  8.5, top: [ 92, 126, 158], hor: [176, 186, 194], a: 0.32, traf: 1.32 }, // Morning daylight
+  { h: 13.0, top: [110, 146, 178], hor: [188, 200, 208], a: 0.30, traf: 1.38 }, // Muted midday
+  { h: 16.5, top: [ 88, 114, 150], hor: [192, 158, 134], a: 0.30, traf: 1.32 }, // Late afternoon
+  { h: 18.8, top: [ 46,  42,  82], hor: [198, 108,  92], a: 0.36, traf: 1.15 }, // Amber-indigo dusk
+  { h: 21.0, top: [ 16,  22,  48], hor: [ 42,  36,  72], a: 0.28, traf: 0.85 }, // Evening blue
+  { h: 24.0, top: [ 10,  16,  34], hor: [ 24,  34,  62], a: 0.24, traf: 0.62 }, // Wrap midnight
+];
+
+function sampleDaylight(dateObj) {
+  const hf = dateObj.getHours() + dateObj.getMinutes() / 60 + dateObj.getSeconds() / 3600;
+  let i = 0;
+  while (i < SKY_STOPS.length - 2 && hf > SKY_STOPS[i + 1].h) i++;
+  const s0 = SKY_STOPS[i], s1 = SKY_STOPS[i + 1];
+  const k = clamp((hf - s0.h) / max(0.001, s1.h - s0.h), 0, 1);
+  let top = mix(s0.top, s1.top, k);
+  let hor = mix(s0.hor, s1.hor, k);
+  if (IS_MONO) { top = luma(top); hor = luma(hor); }
+  return { top, hor, a: lerp(s0.a, s1.a, k), traf: lerp(s0.traf, s1.traf, k) };
+}
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BBIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+const WST = ['WASH', 'RINSE', 'SPIN', 'IDLE'];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlp = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const k = bDirty[i];
+    bMask[k] = 0; bCol[k] = null; bAlp[k] = 0;
+  }
+  bDirty.length = 0;
+}
+
+function setDot(x, y, c, a) {
+  if (x < 0 || x >= W || y < 0 || y >= H || a <= 0.02) return;
+  const sx = flr((x / CW) * 2), sy = flr((y / CH) * 4);
+  const col = sx >> 1, row = sy >> 2;
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+  const k = row * COLS + col;
+  if (bMask[k] === 0) bDirty.push(k);
+  bMask[k] |= BBIT[sx & 1][sy & 3];
+  if (a >= bAlp[k]) { bCol[k] = c; bAlp[k] = a; }
+}
+
+function lineB(x0, y0, x1, y1, c, a) {
+  const n = max(2, ceil(hypot(x1 - x0, y1 - y0) / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), c, a);
+  }
+}
+
+function arcB(cx, cy, r, a0, a1, c, a, s = 48) {
+  for (let i = 0; i <= s; i++) {
+    const g = lerp(a0, a1, i / s);
+    setDot(cx + cos(g) * r, cy + sin(g) * r, c, a);
+  }
+}
+
+function circleB(cx, cy, r, c, a, s = 72) {
+  arcB(cx, cy, r, 0, TAU, c, a, s);
+}
+
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const k = bDirty[i], m = bMask[k];
+    if (!m) continue;
+    const col = k % COLS, row = (k - col) / COLS;
+    ctx.fillStyle = rgba(bCol[k], bAlp[k]);
+    ctx.fillText(String.fromCharCode(0x2800 + m), (col + 0.5) * CW, (row + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+// ─── Procedural Web Audio (Lazy on M key, off by default) ────────────────────
+let audioCtx = null;
+let audioMaster = null;
+let audioOn = false;
+let humGain = null;
+let sloshGain = null;
+let sloshFilter = null;
+let spinGain = null;
+let rainGain = null;
+
+function ensureAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = new AC();
+      audioMaster = audioCtx.createGain();
+      audioMaster.gain.value = 0.0001;
+      audioMaster.connect(audioCtx.destination);
+
+      // 1) Soft 120 Hz fluorescent ballast hum + gentle 60 Hz undertone
+      humGain = audioCtx.createGain();
+      humGain.gain.value = 0.04;
+      const humLp = audioCtx.createBiquadFilter();
+      humLp.type = 'lowpass';
+      humLp.frequency.value = 260;
+      const osc120 = audioCtx.createOscillator();
+      osc120.type = 'sawtooth';
+      osc120.frequency.value = 120;
+      const g120 = audioCtx.createGain();
+      g120.gain.value = 0.35;
+      const osc60 = audioCtx.createOscillator();
+      osc60.type = 'sine';
+      osc60.frequency.value = 60;
+      const g60 = audioCtx.createGain();
+      g60.gain.value = 0.65;
+      osc120.connect(g120); g120.connect(humLp);
+      osc60.connect(g60); g60.connect(humLp);
+      humLp.connect(humGain);
+      humGain.connect(audioMaster);
+      osc120.start();
+      osc60.start();
+
+      // Shared 2-second looping noise buffer for slosh / spin / rain
+      const len = audioCtx.sampleRate * 2;
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.08 * white) / 1.08;
+        data[i] = white * 0.45 + lastOut * 1.4;
+      }
+
+      // 2) Rhythmic bandpass-filtered noise drum slosh synced to washer RPM/phase
+      const sloshSrc = audioCtx.createBufferSource();
+      sloshSrc.buffer = buf;
+      sloshSrc.loop = true;
+      sloshFilter = audioCtx.createBiquadFilter();
+      sloshFilter.type = 'bandpass';
+      sloshFilter.frequency.value = 460;
+      sloshFilter.Q.value = 1.6;
+      sloshGain = audioCtx.createGain();
+      sloshGain.gain.value = 0.001;
+      sloshSrc.connect(sloshFilter);
+      sloshFilter.connect(sloshGain);
+      sloshGain.connect(audioMaster);
+      sloshSrc.start();
+
+      // Subtle high-RPM spin cycle hum
+      const spinSrc = audioCtx.createBufferSource();
+      spinSrc.buffer = buf;
+      spinSrc.loop = true;
+      const spinBp = audioCtx.createBiquadFilter();
+      spinBp.type = 'bandpass';
+      spinBp.frequency.value = 210;
+      spinBp.Q.value = 2.8;
+      spinGain = audioCtx.createGain();
+      spinGain.gain.value = 0.001;
+      spinSrc.connect(spinBp);
+      spinBp.connect(spinGain);
+      spinGain.connect(audioMaster);
+      spinSrc.start();
+
+      // 3) Distant rain-on-glass filtered noise
+      const rainSrc = audioCtx.createBufferSource();
+      rainSrc.buffer = buf;
+      rainSrc.loop = true;
+      const rainHp = audioCtx.createBiquadFilter();
+      rainHp.type = 'highpass';
+      rainHp.frequency.value = 950;
+      const rainLp = audioCtx.createBiquadFilter();
+      rainLp.type = 'lowpass';
+      rainLp.frequency.value = 3400;
+      rainGain = audioCtx.createGain();
+      rainGain.gain.value = 0.001;
+      rainSrc.connect(rainHp);
+      rainHp.connect(rainLp);
+      rainLp.connect(rainGain);
+      rainGain.connect(audioMaster);
+      rainSrc.start();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function setAudioEnabled(on) {
+  audioOn = !!on;
+  if (audioOn) {
+    if (!ensureAudio()) { audioOn = false; return; }
+    try {
+      const now = audioCtx.currentTime;
+      audioMaster.gain.cancelScheduledValues(now);
+      audioMaster.gain.setTargetAtTime(0.42, now, 0.12);
+    } catch (_) {}
+  } else if (audioCtx && audioMaster) {
+    try {
+      const now = audioCtx.currentTime;
+      audioMaster.gain.cancelScheduledValues(now);
+      audioMaster.gain.setTargetAtTime(0.0001, now, 0.08);
+    } catch (_) {}
+  }
+}
+
+function updateAudio(lampGain) {
+  if (!audioOn || !audioCtx || audioCtx.state !== 'running') return;
+  try {
+    const now = audioCtx.currentTime;
+    // Fluorescent hum dips with ballast flicker
+    humGain.gain.setTargetAtTime(0.022 + lampGain * 0.042, now, 0.03);
+
+    // Drum slosh synced to active WASH/RINSE machine phases
+    let sloshSum = 0, freqSum = 0, sloshCnt = 0, spinCnt = 0;
+    for (let i = 0; i < P_MACHINES; i++) {
+      const m = machines[i];
+      if (m.st <= 1) {
+        const pulse = 0.25 + 0.75 * abs(sin(m.ph * 0.5));
+        sloshSum += pulse * (m.st === 1 ? 1.15 : 0.9);
+        freqSum += (m.st === 1 ? 580 : 390) + 140 * sin(m.ph);
+        sloshCnt++;
+      } else if (m.st === 2) {
+        spinCnt++;
+      }
+    }
+    const targetSlosh = sloshCnt > 0 ? clamp(sloshSum / P_MACHINES, 0, 1) * 0.14 : 0.0005;
+    const targetFreq = sloshCnt > 0 ? clamp(freqSum / sloshCnt, 260, 820) : 440;
+    sloshGain.gain.setTargetAtTime(targetSlosh, now, 0.06);
+    sloshFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+
+    const targetSpin = spinCnt > 0 ? clamp(spinCnt / P_MACHINES, 0, 1) * 0.10 : 0.0005;
+    spinGain.gain.setTargetAtTime(targetSpin, now, 0.12);
+
+    const targetRain = P_RAIN === 1 ? 0.085 + 0.015 * sin(t * 0.7) : 0.0005;
+    rainGain.gain.setTargetAtTime(targetRain, now, 0.18);
+  } catch (_) {}
+}
+
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (ev.key === 'm' || ev.key === 'M') setAudioEnabled(!audioOn);
+});
+
+// ─── Resize ──────────────────────────────────────────────────────────────────
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = min(window.devicePixelRatio || 1, 2);
+  FS = clamp(rnd(min(W, H) / 36), 7, 15);
+  ctx.font = `700 ${FS}px ${FONT}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = max(24, ceil(W / CW));
+  ROWS = max(14, ceil(H / CH));
+
+  backdrop.width = rnd(W * dpr);
+  backdrop.height = rnd(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = rnd(W * dpr);
+  canvas.height = rnd(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlp = new Float32Array(n);
+  } else {
+    bMask.fill(0);
+    bAlp.fill(0);
+  }
+  bDirty.length = 0;
+}
+
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(resize);
+  ro.observe(document.body);
+}
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W >= 4) resize(); });
+}
+
+// ─── Simulation State (deterministic persistent raindrops & skyline) ─────────
+let t = 0;
+let carX = -1;
+let carTimer = 5;
+let stutter = 0;
+let gn = 1;
+const machines = [0, 1, 2, 3, 4].map((i) => ({ st: i % 4, ph: i * 1.4, tm: 8 + i * 3.5 }));
+const drops = Array.from({ length: 44 }, (_, i) => ({
+  x: hash(i * 4.7),
+  y: hash(i * 9.3),
+  s: 0.45 + hash(i * 2.1) * 0.65,
+}));
+const skyline = Array.from({ length: 16 }, (_, i) => 0.12 + hash(i * 8.3) * 0.38);
+
+function paintBackdrop(sky, bOn, bX) {
+  bctx.fillStyle = P.bg;
+  bctx.fillRect(0, 0, W, H);
+
+  // Subtle hour-aware sky tint inside streetfront window area
+  const fY = H * 0.66, wT = H * 0.17, wB = fY - H * 0.02;
+  const wL = W * 0.04, wR = W * 0.80;
+  const sg = bctx.createLinearGradient(0, wT, 0, wB);
+  sg.addColorStop(0, rgba(sky.top, sky.a * 0.85));
+  sg.addColorStop(1, rgba(sky.hor, sky.a));
+  bctx.fillStyle = sg;
+  bctx.fillRect(wL, wT, wR - wL, wB - wT);
+
+  // Overhead fluorescent ceiling wash
+  const g1 = bctx.createRadialGradient(W * 0.48, H * 0.08, 4, W * 0.48, H * 0.08, W * 0.68);
+  g1.addColorStop(0, rgba(P.tb, 0.28 * gn));
+  g1.addColorStop(0.55, rgba(P.tA, 0.16 * gn));
+  g1.addColorStop(1, rgba(P.tB, 0.04));
+  bctx.fillStyle = g1;
+  bctx.fillRect(0, 0, W, H);
+
+  // Right-edge vending glow bleed
+  const g2 = bctx.createRadialGradient(W * 0.91, H * 0.44, 4, W * 0.91, H * 0.44, W * 0.28);
+  g2.addColorStop(0, rgba(P.vd, 0.28));
+  g2.addColorStop(1, rgba(P.vd, 0));
+  bctx.fillStyle = g2;
+  bctx.fillRect(0, 0, W, H);
+
+  // Passing headlight radial bloom
+  if (bOn) {
+    const g3 = bctx.createRadialGradient(bX, H * 0.54, 4, bX, H * 0.54, W * 0.34);
+    g3.addColorStop(0, rgba(P.bm, 0.24));
+    g3.addColorStop(1, rgba(P.bm, 0));
+    bctx.fillStyle = g3;
+    bctx.fillRect(0, 0, W, H);
+  }
+}
+
+function update(dt, sky) {
+  t += dt;
+  for (let i = 0; i < machines.length; i++) {
+    const m = machines[i];
+    m.tm -= dt;
+    if (m.tm <= 0) {
+      m.st = (m.st + 1) % 4;
+      m.tm = rand(7, 13);
+    }
+    m.ph += dt * (m.st === 2 ? 12.5 : m.st === 1 ? 5.2 : m.st === 0 ? 2.6 : 0);
+  }
+
+  // Passing car headlight sweeps scaled by local-hour traffic cadence
+  if (carX >= -0.35 && carX <= 1.45) {
+    carX += dt * 0.52;
+  } else {
+    carTimer -= dt * max(0.05, P_TRAFFIC * sky.traf);
+    if (P_TRAFFIC > 0.02 && carTimer <= 0) {
+      carX = -0.35;
+      carTimer = rand(4.5, 9.5);
+    }
+  }
+
+  // Fluorescent ballast flicker envelope
+  if (stutter > 0) {
+    stutter = max(0, stutter - dt);
+    gn = sin(t * 74) > -0.15 && hash(flr(t * 32)) > 0.28 ? 0.96 : 0.28;
+  } else if (P_FLICKER > 0.02 && hash(flr(t * 14)) > 1 - P_FLICKER * 0.06) {
+    gn = 0.36;
+  } else {
+    gn = lerp(gn, 0.96 + sin(t * 6) * 0.02, clamp(dt * 12, 0, 1));
+  }
+
+  updateAudio(gn);
+}
+
+function render(nowDate, sky) {
+  if (W < 4 || H < 4) return;
+  const fY = H * 0.66, wT = H * 0.17, wB = fY - H * 0.02;
+  const bOn = carX >= -0.3 && carX <= 1.35, bX = carX * W;
+
+  paintBackdrop(sky, bOn, bX);
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  // Perspective checkered tile floor
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `400 ${FS}px ${FONT}`;
+  for (let r = flr(fY / CH); r < ROWS; r++) {
+    const py = (r + 0.5) * CH;
+    const z = 1 / (0.16 + clamp((py - fY) / (H - fY), 0.02, 1) * 0.84);
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW;
+      const lt = (flr(((px - W * 0.5) / W) * z * 10 + 100) + flr(z * 5.2)) % 2 === 0;
+      let col = lt ? P.tA : P.tB;
+      let a = (lt ? 0.52 : 0.26) * (0.45 + 0.55 * gn);
+      let ch = lt ? '░' : '·';
+      if (bOn) {
+        const sl = abs(px - (bX + (py - fY) * 0.55));
+        if (sl < W * 0.14) {
+          const bo = 1 - sl / (W * 0.14);
+          col = mix(col, P.bm, bo * 0.72);
+          a = min(0.95, a + bo * 0.42);
+          if (bo > 0.55) ch = '▒';
+        }
+      }
+      if (px > W * 0.78) col = mix(col, P.vd, ((px - W * 0.78) / (W * 0.22)) * 0.35);
+      ctx.fillStyle = rgba(col, a);
+      ctx.fillText(ch, px, py);
+    }
+  }
+
+  // Streetfront window frame, city skyline & slanted rain
+  const wL = W * 0.04, wR = W * 0.80;
+  lineB(wL, wT, wR, wT, P.sl, 0.45);
+  lineB(wL, wT, wL, wB, P.sl, 0.40);
+  lineB(wR, wT, wR, wB, P.sl, 0.40);
+  const skyCol = mix(P.tA, sky.hor, 0.35);
+  for (let i = 0; i < skyline.length; i++) {
+    const h = skyline[i];
+    const x0 = wL + (i / skyline.length) * (wR - wL);
+    const x1 = wL + ((i + 1) / skyline.length) * (wR - wL);
+    const y0 = wB - h * (wB - wT);
+    lineB(x0, y0, x1, y0, skyCol, 0.48);
+    lineB(x0, y0, x0, wB, skyCol, 0.32);
+  }
+  if (P_RAIN === 1) {
+    for (let i = 0; i < drops.length; i++) {
+      const d = drops[i];
+      const dx = wL + d.x * (wR - wL);
+      const dy = wT + ((d.y + t * d.s * 0.42) % 1) * (wB - wT);
+      lineB(dx, dy, dx - 3, min(wB, dy + 11), P.rn, 0.36);
+    }
+  }
+  if (bOn) {
+    for (let y = wT + 6; y < wB; y += CH) {
+      const off = (y - wT) * 0.18;
+      for (let x = clamp(bX - W * 0.08, wL, wR) + off; x < clamp(bX + W * 0.08, wL, wR) + off; x += CW * 1.4) {
+        if (x > wL && x < wR) {
+          ctx.fillStyle = rgba(P.bm, 0.25);
+          ctx.fillText('/', x, y);
+        }
+      }
+    }
+  }
+
+  // Ceiling fluorescent tube assemblies
+  function drawTube(x0, x1, ty) {
+    const ln = max(4, flr((x1 - x0) / CW));
+    ctx.font = `700 ${FS}px ${FONT}`;
+    ctx.fillStyle = rgba(P.tb, 0.35 + 0.65 * gn);
+    ctx.fillText('═'.repeat(ln), (x0 + x1) * 0.5, ty);
+    ctx.fillStyle = rgba(P.tb, 0.25 + 0.55 * gn);
+    ctx.fillText('▓'.repeat(max(2, ln - 2)), (x0 + x1) * 0.5, ty + CH * 0.55);
+  }
+  drawTube(W * 0.12, W * 0.42, H * 0.06);
+  drawTube(W * 0.54, W * 0.84, H * 0.06);
+
+  // Neon signs
+  ctx.font = `700 ${FS}px ${FONT}`;
+  ctx.fillStyle = rgba(P.nn, 0.78 + 0.2 * sin(t * 2.2));
+  ['┌──────────┐', '│ OPEN 24H │', '└──────────┘'].forEach((l, i) => ctx.fillText(l, W * 0.24, H * 0.155 + i * CH));
+  ctx.fillStyle = rgba(P.tb, 0.55 + 0.35 * gn);
+  ctx.fillText('WASH · DRY', W * 0.68, H * 0.18);
+
+  // Real-time wall clock (Braille analog dial + digital local time readout)
+  const clkX = W * 0.465, clkY = H * 0.185;
+  const clkR = clamp(min(W, H) * 0.056, 16, 42);
+  const hh = nowDate.getHours(), mm = nowDate.getMinutes(), ss = nowDate.getSeconds(), ms = nowDate.getMilliseconds();
+  circleB(clkX, clkY, clkR, P.sl, 0.85, 36);
+  for (let i = 0; i < 12; i++) {
+    const g = (i / 12) * TAU - PI / 2;
+    const inner = i % 3 === 0 ? 0.72 : 0.82;
+    lineB(clkX + cos(g) * clkR * inner, clkY + sin(g) * clkR * inner, clkX + cos(g) * clkR * 0.92, clkY + sin(g) * clkR * 0.92, i % 3 === 0 ? P.tb : P.sl, 0.8);
+  }
+  const sAng = ((ss + ms / 1000) / 60) * TAU - PI / 2;
+  const mAng = ((mm + ss / 60) / 60) * TAU - PI / 2;
+  const hAng = (((hh % 12) + mm / 60) / 12) * TAU - PI / 2;
+  lineB(clkX, clkY, clkX + cos(hAng) * clkR * 0.48, clkY + sin(hAng) * clkR * 0.48, P.tb, 0.96);
+  lineB(clkX, clkY, clkX + cos(mAng) * clkR * 0.72, clkY + sin(mAng) * clkR * 0.72, P.tb, 0.96);
+  lineB(clkX, clkY, clkX + cos(sAng) * clkR * 0.82, clkY + sin(sAng) * clkR * 0.82, P.nn, 0.95);
+  const dig = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+  ctx.font = `700 ${max(8, rnd(FS * 0.78))}px ${FONT}`;
+  ctx.fillStyle = rgba(P.tb, 0.72 + 0.2 * gn);
+  ctx.fillText(dig, clkX, clkY + clkR + CH * 0.72);
+
+  // Corner vending machine
+  const vX = W * 0.895, vT = H * 0.24;
+  const vC = max(6, flr((W * 0.11) / CW));
+  const vR = max(6, flr((fY + H * 0.04 - vT) / CH));
+  ctx.font = `400 ${FS}px ${FONT}`;
+  for (let r = 0; r <= vR; r++) {
+    const ln = r === 0 ? '┌' + '─'.repeat(vC - 2) + '┐'
+      : r === vR ? '└' + '─'.repeat(vC - 2) + '┘'
+      : r < vR - 3 ? '│' + (r % 2 ? '▓'.repeat(vC - 2) : '▒░'.repeat(ceil((vC - 2) / 2)).slice(0, vC - 2)) + '│'
+      : r === vR - 2 ? '│' + '═'.repeat(vC - 2) + '│'
+      : '│' + ' '.repeat(vC - 2) + '│';
+    ctx.fillStyle = rgba(r > 0 && r < vR - 3 ? P.vd : P.sl, r > 0 && r < vR - 3 ? 0.74 : 0.62);
+    ctx.fillText(ln, vX, vT + r * CH);
+  }
+
+  // Front-loading washer bank
+  const bL = W * 0.11, bR = W * 0.78, gp = W * 0.014;
+  const mW = (bR - bL - gp * (P_MACHINES - 1)) / P_MACHINES;
+  const mT = H * 0.31, mH = fY + H * 0.04 - mT;
+  const mC = max(8, flr(mW / CW)), mR = max(7, flr(mH / CH));
+  for (let i = 0; i < P_MACHINES; i++) {
+    const m = machines[i];
+    const x = bL + i * (mW + gp) + mW * 0.5 + (m.st === 2 ? sin(t * 68 + i) * 1.1 : 0);
+    ctx.font = `400 ${FS}px ${FONT}`;
+    for (let r = 0; r <= mR; r++) {
+      ctx.fillStyle = rgba(P.sl, (0.58 + 0.3 * gn) * (r === 0 || r === 2 ? 1 : 0.84));
+      ctx.fillText(
+        r === 0 ? '┌' + '─'.repeat(mC - 2) + '┐'
+          : r === 2 ? '├' + '─'.repeat(mC - 2) + '┤'
+          : r === mR ? '└' + '─'.repeat(mC - 2) + '┘'
+          : '│' + ' '.repeat(mC - 2) + '│',
+        x, mT + r * CH
+      );
+    }
+    ctx.font = `700 ${max(8, FS - 1)}px ${FONT}`;
+    ctx.fillStyle = rgba(m.st === 2 ? P.nn : m.st === 3 ? P.sl : P.tb, m.st === 3 ? 0.45 : 0.92);
+    ctx.fillText(mC >= 12 ? `[≡]◐ ●${WST[m.st]}` : `● ${WST[m.st]}`, x, mT + CH * 1.12);
+
+    const pY = mT + mH * 0.62, pR = min(mW * 0.37, mH * 0.27);
+    circleB(x, pY, pR, P.sl, 0.95, 48);
+    circleB(x, pY, pR * 0.84, P.tb, 0.42 * gn, 38);
+    arcB(x, pY, pR * 0.72, -PI * 0.78, -PI * 0.32, P.fm, 0.56, 12);
+    if (m.st <= 1) {
+      const wy = pY + pR * (m.st === 1 ? 0.12 : 0.26);
+      lineB(x - pR * 0.74, wy, x + pR * 0.74, wy, P.tb, 0.7);
+      for (let k = 0; k < 5; k++) {
+        const g = m.ph + k * 1.25;
+        arcB(x + cos(g) * pR * 0.52, pY + sin(g) * pR * 0.5 + (sin(g) > 0.35 ? 3 : 0), pR * 0.16, g, g + 2.1, m.st === 1 ? P.fm : P.cl, 0.88, 10);
+      }
+    } else if (m.st === 2) {
+      for (let k = 0; k < 3; k++) {
+        const a0 = m.ph + k * 2.1;
+        arcB(x, pY, pR * (0.44 + k * 0.14), a0, a0 + 1.55, k === 1 ? P.fm : P.cl, 0.9, 14);
+      }
+    } else {
+      arcB(x, pY + pR * 0.25, pR * 0.48, 0.2, PI - 0.2, P.cl, 0.4, 14);
+    }
+  }
+
+  // Foreground folding bench & laundry basket
+  ctx.font = `400 ${FS}px ${FONT}`;
+  ctx.fillStyle = rgba(P.sl, 0.52);
+  ['╔══════════════╗', '║   [######]   ║', '╚═══╩══════╩═══╝'].forEach((l, i) => ctx.fillText(l, W * 0.16, H * 0.82 + i * CH));
+
+  flushBraille();
+
+  // Subtle corner audio indicator
+  const hudFS = max(9, rnd(FS * 0.82));
+  ctx.font = `400 ${hudFS}px ${FONT}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = rgba(audioOn ? P.tb : P.sl, audioOn ? 0.72 : 0.36);
+  ctx.fillText(audioOn ? '[M] AUDIO ON' : '[M] AUDIO', W - 14, H - 10);
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = (lastNow ? min(0.05, (now - lastNow) / 1000) : 0.016) * P_SPEED;
+  lastNow = now;
+  const nowDate = new Date();
+  const sky = sampleDaylight(nowDate);
+  update(dt, sky);
+  render(nowDate, sky);
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  if (W >= 4 && H >= 4) {
+    const nowDate = new Date();
+    render(nowDate, sampleDaylight(nowDate));
+  }
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

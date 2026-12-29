@@ -1,0 +1,82 @@
+{
+  "id": "sand_dunes",
+  "name": "Shifting Erg & Starlit Caravan",
+  "description": "Three parallax layers of migrating desert erg dunes driven by an asymmetric windward-and-leeward ridge field. Crisp 2x4 Braille knife-edge crests divide lit slopes from shadowed slip-faces while saltation sand ribbons blow downwind, a day-to-starlight sky sweeps overhead, and a camel caravan crosses the ridge.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Controls dune migration, wind ribbons, caravan pace, and sky cycle rate.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Selects desert sand minerals, sky tinting, and shadow hues.",
+      "options": [
+        "sahara_cycle",
+        "amber_dusk",
+        "starlight_erg",
+        "red_wadi",
+        "mono"
+      ],
+      "defaultValue": "sahara_cycle"
+    },
+    {
+      "key": "windStrength",
+      "type": "range",
+      "label": "Wind Strength",
+      "description": "Scales baseline wind transport speed and saltation ribbon density.",
+      "min": 0.2,
+      "max": 2.5,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "timeCycle",
+      "type": "select",
+      "label": "Time of Day",
+      "description": "Sweeps continuously from day to starlight, syncs to your real clock and lunar phase, or locks a lighting era.",
+      "options": [
+        "cycle",
+        "realtime",
+        "day",
+        "dusk",
+        "night"
+      ],
+      "defaultValue": "cycle"
+    },
+    {
+      "key": "caravan",
+      "type": "select",
+      "label": "Camel Caravan",
+      "description": "Shows or hides the tiny articulated camel caravan along the midground crest.",
+      "options": [
+        0,
+        1
+      ],
+      "defaultValue": 1
+    },
+    {
+      "key": "dustHaze",
+      "type": "range",
+      "label": "Dust Haze",
+      "description": "Adjusts low-horizon dust veil and atmospheric shimmer intensity.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 0.9,
+      "integer": false
+    }
+  ]
+}

@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pulsar Wind Nebula</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #03060e;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Pulsar Wind Nebula — 100% pure-text ASCII + 2x4 Unicode Braille.
+//
+// - Rapidly spinning oblique magnetized neutron star with tilted 3D dipole shells,
+//   equatorial wind-termination shock torus, and Doppler-beamed relativistic jets.
+// - Filamentary Crab-Nebula wisps flaring as lighthouse beams rake past and when
+//   starquake shockwave rings sweep outward.
+// - Live PipeWire audio bridge via window.postMessage ({ type: 'audio', active, ts,
+//   level, levelL, levelR, peakL, peakR, bands }) with 1.5 s stale timeout:
+//     * Mid/high bands (bands[5..27]) flare individual nebula filaments in real time.
+//     * Sub-bass kick transients (bands[0..4] spike over rolling average, ~2.5 s cooldown)
+//       trigger authentic starquake glitches + expanding shockwave rings.
+
+'use strict';
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+const M = Math, sin = M.sin, cos = M.cos, TAU = M.PI * 2;
+const fin = Number.isFinite;
+function clamp(v, lo, hi) { return fin(v) ? M.min(hi, M.max(lo, v)) : lo; }
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = sin(n * 127.1 + 311.7) * 43758.5453123; return s - M.floor(s); }
+
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return fin(v) ? clamp(v, lo, hi) : fallback;
+}
+function intParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseInt(raw, 10);
+  return fin(v) ? clamp(v, lo, hi) : fallback;
+}
+function selParam(name, fallback, opts) {
+  const raw = _params.get(name);
+  return opts.includes(raw) ? raw : fallback;
+}
+
+const PAL_DEFS = {
+  crab_cyan:   '0c1e3403060ee8faff6ee8ff40a8e02eb8c6d46c80c0daf8ffe4a452c6e8',
+  xray_violet: '1c0e3406040ef6ecffc684ff845cee8056d4ee68bcdaccfc94f4ffa87af8',
+  gamma_gold:  '2a1a0c080503fffce8ffd670e49e44d68436ec5c44f8e4bcfffad2f6b656',
+  radio_amber: '24140a070402ffe8c0ffa842d6742aba5c22f48a3ef2ca94ffecb2e48a3a',
+  mono:        '1a1a1a060606fcfcfce0e0e09e9e9e7a7a7ab2b2b2d0d0d0ffffffbababa',
+};
+const PAL_KEYS = ['bgIn', 'bgOut', 'core', 'jet', 'field', 'nebA', 'nebB', 'star', 'quake', 'torus'];
+const PALETTES = {};
+for (const [name, hex] of Object.entries(PAL_DEFS)) {
+  const p = {};
+  PAL_KEYS.forEach((k, i) => {
+    const h = hex.slice(i * 6, i * 6 + 6);
+    p[k] = [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  });
+  PALETTES[name] = p;
+}
+
+const P_SPEED   = numParam('speed', 1, 0.25, 3);
+const P_PAL     = selParam('palette', 'crab_cyan', Object.keys(PALETTES));
+const P_SPIN    = numParam('spinRate', 1.2, 0.3, 3);
+const P_OBLIQ   = intParam('obliquity', 38, 10, 75);
+const P_DENSITY = numParam('nebulaDensity', 1, 0.2, 1.5);
+const P_GLITCH  = numParam('glitchRate', 0.8, 0, 2);
+
+const PAL = PALETTES[P_PAL];
+document.body.style.background = css(PAL.bgOut, 1);
+
+// ─── 3D Vector Helpers ──────────────────────────────────────────────────────
+const vadd  = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vmul  = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vnorm = a => { const l = M.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const rotX  = (p, a) => { const c = cos(a), s = sin(a); return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c]; };
+const rotY  = (p, a) => { const c = cos(a), s = sin(a); return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c]; };
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ───────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BB = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bM = new Uint8Array(0), bC = [], bA = new Float32Array(0), bD = [];
+
+function clearB() {
+  for (let i = 0; i < bD.length; i++) {
+    const k = bD[i];
+    bM[k] = 0; bC[k] = null; bA[k] = 0;
+  }
+  bD.length = 0;
+}
+function dot(px, py, col, a) {
+  if (!fin(px) || !fin(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = M.floor((px / CW) * 2), sy = M.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const k = r * COLS + c;
+  if (!bM[k]) bD.push(k);
+  bM[k] |= BB[sx & 1][sy & 3];
+  if (a >= bA[k]) { bC[k] = col; bA[k] = a; }
+}
+function circB(cx, cy, r, col, a, segs = 48, ay = 1) {
+  for (let i = 0; i <= segs; i++) {
+    const g = (i / segs) * TAU;
+    dot(cx + cos(g) * r, cy + sin(g) * r * ay, col, a);
+  }
+}
+function flushB(bold = true) {
+  if (!bD.length) return;
+  ctx.font = `${bold ? 700 : 400} ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bD.length; i++) {
+    const k = bD[i], mk = bM[k];
+    if (!mk) continue;
+    ctx.fillStyle = css(bC[k], clamp(bA[k], 0, 1));
+    ctx.fillText(String.fromCharCode(0x2800 | mk), (k % COLS + 0.5) * CW, (((k / COLS) | 0) + 0.5) * CH);
+  }
+  clearB();
+}
+function drawCh(c, r, g, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, clamp(a, 0, 1));
+  ctx.fillText(g, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+
+function paintBackdrop() {
+  if (W < 4 || H < 4) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, 4, W * 0.5, H * 0.5, M.max(W, H) * 0.68);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = M.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(M.floor(M.min(W, H * 1.78) / 62), 10, 15);
+  ctx.font = `400 ${FS}px ${FONT_STACK}`;
+  const m = ctx.measureText('M');
+  CW = M.max(4.5, (m && m.width) ? m.width : FS * 0.6);
+  CH = M.max(8, M.round(FS * 1.12));
+  COLS = M.max(12, M.floor(W / CW));
+  ROWS = M.max(8, M.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = M.round(W * dpr); canvas.height = M.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bM.length !== n) {
+    bM = new Uint8Array(n);
+    bC = new Array(n);
+    bA = new Float32Array(n);
+    bD = [];
+  }
+  paintBackdrop();
+}
+
+// ─── Persistent Starfield & Nebula Geometry (Never Randomized on Resize) ────
+const STARS = Array.from({ length: 76 }, (_, i) => ({
+  x: hash(i * 3.1 + 1.7),
+  y: hash(i * 7.3 + 2.9),
+  ph: hash(i * 11.7) * TAU,
+  f: 0.7 + hash(i * 5.9) * 1.9,
+  ch: i % 11 === 0 ? '✦' : i % 5 === 0 ? '+' : i % 3 === 0 ? '·' : '.',
+}));
+
+const WISPS = Array.from({ length: 62 }, (_, i) => ({
+  a: (i / 62) * TAU + (hash(i * 4.3) - 0.5) * 0.28,
+  r0: 0.34 + hash(i * 9.1) * 0.44,
+  sp: 0.08 + hash(i * 6.7) * 0.14,
+  bd: (hash(i * 13.3) - 0.5) * 0.45,
+  b: i & 1,
+  sd: hash(i * 17.9) * 10,
+  band: 5 + (i % 23), // Maps cleanly into mid/high bands[5..27]
+}));
+
+const WISP_GLYPHS = ['.', ':', '~', '≈', '░', '▒', '*'];
+
+// ─── Live PipeWire Audio Feed Listener (reel_to_reel postMessage contract) ──
+let liveActive = false;
+let liveLastMsgAt = 0;
+let liveLevel = 0;
+let liveHasBands = false;
+const liveBands = new Float32Array(32);
+const smoothBands = new Float32Array(32);
+let liveBlend = 0;
+let midHighEnergy = 0;
+let bassAvg = 0.08;
+let quakeCooldown = 0;
+
+window.addEventListener('message', (ev) => {
+  const msg = ev && ev.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'triggerQuake') {
+    triggerQuake();
+    return;
+  }
+  if (msg.type !== 'audio') return;
+  liveLastMsgAt = performance.now();
+  liveActive = !!msg.active;
+  liveLevel = fin(msg.level) ? clamp(msg.level, 0, 1.5) : 0;
+  if (Array.isArray(msg.bands) && msg.bands.length > 0) {
+    liveHasBands = true;
+    const srcLen = msg.bands.length;
+    for (let i = 0; i < 32; i++) {
+      const pos = (i / 31) * (srcLen - 1);
+      const lo = M.floor(pos);
+      const hi = M.min(srcLen - 1, lo + 1);
+      const a = Number(msg.bands[lo]), b = Number(msg.bands[hi]);
+      liveBands[i] = clamp(lerp(fin(a) ? a : 0, fin(b) ? b : 0, pos - lo), 0, 1.5);
+    }
+  } else {
+    liveHasBands = false;
+  }
+});
+
+// ─── Pulsar Simulation State ────────────────────────────────────────────────
+let simT = 0;
+let phi = 0.4;
+let quakeTimer = 0;
+let qAge = -1;
+let nextQuake = 9.5;
+let dNu = 0;
+let audioLiveFlag = false;
+
+function triggerQuake(strength) {
+  qAge = 0;
+  dNu = fin(strength) ? clamp(strength, 1.1, 4.2) : 1.4 + M.random() * 1.9;
+  nextQuake = 10 + M.random() * 6;
+}
+
+const OB_RAD = P_OBLIQ * M.PI / 180;
+const INCL = 0.42;
+
+function toWorld(v, phiVal) {
+  const c = cos(OB_RAD), s = sin(OB_RAD);
+  return rotY([v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]], phiVal);
+}
+function project(v, cx, cy, sc) {
+  const r = rotX(v, INCL);
+  const p = 3.2 / (3.2 - r[2] * 0.48);
+  return { x: cx + r[0] * sc * p, y: cy + r[1] * sc * p, z: r[2] };
+}
+
+function update(dt) {
+  simT += dt;
+  const now = performance.now();
+  const hasFreshLive = liveActive && (now - liveLastMsgAt) < 1500;
+  audioLiveFlag = hasFreshLive;
+
+  const targetBlend = hasFreshLive ? 1.0 : 0.0;
+  liveBlend += (targetBlend - liveBlend) * M.min(1, dt * 4.5);
+
+  const attack = M.min(1, dt * 16.0);
+  const release = M.min(1, dt * 5.2);
+  let mhSum = 0;
+  for (let i = 0; i < 32; i++) {
+    const raw = hasFreshLive ? (liveHasBands ? liveBands[i] : liveLevel * 0.85) : 0;
+    const tgt = clamp(raw, 0, 1.5);
+    smoothBands[i] += (tgt - smoothBands[i]) * (tgt > smoothBands[i] ? attack : release);
+    if (i >= 5 && i <= 27) mhSum += smoothBands[i];
+  }
+  midHighEnergy = (mhSum / 23) * liveBlend;
+
+  // Kick-transient detector on sub-bass bands[0..4] with ~2.5s cooldown
+  if (quakeCooldown > 0) quakeCooldown = M.max(0, quakeCooldown - dt);
+  if (hasFreshLive) {
+    let subSum = 0;
+    if (liveHasBands) {
+      for (let i = 0; i < 5; i++) subSum += liveBands[i];
+      subSum /= 5;
+    } else {
+      subSum = liveLevel * 0.85;
+    }
+    const spike = subSum > 0.28 && subSum > bassAvg * 1.55 + 0.12;
+    if (spike && quakeCooldown <= 0) {
+      triggerQuake(1.3 + subSum * 1.9);
+      quakeCooldown = 2.5;
+    }
+    bassAvg += (subSum - bassAvg) * M.min(1, dt * 1.6);
+  } else {
+    bassAvg += (0.08 - bassAvg) * M.min(1, dt * 1.2);
+  }
+
+  const boost = qAge >= 0 ? M.exp(-qAge * 1.8) * 1.75 : 0;
+  phi += dt * (P_SPIN * 1.35 + boost);
+
+  if (P_GLITCH > 0.01) {
+    quakeTimer += dt * P_GLITCH;
+    if (quakeTimer >= nextQuake) {
+      quakeTimer = 0;
+      triggerQuake();
+    }
+  }
+  if (qAge >= 0) {
+    qAge += dt;
+    if (qAge > 3.5) {
+      qAge = -1;
+      dNu = 0;
+    }
+  }
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  ctx.clearRect(0, 0, W, H);
+  clearB();
+
+  const cx = W * 0.5, cy = H * 0.5;
+  const sc = M.min(W, H) * 0.42;
+  const sR = qAge >= 0 ? qAge * sc * 0.92 : -1;
+  const fl = qAge >= 0 ? M.exp(-qAge * 3.1) : 0;
+  const audioFlare = clamp(midHighEnergy * 0.9, 0, 1.0);
+
+  // Layer 2: Twinkling deep-space starfield
+  ctx.font = `400 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < STARS.length; i++) {
+    const s = STARS[i];
+    const tw = (0.25 + 0.65 * M.pow(0.5 + 0.5 * sin(simT * s.f + s.ph), 2)) * 0.72;
+    drawCh((s.x * COLS) | 0, (s.y * ROWS) | 0, s.ch, PAL.star, tw);
+  }
+
+  // Layer 3: Filamentary Crab nebula wisps (beam sweep + starquake + mid/high audio flare)
+  const mC = rotX(toWorld([0, 1, 0], phi), INCL);
+  const jA = M.atan2(mC[1], mC[0]);
+  const wN = M.floor(WISPS.length * clamp(P_DENSITY * 0.85, 0.2, 1));
+  for (let i = 0; i < wN; i++) {
+    const w = WISPS[i];
+    const dA = M.abs(M.atan2(sin(w.a - jA), cos(w.a - jA)));
+    const dB = M.abs(M.atan2(sin(w.a - jA + M.PI), cos(w.a - jA + M.PI)));
+    const sw = M.exp(-M.pow(M.min(dA, dB) / 0.34, 2));
+    const bandFlare = clamp(smoothBands[w.band] * liveBlend, 0, 1.35);
+    for (let k = 0; k < 11; k++) {
+      const u = k / 10;
+      const rr = sc * (w.r0 + u * w.sp * 2 + sin(u * 5.2 + w.sd + simT * 0.35) * 0.035 + bandFlare * 0.025);
+      const aa = w.a + u * w.bd + sin(u * 3.1 + w.sd) * 0.08;
+      const px = cx + cos(aa) * rr * 1.24;
+      const py = cy + sin(aa) * rr * 0.82;
+      const qH = sR > 0 ? M.exp(-M.pow((M.hypot(px - cx, py - cy) - sR) / (sc * 0.14), 2)) : 0;
+      const bc = w.b ? PAL.nebB : PAL.nebA;
+      let col = qH > 0.1 ? mix(bc, PAL.quake, qH * 0.7) : bc;
+      if (bandFlare > 0.18) col = mix(col, PAL.jet, clamp((bandFlare - 0.18) * 0.42, 0, 0.52));
+      const lum = clamp(
+        (0.14 + sw * 0.42 + qH * 0.55 + bandFlare * 0.38) * (1 - M.abs(u - 0.5) * 1.1) * clamp(P_DENSITY, 0.35, 1.3),
+        0,
+        0.95
+      );
+      if (lum >= 0.08) {
+        drawCh((px / CW) | 0, (py / CH) | 0, WISP_GLYPHS[M.min(6, (lum * 7) | 0)], col, lum);
+      }
+    }
+  }
+
+  // Layer 4 & 6 helpers: 3D dipole lines, equatorial torus, relativistic Doppler-beamed jets
+  const drawDipole = (front) => {
+    for (const Rm of [0.68, 0.98]) {
+      for (let a = 0; a < 8; a++) {
+        const fm = (a / 8) * TAU, cf = cos(fm), sf = sin(fm);
+        for (let k = 1; k < 28; k++) {
+          const th = (k / 28) * M.PI, sT = sin(th), r = Rm * sT * sT;
+          const p = project(toWorld([r * sT * cf, r * cos(th), r * sT * sf], phi), cx, cy, sc);
+          if ((p.z >= 0) !== front) continue;
+          const col = front ? mix(PAL.field, PAL.jet, clamp(fl * 0.4 + audioFlare * 0.25, 0, 0.75)) : PAL.field;
+          const al = clamp((front ? 0.62 : 0.24) * (0.65 + 0.35 * sT) + fl * 0.28 + audioFlare * 0.12, 0, 0.96);
+          dot(p.x, p.y, col, al);
+        }
+      }
+    }
+  };
+
+  const drawTorus = (front) => {
+    for (let i = 0; i < 64; i++) {
+      const g = (i / 64) * TAU;
+      const wb = 0.56 + 0.025 * sin(g * 5 + simT * 1.1);
+      const p = project([cos(g) * wb, 0, sin(g) * wb], cx, cy, sc);
+      if ((p.z >= 0) !== front) continue;
+      dot(p.x, p.y, PAL.torus, clamp((front ? 0.62 : 0.22) + fl * 0.2 + audioFlare * 0.14, 0, 0.95));
+      const p2 = project([cos(g) * wb * 1.07, 0.015 * sin(g * 3 - simT), sin(g) * wb * 1.07], cx, cy, sc);
+      dot(p2.x, p2.y, PAL.nebA, front ? 0.34 : 0.14);
+    }
+  };
+
+  const drawJet = (sg, front) => {
+    const dW = toWorld([0, sg, 0], phi);
+    const dC = rotX(dW, INCL);
+    if ((dC[2] >= 0) !== front) return;
+    const dop = M.pow(clamp(1 + 0.46 * dC[2], 0.35, 1.65), 1.9);
+    const u1 = vnorm(toWorld([1, 0, 0], phi));
+    const u2 = vnorm(toWorld([0, 0, 1], phi));
+    const len = 1.24 + fl * 0.3 + audioFlare * 0.14;
+    for (let k = 1; k <= 26; k++) {
+      const u = k / 26;
+      const hr = 0.02 + u * 0.19;
+      const bc = vmul(dW, 0.05 + u * len);
+      const cp = project(bc, cx, cy, sc);
+      const aS = clamp((1 - u * 0.62) * (0.42 * dop + fl * 0.38 + audioFlare * 0.18), 0, 1);
+      dot(cp.x, cp.y, mix(PAL.jet, PAL.core, clamp(0.5 + fl * 0.4, 0, 1)), aS);
+      for (let s = 0; s < 5; s++) {
+        const th = (s / 5) * TAU + simT * 3.4 * sg + u * 4.2;
+        const rp = project(vadd(bc, vadd(vmul(u1, cos(th) * hr), vmul(u2, sin(th) * hr))), cx, cy, sc);
+        dot(rp.x, rp.y, PAL.jet, aS * 0.72);
+      }
+      if (k % 3 === 0 && aS > 0.25) {
+        drawCh(
+          (cp.x / CW) | 0,
+          (cp.y / CH) | 0,
+          dop > 1.2 && u < 0.55 ? '✦' : u < 0.4 ? '*' : '·',
+          mix(PAL.jet, PAL.core, dop > 1.15 ? 0.6 : 0.2),
+          aS
+        );
+      }
+    }
+  };
+
+  // Back half
+  drawDipole(false);
+  drawTorus(false);
+  drawJet(-1, false);
+  drawJet(1, false);
+
+  // Layer 5: Expanding starquake shockwave shell
+  if (sR > 0 && qAge < 3.4) {
+    const q = clamp(1 - qAge / 3.4, 0, 1);
+    circB(cx, cy, sR * 1.18, PAL.quake, q * 0.85, 72, 0.78);
+    circB(cx, cy, sR * 0.96, PAL.jet, q * 0.42, 60, 0.78);
+  }
+
+  // Front half
+  drawTorus(true);
+  drawDipole(true);
+  drawJet(-1, true);
+  drawJet(1, true);
+
+  // Layer 7: Pulsing neutron star core
+  const pl = 1 + 0.08 * sin(phi * 2) + fl * 0.45 + audioFlare * 0.14;
+  circB(cx, cy, 7 * pl, PAL.core, 0.95, 22, 1);
+  circB(cx, cy, 4 * pl, PAL.jet, 0.8, 16, 1);
+  flushB(true);
+
+  const cc = (cx / CW) | 0, cr = (cy / CH) | 0;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  drawCh(cc, cr, fl > 0.35 ? '✦' : '◉', PAL.core, 1);
+  if (fl > 0.25) {
+    drawCh(cc - 1, cr, '─', PAL.quake, fl);
+    drawCh(cc + 1, cr, '─', PAL.quake, fl);
+  }
+
+  // Layer 8: Bottom-left telemetry readout
+  const P = (33.4 / (P_SPIN || 1.2) / (1 + fl * 0.08)).toFixed(1);
+  const tel = qAge >= 0
+    ? `PSR B0531+21  P=${P} ms  [GLITCH +${dNu.toFixed(1)}e-6]`
+    : `PSR B0531+21  P=${P} ms  α=${P_OBLIQ}°`;
+  ctx.font = `400 ${M.max(10, FS - 1)}px ${FONT_STACK}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(PAL.star, 0.72);
+  const tx = CW * 1.5, ty = H - CH * 1.1;
+  ctx.fillText(tel, tx, ty);
+
+  if (audioLiveFlag || liveBlend > 0.18) {
+    const tw = ctx.measureText(tel).width;
+    ctx.font = `700 ${M.max(10, FS - 1)}px ${FONT_STACK}`;
+    ctx.fillStyle = css(PAL.quake, clamp(0.45 + 0.5 * liveBlend, 0, 1));
+    ctx.fillText('  ● LIVE', tx + tw, ty);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? M.min(0.05, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', resize);
+const ro = new ResizeObserver(() => resize());
+ro.observe(document.body);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+if (START_AT > 0) setTimeout(startAnimation, M.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

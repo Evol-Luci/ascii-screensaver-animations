@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Midnight Clocktower Interior</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #050811;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Midnight Clocktower Interior — 100% pure-text foreground (ASCII + 2x4 Braille).
+//
+// - Backlit circular Gothic clock face framed by running-bond masonry and lancet arches.
+// - Pitch-meshed involute Braille gear trains, 2 Hz anchor escapement, swinging pendulum.
+// - Drifting exterior clouds, horizontal mist bands, or snow across the lit dial glass.
+// - Quarter-hour bell chimes with dual acoustic rings, recoil sway, and startled pigeons.
+// - Optional procedural Web Audio (toggle with M, off by default):
+//   * 1 Hz brass escapement tick-tock synced to pendulum zero-crossings
+//   * Westminster Quarters chime melody on 15/30/45/00 minute transitions
+//   * Harmonic additive bell hour bongs (partials 1, 2, 2.4, 3, 4.2) on the hour
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+const { sin, cos, floor: flr, ceil, abs, min, max, sqrt, hypot, exp, round: rnd, PI } = Math;
+const TAU = PI * 2;
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? (v < lo ? lo : v > hi ? hi : v) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function selParam(name, allowed, fallback) {
+  const raw = _params.get(name);
+  return allowed.includes(raw) ? raw : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function sstep(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function rgba(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = sin(n * 127.1 + 311.7) * 43758.5453123; return s - flr(s); }
+function hx(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+
+const PALETTE_NAMES = ['moonlit_brass', 'gothic_amber', 'storm_slate', 'cathedral_gold', 'mono'];
+const P_SPEED  = numParam('speed', 1, 0.25, 3);
+const P_PAL    = selParam('palette', PALETTE_NAMES, 'moonlit_brass');
+const P_MODE   = selParam('timeMode', ['accelerated', 'realtime'], 'accelerated');
+const P_WEATHER = selParam('weather', ['clear', 'mist', 'snow'], 'mist');
+const P_GEAR   = numParam('gearDetail', 1, 0.5, 1.5);
+const P_SWING  = numParam('pendulumSwing', 1, 0.2, 1.5);
+
+function makePalettes(keys, rows) {
+  const out = {};
+  for (const [name, vals] of Object.entries(rows)) {
+    const p = { bg: vals[0] };
+    keys.forEach((k, i) => { p[k] = hx(vals[i + 1]); });
+    out[name] = p;
+  }
+  return out;
+}
+
+const PALETTES = makePalettes(['skyIn', 'out', 'gl', 'br', 'bd', 'st', 'ch', 'bi', 'hd', 'rm'], {
+  moonlit_brass:  ['#050811', '#24385c', '#050811', '#bad4f2', '#dcae5e', '#806238', '#58627a', '#ffe49a', '#161c2c', '#1c2234', '#f4d892'],
+  gothic_amber:   ['#0b0705', '#442c16', '#0b0705', '#f4bc6c', '#cc8644', '#704826', '#5e4e44', '#ffeeb8', '#1c120c', '#22140c', '#ffd28a'],
+  storm_slate:    ['#060a0f', '#223444', '#060a0f', '#9ec6da', '#b2c4d6', '#607080', '#4a5662', '#dcf2ff', '#121a24', '#141c26', '#d4e8f8'],
+  cathedral_gold: ['#0c070b', '#3e2a30', '#0c070b', '#f8de9c', '#ecbc52', '#866630', '#6c565a', '#fff6d0', '#1c121a', '#241618', '#ffe492'],
+  mono:           ['#070707', '#2a2a2a', '#070707', '#d6d6d6', '#b2b2b2', '#646464', '#5e5e5e', '#f8f8f8', '#121212', '#141414', '#ececec'],
+});
+const P = PALETTES[P_PAL] || PALETTES.moonlit_brass;
+document.body.style.background = P.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BBIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+const ROM = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlp = new Float32Array(0), bDirty = [];
+let lastFlareQuant = -1;
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const k = bDirty[i];
+    bMask[k] = 0;
+    bCol[k] = null;
+    bAlp[k] = 0;
+  }
+  bDirty.length = 0;
+}
+
+function setDot(x, y, c, a) {
+  if (x < 0 || x >= W || y < 0 || y >= H || a <= 0.02) return;
+  const sx = flr((x / CW) * 2), sy = flr((y / CH) * 4);
+  const col = sx >> 1, row = sy >> 2;
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+  const k = row * COLS + col;
+  if (bMask[k] === 0) bDirty.push(k);
+  bMask[k] |= BBIT[sx & 1][sy & 3];
+  if (a >= bAlp[k]) { bCol[k] = c; bAlp[k] = a; }
+}
+
+function lineB(x0, y0, x1, y1, c, a) {
+  const n = max(2, ceil(hypot(x1 - x0, y1 - y0) / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), c, a);
+  }
+}
+
+function arcB(cx, cy, r, a0, a1, c, a, s = 48) {
+  for (let i = 0; i <= s; i++) {
+    const g = lerp(a0, a1, i / s);
+    setDot(cx + cos(g) * r, cy + sin(g) * r, c, a);
+  }
+}
+
+function circleB(cx, cy, r, c, a, s = 72) {
+  arcB(cx, cy, r, 0, TAU, c, a, s);
+}
+
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const k = bDirty[i], m = bMask[k];
+    if (!m) continue;
+    const col = k % COLS, row = (k - col) / COLS;
+    ctx.fillStyle = rgba(bCol[k], bAlp[k]);
+    ctx.fillText(String.fromCharCode(0x2800 + m), (col + 0.5) * CW, (row + 0.5) * CH);
+  }
+  clearBraille();
+}
+
+function gearB(cx, cy, z, mod, ang, c, a, sp = 5) {
+  const rp = z * mod * 0.5;
+  const ro = rp + mod * 0.78;
+  const ri = max(2, rp - mod * 0.75);
+  const ts = TAU / z;
+  const f = [0, 0.2, 0.34, 0.62, 0.76];
+  const rd = [ri, ri, ro, ro, ri];
+  for (let i = 0; i < z; i++) {
+    const g = ang + i * ts;
+    for (let p = 0; p < 4; p++) {
+      lineB(
+        cx + cos(g + ts * f[p]) * rd[p], cy + sin(g + ts * f[p]) * rd[p],
+        cx + cos(g + ts * f[p + 1]) * rd[p + 1], cy + sin(g + ts * f[p + 1]) * rd[p + 1],
+        c, a
+      );
+    }
+  }
+  const rr = max(2, ri * 0.8);
+  circleB(cx, cy, rr, c, a * 0.85, max(22, z * 2));
+  for (let k = 0; rr > 8 && k < sp; k++) {
+    const g = ang + (k / sp) * TAU;
+    lineB(cx + cos(g) * rr * 0.2, cy + sin(g) * rr * 0.2, cx + cos(g) * rr, cy + sin(g) * rr, c, a * 0.76);
+  }
+  circleB(cx, cy, max(2, rr * 0.22), c, min(1, a * 1.1), 14);
+}
+
+// ─── Procedural Web Audio (Lazy on M key, off by default) ────────────────────
+let audioCtx = null;
+let audioMaster = null;
+let noiseBuf = null;
+let audioOn = false;
+let chimeTimers = [];
+let chimeGen = 0;
+
+// Westminster Quarters notes (E4, D4, C4, G3)
+const WQ_E = 329.63, WQ_D = 293.66, WQ_C = 261.63, WQ_G = 196.00;
+const WQ_PHRASES = [
+  [WQ_E, WQ_D, WQ_C, WQ_G],
+  [WQ_C, WQ_E, WQ_D, WQ_G],
+  [WQ_C, WQ_D, WQ_E, WQ_C],
+  [WQ_E, WQ_C, WQ_D, WQ_G],
+  [WQ_G, WQ_D, WQ_E, WQ_C],
+];
+const WQ_BY_QUARTER = {
+  1: [0],
+  2: [1, 2],
+  3: [3, 4, 0],
+  0: [1, 2, 3, 4],
+};
+const BELL_PARTIALS = [
+  { ratio: 1.0, amp: 1.00, decay: 4.4 },
+  { ratio: 2.0, amp: 0.44, decay: 2.9 },
+  { ratio: 2.4, amp: 0.34, decay: 2.4 },
+  { ratio: 3.0, amp: 0.22, decay: 1.8 },
+  { ratio: 4.2, amp: 0.14, decay: 1.15 },
+];
+
+function clearChimeTimers() {
+  chimeGen++;
+  for (let i = 0; i < chimeTimers.length; i++) clearTimeout(chimeTimers[i]);
+  chimeTimers.length = 0;
+}
+
+function ensureAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = new AC();
+      audioMaster = audioCtx.createGain();
+      audioMaster.gain.value = 0.0001;
+      audioMaster.connect(audioCtx.destination);
+      const len = flr(audioCtx.sampleRate * 0.25);
+      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function setAudioEnabled(on) {
+  audioOn = !!on;
+  if (audioOn) {
+    if (!ensureAudio()) { audioOn = false; return; }
+    try {
+      const now = audioCtx.currentTime;
+      audioMaster.gain.cancelScheduledValues(now);
+      audioMaster.gain.setTargetAtTime(0.45, now, 0.06);
+    } catch (_) {}
+  } else {
+    clearChimeTimers();
+    if (audioCtx && audioMaster) {
+      try {
+        const now = audioCtx.currentTime;
+        audioMaster.gain.cancelScheduledValues(now);
+        audioMaster.gain.setTargetAtTime(0.0001, now, 0.05);
+      } catch (_) {}
+    }
+  }
+}
+
+function playTick(isTick) {
+  if (!audioOn || !audioCtx || !audioMaster || audioCtx.state !== 'running') return;
+  try {
+    const now = audioCtx.currentTime;
+    // Soft woody-brass resonant click
+    const osc = audioCtx.createOscillator();
+    const og = audioCtx.createGain();
+    osc.type = 'triangle';
+    const baseF = isTick ? 940 : 770;
+    osc.frequency.setValueAtTime(baseF, now);
+    osc.frequency.exponentialRampToValueAtTime(baseF * 0.62, now + 0.042);
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.linearRampToValueAtTime(isTick ? 0.065 : 0.055, now + 0.0018);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.046);
+    osc.connect(og);
+    og.connect(audioMaster);
+    osc.start(now);
+    osc.stop(now + 0.055);
+
+    if (noiseBuf) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = isTick ? 2150 : 1680;
+      bp.Q.value = 5.2;
+      const ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.linearRampToValueAtTime(isTick ? 0.075 : 0.062, now + 0.0012);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(audioMaster);
+      src.start(now);
+      src.stop(now + 0.04);
+    }
+  } catch (_) {}
+}
+
+function playBellNote(freq, volume, decayScale) {
+  if (!audioOn || !audioCtx || !audioMaster || audioCtx.state !== 'running') return;
+  try {
+    const now = audioCtx.currentTime;
+    const bus = audioCtx.createGain();
+    bus.gain.value = volume;
+    bus.connect(audioMaster);
+    for (let i = 0; i < BELL_PARTIALS.length; i++) {
+      const part = BELL_PARTIALS[i];
+      const dec = part.decay * decayScale;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * part.ratio, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(part.amp, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dec);
+      osc.connect(g);
+      g.connect(bus);
+      osc.start(now);
+      osc.stop(now + dec + 0.05);
+    }
+  } catch (_) {}
+}
+
+function scheduleQuarterChime(quarter, hour12, isRealtime) {
+  if (!audioOn || !audioCtx || !audioMaster) return;
+  clearChimeTimers();
+  const gen = chimeGen;
+  const phrases = WQ_BY_QUARTER[quarter] || WQ_BY_QUARTER[0];
+  const noteStepMs = isRealtime ? 620 : 420;
+  const phraseGapMs = isRealtime ? 420 : 210;
+  const bongGapMs = isRealtime ? 2300 : 1200;
+  let offsetMs = 120;
+
+  for (let p = 0; p < phrases.length; p++) {
+    const notes = WQ_PHRASES[phrases[p]];
+    for (let n = 0; n < notes.length; n++) {
+      const f = notes[n];
+      const isEnd = n === notes.length - 1;
+      const id = setTimeout(() => {
+        if (gen !== chimeGen || !audioOn) return;
+        playBellNote(f, isEnd ? 0.095 : 0.075, isEnd ? 0.72 : 0.50);
+      }, offsetMs);
+      chimeTimers.push(id);
+      offsetMs += isEnd ? noteStepMs * 1.45 : noteStepMs;
+    }
+    offsetMs += phraseGapMs;
+  }
+
+  // On the top of the hour (:00), toll 1-12 deep additive bell bongs
+  if (quarter === 0) {
+    offsetMs += isRealtime ? 900 : 320;
+    const count = clamp(rnd(hour12), 1, 12);
+    for (let h = 0; h < count; h++) {
+      const id = setTimeout(() => {
+        if (gen !== chimeGen || !audioOn) return;
+        playBellNote(130.81, 0.145, 1.05); // Deep C3 belfry bell
+      }, offsetMs);
+      chimeTimers.push(id);
+      offsetMs += bongGapMs;
+    }
+  }
+}
+
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (ev.key === 'm' || ev.key === 'M') setAudioEnabled(!audioOn);
+});
+
+// ─── Backdrop & Resize ───────────────────────────────────────────────────────
+function paintBackdrop(flare) {
+  if (W < 4 || H < 4) return;
+  const cx = W * 0.5, cy = H * 0.52, R = min(W, H) * 0.405;
+  bctx.fillStyle = P.bg;
+  bctx.fillRect(0, 0, W, H);
+  const g = bctx.createRadialGradient(cx, cy - R * 0.1, R * 0.05, cx, cy - R * 0.1, max(W, H) * 0.65);
+  g.addColorStop(0, rgba(mix(P.gl, P.ch, clamp(flare * 1.4, 0, 0.7)), 0.34 + flare * 0.18));
+  g.addColorStop(0.48, rgba(P.skyIn, 0.36));
+  g.addColorStop(1, rgba(P.out, 0.96));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = min(window.devicePixelRatio || 1, 2);
+  FS = clamp(rnd(min(W, H) / 36), 7, 15);
+  ctx.font = `700 ${FS}px ${FONT}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = max(24, ceil(W / CW));
+  ROWS = max(14, ceil(H / CH));
+
+  backdrop.width = rnd(W * dpr);
+  backdrop.height = rnd(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = rnd(W * dpr);
+  canvas.height = rnd(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlp = new Float32Array(n);
+  } else {
+    bMask.fill(0);
+    bAlp.fill(0);
+  }
+  bDirty.length = 0;
+  lastFlareQuant = -1;
+  paintBackdrop(0);
+}
+
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(resize);
+  ro.observe(document.body);
+}
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W >= 4) resize(); });
+}
+
+// ─── Simulation State (deterministic persistent snow) ──────────────────────
+let t = 0;
+let sec = P_MODE === 'realtime' ? 0 : 43165; // 11:59:25 showcase boot
+let lastQuarter = -1;
+let strikeT = -1;
+let struck1 = false, struck2 = false;
+let lastPendSign = 0;
+let tickAlt = false;
+let rings = [];
+let birds = [];
+let trail = [];
+
+const flakes = Array.from({ length: 60 }, (_, i) => ({
+  x: hash(i * 3.1),
+  y: hash(i * 7.3),
+  sp: 0.04 + hash(i * 5.9) * 0.08,
+  dr: hash(i * 11.7) * TAU,
+  ch: hash(i * 2.3) > 0.5 ? '·' : '*',
+}));
+
+function triggerStrike(quarterIndex, hour12) {
+  strikeT = 0;
+  struck1 = false;
+  struck2 = false;
+  birds = Array.from({ length: 6 }, (_, i) => {
+    const sd = i % 2 ? 1 : -1;
+    const h1 = hash(t * 17.3 + i * 5.1);
+    const h2 = hash(t * 23.7 + i * 9.3);
+    const h3 = hash(t * 13.1 + i * 4.7);
+    return {
+      x: sd * lerp(0.18, 0.54, h1),
+      y: -lerp(0.42, 0.78, h2),
+      vx: -sd * lerp(0.28, 0.52, h3),
+      vy: lerp(-0.16, 0.16, hash(t * 31.1 + i * 2.9)),
+      ph: hash(i * 6.7 + t) * TAU,
+      l: 1,
+    };
+  });
+  if (typeof quarterIndex === 'number' && quarterIndex >= 0) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'clocktower:chime', quarter: quarterIndex }, '*');
+      }
+    } catch (_) {}
+    if (audioOn) scheduleQuarterChime(quarterIndex, hour12 || 12, P_MODE === 'realtime');
+  }
+}
+
+function update(dt) {
+  t += dt;
+  if (P_MODE === 'realtime') {
+    const d = new Date();
+    sec = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
+  } else {
+    sec = (sec + dt * 42) % 43200;
+  }
+
+  const qTotal = flr(sec / 900);
+  const qInHour = qTotal % 4;
+  if (lastQuarter !== -1 && qTotal !== lastQuarter) {
+    const hour12 = (flr(((sec + 1) % 43200) / 3600) % 12) || 12;
+    triggerStrike(qInHour, hour12);
+  }
+  lastQuarter = qTotal;
+
+  // Latch-guarded bell impact rings so large dt never skips a ring
+  if (strikeT >= 0) {
+    strikeT += dt;
+    if (!struck1 && strikeT >= 0.55) {
+      struck1 = true;
+      rings.push({ r: 0.05, a: 1 });
+    }
+    if (!struck2 && strikeT >= 1.55) {
+      struck2 = true;
+      rings.push({ r: 0.05, a: 1 });
+    }
+    if (strikeT > 4.2) strikeT = -1;
+  }
+
+  rings = rings.filter((r) => { r.r += dt * 0.42; r.a -= dt * 0.34; return r.a > 0.02; });
+  birds = birds.filter((b) => {
+    b.x += b.vx * dt;
+    b.y += (b.vy + sin(t * 9 + b.ph) * 0.06) * dt;
+    b.l -= dt * 0.28;
+    return b.l > 0 && abs(b.x) < 1.45;
+  });
+
+  for (let i = 0; i < flakes.length; i++) {
+    const f = flakes[i];
+    f.y = (f.y + f.sp * dt) % 1;
+    f.x = (f.x + sin(t * 0.6 + f.dr) * 0.014 * dt + 1) % 1;
+  }
+
+  // Pendulum kinematics + 1 Hz escapement zero-crossing tick-tock
+  const pVal = sin(t * PI);
+  const pSign = pVal >= 0 ? 1 : -1;
+  if (lastPendSign !== 0 && pSign !== lastPendSign) {
+    tickAlt = !tickAlt;
+    playTick(tickAlt);
+  }
+  lastPendSign = pSign;
+
+  trail.push(pVal * 0.24 * P_SWING);
+  if (trail.length > 10) trail.shift();
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  const cx = W * 0.5, cy = H * 0.52, R = min(W, H) * 0.405;
+  let flare = 0;
+  for (let i = 0; i < rings.length; i++) flare += rings[i].a * 0.2;
+
+  const fq = rnd(clamp(flare, 0, 1) * 40);
+  if (fq !== lastFlareQuant) {
+    lastFlareQuant = fq;
+    paintBackdrop(flare);
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  // Backlit dial glass & exterior weather
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `400 ${FS}px ${FONT}`;
+  const row0 = max(0, flr((cy - R) / CH)), row1 = min(ROWS - 1, ceil((cy + R) / CH));
+  const col0 = max(0, flr((cx - R) / CW)), col1 = min(COLS - 1, ceil((cx + R) / CW));
+  for (let r = row0; r <= row1; r++) {
+    const py = (r + 0.5) * CH;
+    for (let c = col0; c <= col1; c++) {
+      const px = (c + 0.5) * CW;
+      const nx = (px - cx) / R, ny = (py - cy) / R;
+      const d2 = nx * nx + ny * ny;
+      if (d2 > 0.985) continue;
+      const d = sqrt(d2);
+      const cl = sin(nx * 2.9 + t * 0.18 + sin(ny * 2.1) * 0.8) * cos(ny * 2.4 - t * 0.08);
+      let ch = d < 0.35 ? '·' : d < 0.72 ? ':' : '.';
+      let a = (0.34 + (1 - d) * 0.38) * (0.85 + 0.15 * cl);
+      if (cl > 0.45) { ch = '░'; a *= 0.82; }
+      if (P_WEATHER === 'mist') {
+        const b = sin(ny * 9 + t * 0.35 + nx * 1.6);
+        if (b > 0.55) { ch = '~'; a = 0.28 + 0.18 * b; }
+      }
+      ctx.fillStyle = rgba(mix(P.gl, P.ch, flare * 0.65), a);
+      ctx.fillText(ch, px, py);
+    }
+  }
+
+  // Gothic running-bond masonry outside aperture
+  for (let r = 0; r < ROWS; r++) {
+    const py = (r + 0.5) * CH;
+    for (let c = 0; c < COLS; c++) {
+      const px = (c + 0.5) * CW;
+      const dx = (px - cx) / R, dy = (py - cy) / R;
+      if (dx * dx + dy * dy < 1.09) continue;
+      const br = ((c + (r & 1 ? 3 : 0)) % 6 === 0) ? '│' : (r % 2 ? '·' : '─');
+      if (br !== '·' || hash(c * 13.7 + r * 29.1) > 0.28) {
+        ctx.fillStyle = rgba(P.st, clamp(1 - hypot(dx, dy) / 2.2, 0.12, 0.44));
+        ctx.fillText(br, px, py);
+      }
+    }
+  }
+
+  // Lancet arch ribs & concentric dial rings
+  arcB(cx - R * 0.52, cy + R * 0.2, R * 1.48, -PI * 0.42, 0.08, P.st, 0.72, 40);
+  arcB(cx + R * 0.52, cy + R * 0.2, R * 1.48, PI - 0.08, PI * 1.42, P.st, 0.72, 40);
+  circleB(cx, cy, R, P.rm, 0.95, 96);
+  circleB(cx, cy, R * 0.935, P.br, 0.74, 88);
+  circleB(cx, cy, R * 0.72, P.bd, 0.54, 72);
+  for (let i = 0; i < 60; i++) {
+    const g = (i / 60) * TAU - PI / 2;
+    const mj = i % 5 === 0;
+    lineB(
+      cx + cos(g) * R * (mj ? 0.87 : 0.9), cy + sin(g) * R * (mj ? 0.87 : 0.9),
+      cx + cos(g) * R * 0.93, cy + sin(g) * R * 0.93,
+      mj ? P.rm : P.bd, mj ? 0.9 : 0.56
+    );
+  }
+
+  // Pendulum & arc trail
+  const pY = cy - R * 0.02, pL = R * 0.76;
+  const pa = trail.length ? trail[trail.length - 1] : 0;
+  for (let i = 0; i < trail.length - 1; i++) {
+    const g = trail[i];
+    circleB(cx + sin(g) * pL, pY + cos(g) * pL, R * 0.072, P.ch, ((i + 1) / trail.length) * 0.24, 14);
+  }
+  const bX = cx + sin(pa) * pL, bY = pY + cos(pa) * pL;
+  lineB(cx, pY, bX, bY, P.br, 0.86);
+  circleB(bX, bY, R * 0.088, P.rm, 0.96, 26);
+  circleB(bX, bY, R * 0.05, P.ch, 0.76, 16);
+
+  // Pitch-meshed involute gear train
+  const md = R * 0.036;
+  const z1 = 18, z2 = 12, z3 = 16;
+  const r1 = z1 * md * 0.5, r2 = z2 * md * 0.5, r3 = z3 * md * 0.5;
+  const g1x = cx - R * 0.34, g1y = cy + R * 0.14;
+  const g2x = g1x + cos(-0.58) * (r1 + r2 + md * 0.1);
+  const g2y = g1y + sin(-0.58) * (r1 + r2 + md * 0.1);
+  const g3x = g2x + cos(0.25) * (r2 + r3 + md * 0.1);
+  const g3y = g2y + sin(0.25) * (r2 + r3 + md * 0.1);
+  const w1 = sec * 0.05 + t * 0.32;
+  const w2 = -w1 * (z1 / z2) + TAU / (z2 * 2);
+  const w3 = -w2 * (z2 / z3) + TAU / (z3 * 2);
+  gearB(g1x, g1y, z1, md, w1, P.br, 0.82, 5);
+  gearB(g2x, g2y, z2, md, w2, P.bd, 0.76, 4);
+  if (P_GEAR >= 0.75) gearB(g3x, g3y, z3, md, w3, P.br, 0.72, 6);
+  if (P_GEAR >= 1.15) {
+    const z4 = 10, r4 = z4 * md * 0.5;
+    gearB(g1x - cos(0.4) * (r1 + r4 + md * 0.1), g1y + sin(0.4) * (r1 + r4 + md * 0.1), z4, md, -w1 * (z1 / z4), P.bd, 0.65, 3);
+  }
+
+  // Anchor escapement wheel & pallet fork
+  const eX = cx + R * 0.28, eY = cy - R * 0.32, eR = R * 0.14;
+  const ts = flr(t * 2) * (TAU / 12);
+  circleB(eX, eY, eR * 0.78, P.bd, 0.66, 22);
+  for (let i = 0; i < 12; i++) {
+    const g = ts + (i / 12) * TAU;
+    lineB(eX + cos(g) * eR * 0.76, eY + sin(g) * eR * 0.76, eX + cos(g + 0.18) * eR, eY + sin(g + 0.18) * eR, P.rm, 0.78);
+  }
+  const fk = pa * 0.9;
+  lineB(eX, eY - eR * 1.28, eX - cos(0.55 + fk) * eR * 0.75, eY - eR * 0.75 + sin(0.55 + fk) * eR * 0.45, P.ch, 0.85);
+  lineB(eX, eY - eR * 1.28, eX + cos(0.55 - fk) * eR * 0.75, eY - eR * 0.75 + sin(0.55 - fk) * eR * 0.45, P.ch, 0.85);
+
+  // Upper belfry bell, hammer & chime rings
+  const bx = cx, by = cy - R * 0.99, bw = R * 0.19, bh = R * 0.18;
+  const sw = strikeT >= 0 && strikeT < 1.8 ? sin(strikeT * 12) * exp(-strikeT * 1.4) * 0.08 * R : 0;
+  arcB(bx + sw, by - bh * 0.25, bw * 0.52, PI, 0, P.rm, 0.92, 18);
+  lineB(bx - bw * 0.52, by - bh * 0.25, bx - bw, by + bh * 0.52, P.br, 0.88);
+  lineB(bx + bw * 0.52, by - bh * 0.25, bx + bw, by + bh * 0.52, P.br, 0.88);
+  lineB(bx - bw, by + bh * 0.52, bx + bw, by + bh * 0.52, P.rm, 0.9);
+  const ha = strikeT < 0 ? -0.35
+    : strikeT < 0.45 ? lerp(-0.35, -1.05, sstep(0, 0.45, strikeT))
+    : strikeT < 0.56 ? lerp(-1.05, 0.16, (strikeT - 0.45) / 0.11)
+    : lerp(0.16, -0.35, sstep(0.56, 1.15, strikeT));
+  const hpx = bx + bw * 1.65, hpy = by + bh * 0.6;
+  const hhx = hpx - cos(ha) * R * 0.2, hhy = hpy + sin(ha) * R * 0.2;
+  lineB(hpx, hpy, hhx, hhy, P.br, 0.9);
+  circleB(hhx, hhy, R * 0.032, P.ch, 0.95, 10);
+  for (let i = 0; i < rings.length; i++) {
+    const rg = rings[i];
+    circleB(bx, by + bh * 0.3, rg.r * R * 2.2, P.ch, rg.a * 0.82, 60);
+  }
+
+  // Sculpted hands & center boss
+  function drawHand(g, len, tail, w, c) {
+    const px = cos(g), py = sin(g), nx = -py, ny = px;
+    const tx = cx + px * len, ty = cy + py * len;
+    const mx = cx + px * len * 0.66, my = cy + py * len * 0.66;
+    const lx = cx - px * tail, ly = cy - py * tail;
+    lineB(lx, ly, mx + nx * w, my + ny * w, c, 0.98);
+    lineB(lx, ly, mx - nx * w, my - ny * w, c, 0.98);
+    lineB(mx + nx * w, my + ny * w, tx, ty, c, 1);
+    lineB(mx - nx * w, my - ny * w, tx, ty, c, 1);
+    lineB(cx, cy, tx, ty, P.ch, 0.44);
+  }
+  const sG = ((sec % 60) / 60) * TAU - PI / 2;
+  const mG = (((sec / 60) % 60) / 60) * TAU - PI / 2;
+  const hG = (((sec / 3600) % 12) / 12) * TAU - PI / 2;
+  drawHand(hG, R * 0.5, R * 0.12, R * 0.042, P.hd);
+  drawHand(mG, R * 0.76, R * 0.16, R * 0.026, P.hd);
+  lineB(cx - cos(sG) * R * 0.19, cy - sin(sG) * R * 0.19, cx + cos(sG) * R * 0.85, cy + sin(sG) * R * 0.85, P.ch, 0.92);
+  circleB(cx, cy, R * 0.045, P.rm, 0.98, 16);
+
+  // Startled pigeons
+  for (let i = 0; i < birds.length; i++) {
+    const b = birds[i];
+    const px = cx + b.x * R, py = cy + b.y * R;
+    const flap = sin(t * 20 + b.ph) * R * 0.048;
+    lineB(px - R * 0.068, py - flap, px, py + R * 0.008, P.bi, b.l * 0.95);
+    lineB(px + R * 0.068, py - flap, px, py + R * 0.008, P.bi, b.l * 0.95);
+  }
+
+  flushBraille();
+
+  // Roman numerals
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < 12; i++) {
+    const g = (i / 12) * TAU - PI / 2;
+    const cd = i % 3 === 0;
+    ctx.font = `${cd ? 700 : 400} ${rnd(FS * (cd ? 1.18 : 0.92))}px ${FONT}`;
+    ctx.fillStyle = rgba(cd ? P.rm : P.br, cd ? 0.98 : 0.82);
+    ctx.fillText(ROM[i], cx + cos(g) * R * 0.8, cy + sin(g) * R * 0.8);
+  }
+
+  // Exterior snow
+  if (P_WEATHER === 'snow') {
+    ctx.font = `400 ${FS}px ${FONT}`;
+    for (let i = 0; i < flakes.length; i++) {
+      const f = flakes[i];
+      const fx = f.x * W, fy = f.y * H;
+      ctx.fillStyle = rgba(P.gl, hypot(fx - cx, fy - cy) < R * 0.96 ? 0.62 : 0.32);
+      ctx.fillText(f.ch, fx, fy);
+    }
+  }
+
+  // Subtle corner audio indicator
+  const hudFS = max(9, rnd(FS * 0.82));
+  ctx.font = `400 ${hudFS}px ${FONT}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = rgba(audioOn ? P.ch : P.br, audioOn ? 0.72 : 0.36);
+  ctx.fillText(audioOn ? 'AUDIO ON' : 'AUDIO [M]', W - 14, H - 10);
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = (lastNow ? min(0.05, (now - lastNow) / 1000) : 0.016) * P_SPEED;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  if (W >= 4 && H >= 4) render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
