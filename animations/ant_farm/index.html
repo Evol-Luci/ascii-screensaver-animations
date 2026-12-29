@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Subterranean Ant Colony</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080707;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Subterranean Ant Colony — Pure-text ASCII + 2x4 Unicode Braille.
+//
+// - Glass-walled formicarium cross-section with box-drawing rails, swaying surface grass,
+//   domed excavated spoil mound, and 72x28 warped geological soil strata grid.
+// - Pre-carved starter nest: entrance shaft, vestibule, queen's chamber, pulsing egg nursery,
+//   and seed granary, edged with tactile 2x4 Braille tunnel rims.
+// - Autonomous worker ant state machines (DIG, RETURN_SPOIL, FORAGE, CARRY_FOOD, TEND_NURSERY)
+//   with pheromone diffusion/evaporation and auto-renewal past 38% excavation.
+// - Interactive Play Mode (I key or parent postMessage { type: 'interactive', active }):
+//   single click drops golden sugar crumbs (✦) on surface/tunnels for nearby ants to collect,
+//   click-drag paints glowing decaying pheromone scent trails that steer nearby workers,
+//   double-click taps the glass with an expanding Braille ripple that startles nearby ants,
+//   Escape exits and notifies parent.
+
+'use strict';
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+function rn(a, b) { return a + Math.random() * (b - a); }
+function hex(s) { const v = parseInt(s, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
+
+const P_SPEED  = numParam('speed', 1, 0.25, 3);
+const P_PAL    = _params.get('palette') || 'terracotta';
+const P_ANTS   = Math.round(numParam('antCount', 22, 10, 36));
+const P_DIG    = numParam('digRate', 1, 0.3, 2.5);
+const P_STRATA = numParam('strataDetail', 1, 0, 2);
+const P_PHERO  = (_params.get('showPheromones') ?? '1') !== '0';
+
+// [bgIn, bgOut, sky, tunnelBg, s0, s1, s2, s3, pebble, grass, frame, ant, queen, food, egg, pheroHome]
+const PALETTES = {
+  terracotta:    ['18120f','080707','16202a','120c0a','7e4e34','6c422c','583424','44281e','b07a56','5e9854','704e32','f0c894','fcb270','fae27a','f2e8d6','5cc698'].map(hex),
+  obsidian_sand: ['12161e','06080c','101622','0a0b10','625e58','4c4a48','3a383c','2a2a2e','9a9894','629c86','4a5262','e0d2b8','b0d8f8','a8e8fa','e2eaf6','72aaec'].map(hex),
+  ochre_clay:    ['1c160e','0a0806','1e1a12','140f0a','9e7840','866234','6c4c28','4e341c','d0a662','84944c','76562c','f8d89c','ffbe6c','fff0a0','faf0da','e89c52'].map(hex),
+  moss_amber:    ['121812','060907','101c18','0c0e0a','686444','545036','403c28','2e2a1c','989264','6eb262','584e36','f0c276','fcd480','baf286','ecf4dc','6ad696'].map(hex),
+  mono:          ['121212','050505','101010','090909','767676','5e5e5e','464646','303030','b0b0b0','a4a4a4','6a6a6a','ececec','fcfcfc','fcfcfc','e6e6e6','aaaaaa'].map(hex),
+};
+const PAL = PALETTES[P_PAL] || PALETTES.terracotta;
+document.body.style.background = `rgb(${PAL[1][0]},${PAL[1][1]},${PAL[1][2]})`;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+const GW = 72, GH = 28, SUR = 6;
+const DIRT = 0, TUNNEL = 1, CHAMBER = 2, AIR = 3;
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+let farmX = 0, farmY = 0, farmW = 0, farmH = 0, cellW = 1, cellH = 1;
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, step = 1.8) {
+  const n = Math.max(2, Math.min(180, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 28) {
+  for (let i = 0; i <= segs; i++) {
+    const g = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(g) * r, cy + Math.sin(g) * r, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 32) { arcB(cx, cy, r, 0, Math.PI * 2, col, a, segs); }
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m || !bCol[idx]) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], bAlpha[idx]);
+    ctx.fillText(String.fromCharCode(0x2800 | m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function setFont(size, weight = 700) {
+  ctx.font = `${weight} ${Math.max(8, Math.round(size))}px ${FONT_STACK}`;
+}
+
+function updateFarmBounds() {
+  const padX = W < 440 ? W * 0.04 : W * 0.07;
+  const padY = H * 0.06;
+  farmX = padX;
+  farmY = padY;
+  farmW = Math.max(40, W - padX * 2);
+  farmH = Math.max(40, H - padY * 2);
+  cellW = farmW / GW;
+  cellH = farmH / GH;
+}
+
+function paintBackdrop() {
+  if (W < 4 || H < 4) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, Math.hypot(W, H) * 0.65);
+  g.addColorStop(0, css(PAL[0], 1));
+  g.addColorStop(1, css(PAL[1], 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+
+  // Tank sky wash & deep earthy subterranean interior drawn on #backdrop so #scene stays 100% pure text.
+  bctx.fillStyle = css(PAL[2], 0.94);
+  bctx.fillRect(farmX, farmY, farmW, cellH * SUR);
+  bctx.fillStyle = css(PAL[3], 0.96);
+  bctx.fillRect(farmX, farmY + cellH * SUR, farmW, farmH - cellH * SUR);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 34), 7, 14);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  const mw = ctx.measureText('M').width;
+  CW = mw > 0 ? mw : FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(24, Math.ceil(W / CW));
+  ROWS = Math.max(14, Math.ceil(H / CH));
+
+  backdrop.width = Math.round(W * dpr);
+  backdrop.height = Math.round(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlpha = new Float32Array(n);
+  }
+  bDirty.length = 0;
+  bMask.fill(0);
+  bAlpha.fill(0);
+
+  updateFarmBounds();
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(document.body);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+// ─── Soil Grid, Colony State & Pheromones ────────────────────────────────────
+const grid = new Uint8Array(GW * GH);
+const pHome = new Float32Array(GW * GH);
+const pFood = new Float32Array(GW * GH);
+const pUser = new Float32Array(GW * GH); // Interactive glowing scent trail
+const pTmp = new Float32Array(GW * GH);
+const mound = new Float32Array(GW);
+const foods = [];   // { x, y, sugar: bool, pulse: num }
+const ripples = []; // { x, y, r, maxR, life, dur }
+
+let ants = [];
+let entX = 36;
+let queenPos = { x: 20, y: 17 };
+let nurseryPos = { x: 52, y: 18 };
+let granaryPos = { x: 48, y: 11 };
+let storedFood = 6;
+let tSec = 0;
+let dug = 0;
+let seed = 1;
+
+const idxOf = (x, y) => y * GW + x;
+const inBounds = (x, y) => x >= 1 && x < GW - 1 && y >= 1 && y < GH - 1;
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+
+function carveDisk(cx, cy, rx, ry) {
+  for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++) {
+    for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
+      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
+        const x = Math.round(cx + dx), y = Math.round(cy + dy);
+        if (x >= 2 && x < GW - 2 && y > SUR && y < GH - 2) {
+          if (grid[idxOf(x, y)] === DIRT) dug++;
+          grid[idxOf(x, y)] = CHAMBER;
+        }
+      }
+    }
+  }
+}
+
+function carvePath(x0, y0, x1, y1) {
+  const n = Math.max(4, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    const x = Math.round(lerp(x0, x1, k) + Math.sin(k * 6.28 + seed) * 1.1);
+    const y = Math.round(lerp(y0, y1, k));
+    if (x >= 2 && x < GW - 2 && y >= SUR && y < GH - 2) {
+      if (grid[idxOf(x, y)] === DIRT) dug++;
+      grid[idxOf(x, y)] = TUNNEL;
+      if (x + 1 < GW - 2 && hash(i * 19 + seed) > 0.65) {
+        if (grid[idxOf(x + 1, y)] === DIRT) dug++;
+        grid[idxOf(x + 1, y)] = TUNNEL;
+      }
+    }
+  }
+}
+
+function spawnAnt(onSurface) {
+  return {
+    x: onSurface ? rn(8, GW - 8) : entX + rn(-3, 3),
+    y: onSurface ? SUR - 0.6 : rn(SUR + 1, SUR + 6),
+    a: 0,
+    s: Math.random() < 0.35 ? 'F' : Math.random() < 0.72 ? 'D' : 'N',
+    c: 0, // 0=none, 1=food/sugar, 2=spoil
+    t: 0,
+    cd: rn(0.08, 0.25),
+    startle: 0,
+    sx: 0,
+    sy: 0,
+    targetFood: null,
+    tr: [],
+  };
+}
+
+function dropStarterFood(n = 5) {
+  for (let i = 0; i < n; i++) {
+    foods.push({ x: clamp(rn(6, GW - 6), 3, GW - 4), y: SUR - 0.6, sugar: false, pulse: Math.random() * Math.PI * 2 });
+  }
+}
+
+function newColony() {
+  seed += 1.73;
+  grid.fill(DIRT);
+  pHome.fill(0); pFood.fill(0); pUser.fill(0);
+  mound.fill(0);
+  foods.length = 0;
+  ripples.length = 0;
+  dug = 0;
+  storedFood = 6;
+
+  for (let y = 0; y < SUR; y++) {
+    for (let x = 0; x < GW; x++) grid[idxOf(x, y)] = AIR;
+  }
+  entX = 32 + Math.floor(hash(seed * 7) * 9);
+  const vx = entX + Math.floor((hash(seed * 11) - 0.5) * 4);
+  queenPos = { x: 18 + Math.floor(hash(seed * 13) * 6), y: 18 };
+  nurseryPos = { x: 48 + Math.floor(hash(seed * 17) * 6), y: 19 };
+  granaryPos = { x: 45 + Math.floor(hash(seed * 23) * 8), y: 11 };
+
+  carvePath(entX, SUR, vx, 12);
+  carvePath(vx, 12, queenPos.x, queenPos.y);
+  carvePath(vx, 12, nurseryPos.x, nurseryPos.y);
+  carvePath(vx, 12, granaryPos.x, granaryPos.y);
+  carvePath(queenPos.x, queenPos.y, vx + 2, 23);
+  carveDisk(queenPos.x, queenPos.y, 4.6, 2.3);
+  carveDisk(nurseryPos.x, nurseryPos.y, 4.2, 2.1);
+  carveDisk(granaryPos.x, granaryPos.y, 3.6, 1.8);
+  carveDisk(vx, 12, 2.4, 1.5);
+
+  for (let dx = -5; dx <= 5; dx++) {
+    const mx = entX + dx;
+    if (mx >= 0 && mx < GW) mound[mx] = Math.max(0, 2.1 - Math.abs(dx) * 0.42);
+  }
+  dropStarterFood(5);
+  ants = Array.from({ length: P_ANTS }, (_, i) => spawnAnt(i < 5));
+}
+
+newColony();
+
+// ─── Interactive Play Mode (Sugar, Scent Trails, Glass Tap) ──────────────────
+let interactive = false;
+let ptrX = 0, ptrY = 0, ptrIn = false;
+let ptrDown = false, isDragging = false;
+let downX = 0, downY = 0;
+
+function toGrid(px, py) {
+  return {
+    gx: (px - farmX) / Math.max(1, cellW) - 0.5,
+    gy: (py - farmY) / Math.max(1, cellH) - 0.5,
+  };
+}
+
+function setInteractive(active) {
+  interactive = !!active;
+  document.body.style.cursor = interactive ? 'none' : '';
+  if (!interactive) {
+    ptrDown = false;
+    isDragging = false;
+  } else if (W > 0 && !ptrIn) {
+    ptrX = W * 0.5;
+    ptrY = H * 0.5;
+    ptrIn = true;
+  }
+}
+
+function findNearestReachable(gx, gy) {
+  const rx = clamp(Math.round(gx), 2, GW - 3);
+  const ry = clamp(Math.round(gy), SUR - 1, GH - 3);
+  if (ry <= SUR) return { x: clamp(gx, 3, GW - 4), y: SUR - 0.6 };
+  const q = grid[idxOf(rx, ry)];
+  if (q === TUNNEL || q === CHAMBER) return { x: rx, y: ry };
+  // Search outward for nearest carved tunnel/chamber cell, else fall back to surface strip directly above
+  for (let rad = 1; rad <= 6; rad++) {
+    let best = null, bestD = 999;
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const nx = rx + dx, ny = ry + dy;
+        if (!inBounds(nx, ny) || ny < SUR) continue;
+        const c = grid[idxOf(nx, ny)];
+        if (c === TUNNEL || c === CHAMBER) {
+          const d = Math.hypot(dx, dy);
+          if (d < bestD) { bestD = d; best = { x: nx, y: ny }; }
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { x: clamp(gx, 3, GW - 4), y: SUR - 0.6 };
+}
+
+function dropSugarAt(px, py) {
+  if (px < farmX || px > farmX + farmW || py < farmY || py > farmY + farmH) return;
+  const { gx, gy } = toGrid(px, py);
+  const spot = findNearestReachable(gx, gy);
+  foods.push({ x: spot.x, y: spot.y, sugar: true, pulse: Math.random() * Math.PI * 2 });
+  if (foods.length > 48) foods.shift();
+  // Alert a couple of nearby workers to notice the golden sugar crumb right away
+  let alerted = 0;
+  for (let i = 0; i < ants.length && alerted < 4; i++) {
+    const a = ants[i];
+    if (a.c !== 0) continue;
+    if (Math.hypot(a.x - spot.x, a.y - spot.y) < 18) {
+      a.s = 'F';
+      a.targetFood = { x: spot.x, y: spot.y };
+      alerted++;
+    }
+  }
+}
+
+function paintScentAt(px, py) {
+  if (px < farmX || px > farmX + farmW || py < farmY || py > farmY + farmH) return;
+  const { gx, gy } = toGrid(px, py);
+  const cx = clamp(Math.round(gx), 1, GW - 2);
+  const cy = clamp(Math.round(gy), 1, GH - 2);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!inBounds(nx, ny)) continue;
+      const d = Math.hypot(dx, dy);
+      const val = Math.max(0, 1 - d * 0.48);
+      const idx = idxOf(nx, ny);
+      pUser[idx] = Math.min(1, Math.max(pUser[idx], val));
+    }
+  }
+}
+
+function tapGlassAt(px, py) {
+  if (px < farmX || px > farmX + farmW || py < farmY || py > farmY + farmH) return;
+  const maxR = Math.max(28, Math.min(farmW, farmH) * 0.24);
+  ripples.push({ x: px, y: py, r: 2, maxR, life: 0, dur: 0.78 });
+  if (ripples.length > 8) ripples.shift();
+
+  const { gx, gy } = toGrid(px, py);
+  for (let i = 0; i < ants.length; i++) {
+    const a = ants[i];
+    const dx = a.x - gx, dy = a.y - gy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 14) {
+      const nx = dist > 0.05 ? dx / dist : Math.cos(Math.random() * Math.PI * 2);
+      const ny = dist > 0.05 ? dy / dist : Math.sin(Math.random() * Math.PI * 2);
+      a.startle = Math.max(a.startle, 2.0 + (1 - dist / 14) * 1.1);
+      a.sx = nx;
+      a.sy = ny;
+      a.cd = Math.min(a.cd, 0.02);
+    }
+  }
+}
+
+window.addEventListener('message', (ev) => {
+  if (ev.data && ev.data.type === 'interactive') {
+    setInteractive(!!ev.data.active);
+  }
+});
+
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+  if (ev.key === 'Escape' && interactive) {
+    setInteractive(false);
+    if (window.parent !== window) window.parent.postMessage({ type: 'exitInteractive' }, '*');
+    return;
+  }
+  if (ev.key === 'i' || ev.key === 'I') {
+    setInteractive(!interactive);
+  }
+});
+
+window.addEventListener('pointermove', (ev) => {
+  ptrX = ev.clientX;
+  ptrY = ev.clientY;
+  ptrIn = true;
+  if (!interactive || !ptrDown) return;
+  if (!isDragging && Math.hypot(ptrX - downX, ptrY - downY) > 6) {
+    isDragging = true;
+    paintScentAt(downX, downY);
+  }
+  if (isDragging) paintScentAt(ptrX, ptrY);
+});
+
+window.addEventListener('pointerdown', (ev) => {
+  if (!interactive || ev.button !== 0) return;
+  ptrX = ev.clientX;
+  ptrY = ev.clientY;
+  ptrIn = true;
+  downX = ptrX;
+  downY = ptrY;
+  ptrDown = true;
+  isDragging = false;
+});
+
+window.addEventListener('pointerup', (ev) => {
+  if (!interactive || !ptrDown) return;
+  ptrDown = false;
+  if (!isDragging && ev.button === 0) {
+    dropSugarAt(ev.clientX, ev.clientY);
+  }
+  isDragging = false;
+});
+
+window.addEventListener('dblclick', (ev) => {
+  if (!interactive) return;
+  tapGlassAt(ev.clientX, ev.clientY);
+});
+
+window.addEventListener('pointerleave', () => {
+  ptrIn = false;
+  ptrDown = false;
+  isDragging = false;
+});
+window.addEventListener('contextmenu', (ev) => {
+  if (interactive) ev.preventDefault();
+});
+window.addEventListener('wheel', (ev) => {
+  if (interactive) ev.preventDefault();
+}, { passive: false });
+
+// ─── Ant Finite-State Machine & Pheromone Steering ───────────────────────────
+function findNearestFood(a, maxDist = 20) {
+  let bestIdx = -1, bestD = maxDist;
+  for (let i = 0; i < foods.length; i++) {
+    const f = foods[i];
+    const d = Math.hypot(a.x - f.x, a.y - f.y);
+    if (d < bestD) { bestD = d; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
+function sampleUserScentBias(gx, gy) {
+  let bestVal = 0.08, bx = 0, by = 0;
+  for (let i = 0; i < DIRS.length; i++) {
+    const dx = DIRS[i][0], dy = DIRS[i][1];
+    const nx = gx + dx, ny = gy + dy;
+    if (!inBounds(nx, ny)) continue;
+    const v = pUser[idxOf(nx, ny)];
+    if (v > bestVal) {
+      bestVal = v;
+      bx = dx;
+      by = dy;
+    }
+  }
+  return bestVal > 0.08 ? { dx: bx, dy: by, v: bestVal } : null;
+}
+
+function stepAnt(a) {
+  const gx = clamp(Math.round(a.x), 1, GW - 2);
+  const gy = clamp(Math.round(a.y), 1, GH - 2);
+  const px = a.x, py = a.y;
+
+  const go = (tx, ty) => {
+    const dx = tx - a.x, dy = ty - a.y;
+    if (Math.hypot(dx, dy) > 0.01) {
+      a.x = clamp(a.x + Math.sign(dx) * Math.min(1, Math.abs(dx)), 2, GW - 3);
+      a.y = clamp(a.y + Math.sign(dy) * Math.min(1, Math.abs(dy)), SUR - 0.6, GH - 3);
+    }
+  };
+
+  // Startled glass-tap scatter behavior
+  if (a.startle > 0) {
+    const nx = clamp(Math.round(a.x + a.sx), 2, GW - 3);
+    const ny = clamp(Math.round(a.y + a.sy), SUR - 1, GH - 3);
+    const cell = ny < SUR ? AIR : grid[idxOf(nx, ny)];
+    if (cell !== DIRT) {
+      a.x = clamp(a.x + a.sx, 2, GW - 3);
+      a.y = clamp(a.y + a.sy, SUR - 0.6, GH - 3);
+    } else {
+      // Bounce gently off tunnel wall
+      a.sx = -a.sx * 0.7 + rn(-0.5, 0.5);
+      a.sy = -a.sy * 0.7 + rn(-0.5, 0.5);
+      const op = [];
+      for (let i = 0; i < DIRS.length; i++) {
+        const ox = gx + DIRS[i][0], oy = gy + DIRS[i][1];
+        if (inBounds(ox, oy) && oy >= SUR - 1 && grid[idxOf(ox, oy)] !== DIRT) op.push([ox, oy]);
+      }
+      if (op.length) {
+        const p = op[Math.floor(Math.random() * op.length)];
+        a.x = p[0]; a.y = p[1];
+      }
+    }
+    if (Math.hypot(a.x - px, a.y - py) > 0.05) a.a = Math.atan2(a.y - py, a.x - px);
+    return;
+  }
+
+  // Gentle steering by user-painted pheromone scent trails when free
+  const scent = sampleUserScentBias(gx, gy);
+  if (scent && a.c === 0 && Math.random() < 0.52) {
+    const nx = gx + scent.dx, ny = gy + scent.dy;
+    if (inBounds(nx, ny) && (ny < SUR || grid[idxOf(nx, ny)] !== DIRT)) {
+      a.x = clamp(nx, 2, GW - 3);
+      a.y = clamp(ny, SUR - 0.6, GH - 3);
+      if (Math.hypot(a.x - px, a.y - py) > 0.05) a.a = Math.atan2(a.y - py, a.x - px);
+      // If stumbling across food along the scent path, grab it immediately!
+      const fi = findNearestFood(a, 1.9);
+      if (fi >= 0) {
+        foods.splice(fi, 1);
+        a.c = 1;
+        a.s = 'CF';
+      }
+      return;
+    }
+  }
+
+  if (a.s === 'D') {
+    const op = [], di = [];
+    for (let i = 0; i < DIRS.length; i++) {
+      const nx = gx + DIRS[i][0], ny = gy + DIRS[i][1];
+      if (!inBounds(nx, ny) || ny <= SUR) continue;
+      const q = grid[idxOf(nx, ny)];
+      if (q === TUNNEL || q === CHAMBER) op.push([nx, ny]);
+      else if (q === DIRT && nx > 2 && nx < GW - 3 && ny > SUR + 1 && ny < GH - 2) di.push([nx, ny]);
+    }
+    if (di.length && Math.random() < 0.24 * P_DIG) {
+      const p = di[Math.floor(Math.random() * di.length)];
+      if (p[1] > 14 && Math.random() < 0.08) carveDisk(p[0], p[1], 2.5, 1.5);
+      else {
+        if (grid[idxOf(p[0], p[1])] === DIRT) dug++;
+        grid[idxOf(p[0], p[1])] = TUNNEL;
+      }
+      a.x = p[0]; a.y = p[1]; a.c = 2; a.s = 'R';
+      pHome[idxOf(p[0], p[1])] = Math.min(1, pHome[idxOf(p[0], p[1])] + 0.55);
+    } else if (op.length) {
+      const p = op[Math.floor(Math.random() * op.length)];
+      a.tr.push([gx, gy]);
+      if (a.tr.length > 10) a.tr.shift();
+      a.x = p[0]; a.y = p[1];
+      pHome[idxOf(p[0], p[1])] = Math.min(1, pHome[idxOf(p[0], p[1])] + 0.35);
+    } else {
+      go(entX, 12);
+    }
+  } else if (a.s === 'R') {
+    if (a.y <= SUR + 0.4 && Math.abs(a.x - entX) <= 3.5) {
+      const mx = clamp(entX + Math.round(rn(-3, 3)), 3, GW - 4);
+      mound[mx] = Math.min(3.4, mound[mx] + 0.14);
+      if (mx > 2) mound[mx - 1] = Math.min(3, mound[mx - 1] + 0.06);
+      if (mx < GW - 3) mound[mx + 1] = Math.min(3, mound[mx + 1] + 0.06);
+      a.c = 0;
+      a.s = Math.random() < 0.45 ? 'F' : 'D';
+    } else if (a.tr.length) {
+      const p = a.tr.pop();
+      go(p[0], p[1]);
+    } else {
+      go(entX, SUR - 0.5);
+    }
+  } else if (a.s === 'F') {
+    const nearIdx = findNearestFood(a, 24);
+    if (nearIdx >= 0) {
+      const f = foods[nearIdx];
+      if (Math.hypot(a.x - f.x, a.y - f.y) < 1.85) {
+        foods.splice(nearIdx, 1);
+        a.c = 1;
+        a.s = 'CF';
+        a.targetFood = null;
+      } else if (f.y < SUR && a.y > SUR) {
+        go(entX, SUR - 0.6);
+      } else {
+        go(f.x, f.y);
+      }
+    } else if (a.y > SUR) {
+      go(entX, SUR - 0.6);
+    } else {
+      a.x = clamp(a.x + rn(-1.5, 1.5), 4, GW - 5);
+      if (++a.t > 18) { a.t = 0; a.s = Math.random() < 0.6 ? 'D' : 'N'; }
+    }
+  } else if (a.s === 'CF') {
+    pFood[idxOf(gx, gy)] = Math.min(1, pFood[idxOf(gx, gy)] + 0.9);
+    if (Math.hypot(a.x - granaryPos.x, a.y - granaryPos.y) < 3.2) {
+      a.c = 0;
+      storedFood = Math.min(40, storedFood + 1);
+      a.s = foods.length ? 'F' : 'N';
+    } else if (a.y <= SUR + 0.4 && Math.abs(a.x - entX) > 2.2) {
+      go(entX, SUR);
+    } else {
+      go(granaryPos.x, granaryPos.y);
+    }
+  } else {
+    const tg = Math.random() < 0.5 ? queenPos : nurseryPos;
+    if (Math.hypot(a.x - tg.x, a.y - tg.y) < 3.5) {
+      if (++a.t > 10) { a.t = 0; a.s = 'D'; }
+    } else {
+      go(tg.x, tg.y);
+    }
+  }
+
+  if (Math.hypot(a.x - px, a.y - py) > 0.05) a.a = Math.atan2(a.y - py, a.x - px);
+}
+
+function update(dt) {
+  tSec += dt;
+  while (ants.length < P_ANTS) ants.push(spawnAnt(false));
+  if (ants.length > P_ANTS) ants.length = P_ANTS;
+
+  // Evaporate pheromones and weakly diffuse user scent trails
+  const dH = Math.exp(-dt * 0.12);
+  const dF = Math.exp(-dt * 0.22);
+  const dU = Math.exp(-dt * 0.14);
+  for (let i = 0; i < pHome.length; i++) {
+    pHome[i] *= dH;
+    pFood[i] *= dF;
+    pTmp[i] = pUser[i] * dU;
+  }
+  for (let y = 1; y < GH - 1; y++) {
+    for (let x = 1; x < GW - 1; x++) {
+      const i = idxOf(x, y);
+      const avg = (pTmp[i - 1] + pTmp[i + 1] + pTmp[i - GW] + pTmp[i + GW]) * 0.25;
+      pUser[i] = lerp(pTmp[i], avg, Math.min(0.25, dt * 0.9));
+    }
+  }
+
+  // Update glass-tap ripples
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const rp = ripples[i];
+    rp.life += dt;
+    rp.r = lerp(2, rp.maxR, Math.pow(clamp(rp.life / rp.dur, 0, 1), 0.72));
+    if (rp.life >= rp.dur) ripples.splice(i, 1);
+  }
+
+  for (let i = 0; i < ants.length; i++) {
+    const a = ants[i];
+    if (a.startle > 0) a.startle = Math.max(0, a.startle - dt);
+    if ((a.cd -= dt) <= 0) {
+      const speedMult = a.startle > 0 ? 2.8 : 1.0;
+      a.cd = (rn(0.14, 0.28) / Math.max(0.4, P_DIG * 0.65)) / speedMult;
+      stepAnt(a);
+    }
+  }
+
+  if (dug > GW * (GH - SUR) * 0.38) newColony();
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const px = farmX, py = farmY, fw = farmW, fh = farmH;
+  const cw = cellW, ch = cellH;
+  const specks = ".,:;'~";
+
+  // Soil strata & pheromone glow inside carved tunnels
+  setFont(Math.min(cw * 1.45, ch * 1.08), 700);
+  for (let y = SUR; y < GH; y++) {
+    for (let c = 0; c < GW; c++) {
+      const i = idxOf(c, y);
+      const q = grid[i];
+      const X = px + (c + 0.5) * cw;
+      const Y = py + (y + 0.5) * ch;
+      if (q === DIRT) {
+        const si = clamp(Math.floor(((y - SUR + Math.sin(c * 0.16 + seed) * 1.2 * P_STRATA) / (GH - SUR)) * 4), 0, 3);
+        const pb = hash(c * 37.3 + y * 91.7 + seed);
+        ctx.fillStyle = css(pb > 0.94 && P_STRATA > 0.3 ? PAL[8] : PAL[4 + si], 0.68 + 0.25 * (1 - (y - SUR) / GH));
+        ctx.fillText(pb > 0.94 ? 'o' : specks[Math.floor(pb * 6)], X, Y);
+      } else if (P_PHERO && (pFood[i] > 0.12 || pHome[i] > 0.2)) {
+        ctx.fillStyle = css(pFood[i] > pHome[i] ? PAL[13] : PAL[15], clamp(Math.max(pFood[i], pHome[i]) * 0.72, 0, 0.75));
+        ctx.fillText(pFood[i] > 0.38 ? ':' : '·', X, Y);
+      }
+    }
+  }
+
+  // Interactive user-painted pheromone scent trails (visible across surface & tunnels)
+  for (let y = 1; y < GH - 1; y++) {
+    for (let c = 1; c < GW - 1; c++) {
+      const u = pUser[idxOf(c, y)];
+      if (u <= 0.08) continue;
+      const X = px + (c + 0.5) * cw;
+      const Y = py + (y + 0.5) * ch;
+      const shimmer = 0.78 + 0.22 * Math.sin(tSec * 6.5 + c * 0.7 + y * 0.9);
+      ctx.fillStyle = css(PAL[15], clamp(u * 0.92 * shimmer, 0, 0.95));
+      ctx.fillText(u > 0.55 ? '✦' : u > 0.28 ? ':' : '·', X, Y);
+    }
+  }
+
+  // 2x4 Braille carved tunnel rim highlights
+  for (let y = SUR; y < GH - 1; y++) {
+    for (let c = 1; c < GW - 1; c++) {
+      const q = grid[idxOf(c, y)];
+      if (q !== TUNNEL && q !== CHAMBER) continue;
+      const x0 = px + c * cw, y0 = py + y * ch, x1 = x0 + cw, y1 = y0 + ch;
+      if (grid[idxOf(c, y - 1)] === DIRT) lineB(x0, y0, x1, y0, PAL[8], 0.62, 2);
+      if (grid[idxOf(c, y + 1)] === DIRT) lineB(x0, y1, x1, y1, PAL[8], 0.42, 2.2);
+      if (grid[idxOf(c - 1, y)] === DIRT) lineB(x0, y0, x0, y1, PAL[8], 0.52, 2);
+      if (grid[idxOf(c + 1, y)] === DIRT) lineB(x1, y0, x1, y1, PAL[8], 0.52, 2);
+    }
+  }
+
+  // Spoil mound & swaying surface grass
+  setFont(ch, 700);
+  for (let c = 1; c < GW - 1; c++) {
+    const X = px + (c + 0.5) * cw;
+    const mv = mound[c];
+    if (mv > 0.15) {
+      const rs = Math.ceil(mv);
+      ctx.fillStyle = css(PAL[4], 0.85);
+      for (let r = 0; r < rs; r++) {
+        ctx.fillText(r === rs - 1 ? '.' : ':', X, py + (SUR - 0.5 - r * 0.72) * ch);
+      }
+    } else if (Math.abs(c - entX) > 2 && hash(c * 19.3) > 0.34) {
+      const sw = Math.sin(tSec * 2.2 + c * 0.45);
+      ctx.fillStyle = css(PAL[9], 0.78);
+      ctx.fillText(sw > 0.35 ? '/' : sw < -0.35 ? '\\' : '|', X, py + (SUR - 0.55) * ch);
+    }
+  }
+
+  // Dropped seeds & interactive golden sugar crumbs (✦)
+  for (let i = 0; i < foods.length; i++) {
+    const f = foods[i];
+    const fx = px + (f.x + 0.5) * cw;
+    const fy = py + (f.y + 0.3) * ch;
+    if (f.sugar) {
+      const tw = 0.72 + 0.28 * Math.sin(tSec * 5.2 + f.pulse);
+      ctx.fillStyle = css(PAL[13], tw);
+      ctx.fillText('✦', fx, fy);
+      circleB(fx, fy, Math.max(2, cw * 0.38), PAL[13], 0.34 * tw, 8);
+    } else {
+      ctx.fillStyle = css(PAL[13], 0.96);
+      ctx.fillText('•', fx, fy);
+    }
+  }
+
+  // Pulsing nursery eggs
+  const pulse = 0.68 + 0.32 * Math.sin(tSec * 3.1);
+  for (let e = 0; e < 7; e++) {
+    ctx.fillStyle = css(PAL[14], 0.65 + pulse * 0.3);
+    ctx.fillText(e % 2 ? 'o' : '°', px + (nurseryPos.x + 0.5 + (hash(e * 17.1) - 0.5) * 4.8) * cw, py + (nurseryPos.y + 0.5 + (hash(e * 29.3) - 0.5) * 1.9) * ch);
+  }
+
+  // Granary stored seeds
+  ctx.fillStyle = css(PAL[13], 0.92);
+  const seedShown = Math.min(14, Math.ceil(storedFood / 1.8));
+  for (let s = 0; s < seedShown; s++) {
+    ctx.fillText(s % 3 ? '◦' : '•', px + (granaryPos.x + 0.5 + (hash(s * 13.7) - 0.5) * 4.4) * cw, py + (granaryPos.y + 1.1 + (hash(s * 41.9) - 0.5) * 1.1) * ch);
+  }
+
+  // Queen ant silhouette in Braille
+  const qx = px + (queenPos.x + 0.5 + Math.sin(tSec * 0.7) * 0.6) * cw;
+  const qy = py + (queenPos.y + 0.5) * ch;
+  const qs = Math.max(1, ch * 0.14);
+  circleB(qx - 3.6 * qs, qy, 2.2 * qs, PAL[12], 0.96, 12);
+  circleB(qx, qy, 1.3 * qs, PAL[12], 0.96, 8);
+  circleB(qx + 2.4 * qs, qy, qs, PAL[12], 0.96, 8);
+  lineB(qx + 3 * qs, qy, qx + 5 * qs, qy - 1.8 * qs, PAL[12], 0.8);
+
+  // Worker ants
+  for (let i = 0; i < ants.length; i++) {
+    const a = ants[i];
+    const ax = px + (a.x + 0.5) * cw;
+    const ay = py + (a.y + 0.5) * ch;
+    const ca = Math.cos(a.a), sa = Math.sin(a.a);
+    const L = Math.max(2.6, Math.min(cw, ch) * 0.34);
+    const col = a.startle > 0 ? PAL[13] : PAL[11];
+    lineB(ax - ca * L, ay - sa * L, ax + ca * L * 0.8, ay + sa * L * 0.8, col, 0.95, 1.1);
+    setDot(ax + ca * L * 1.15 - sa * 1.2, ay + sa * L * 1.15 + ca * 1.2, col, 0.78);
+    if (a.c === 1) circleB(ax + ca * (L + 1.8), ay + sa * (L + 1.8), 1.4, PAL[13], 0.98, 6);
+    else if (a.c === 2) setDot(ax + ca * (L + 1.6), ay + sa * (L + 1.6), PAL[8], 0.92);
+  }
+
+  // Expanding 2x4 Braille glass-tap ripple rings
+  for (let i = 0; i < ripples.length; i++) {
+    const rp = ripples[i];
+    const k = clamp(1 - rp.life / rp.dur, 0, 1);
+    circleB(rp.x, rp.y, rp.r, PAL[14], k * 0.88, 36);
+    if (rp.r > 12) circleB(rp.x, rp.y, rp.r * 0.68, PAL[15], k * 0.45, 24);
+  }
+
+  // Wooden/glass formicarium frame rails
+  setFont(Math.max(9, FS), 700);
+  ctx.fillStyle = css(PAL[10], 0.88);
+  const hc = Math.max(6, Math.floor(fw / CW));
+  ctx.fillText('╔' + '═'.repeat(Math.max(2, hc - 2)) + '╗', W * 0.5, py);
+  ctx.fillText('╚' + '═'.repeat(Math.max(2, hc - 2)) + '╝', W * 0.5, py + fh);
+  const vr = Math.max(4, Math.floor(fh / CH));
+  for (let i = 1; i < vr; i++) {
+    const y = py + (i / vr) * fh;
+    ctx.fillText('║', px, y);
+    ctx.fillText('║', px + fw, y);
+  }
+  // Specular glass highlight tick
+  lineB(px + fw * 0.04, py + fh * 0.08, px + fw * 0.09, py + fh * 0.19, PAL[8], 0.24, 2.5);
+
+  // Interactive Play Mode pure-text cursor indicator & bottom-right hint
+  if (interactive) {
+    if (ptrIn) {
+      const r = isDragging ? 9 : 7;
+      const rc = isDragging ? PAL[15] : PAL[13];
+      lineB(ptrX, ptrY - r, ptrX + r, ptrY, rc, 0.9, 1.5);
+      lineB(ptrX + r, ptrY, ptrX, ptrY + r, rc, 0.9, 1.5);
+      lineB(ptrX, ptrY + r, ptrX - r, ptrY, rc, 0.9, 1.5);
+      lineB(ptrX - r, ptrY, ptrX, ptrY - r, rc, 0.9, 1.5);
+      setDot(ptrX, ptrY, PAL[14], 0.98);
+    }
+    setFont(Math.max(10, FS * 0.92), 400);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = css(PAL[14], 0.85);
+    ctx.fillText('INTERACTIVE · [Click] Sugar · [Drag] Scent · [Dbl-Click] Tap · [I/Esc] Exit', W - Math.max(12, CW * 1.5), H - Math.max(8, CH * 0.55));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+  }
+
+  flushBraille();
+}
+
+// ─── Loop & Delayed Start ────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) * P_SPEED : 0.016 * P_SPEED;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

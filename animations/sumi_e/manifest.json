@@ -1,0 +1,82 @@
+{
+  "id": "sumi_e",
+  "name": "Sumi-e Ink Wash Scroll",
+  "description": "Minimalist generative East Asian ink-wash painting unfolding on textured washi paper. Procedural multi-bristle strokes with dry kasure splits and wet capillary ink bleed paint bamboo, shan-shui mountains, plum branches, and Zen enso circles, stamped with a vermilion hanko seal before gently rinsing away.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Controls overall brushing, drying, and scroll rinse speed.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Selects paper ground, ink soot tone, and vermilion seal hue.",
+      "options": [
+        "sumi_washi",
+        "pine_soot",
+        "moon_indigo",
+        "aged_silk",
+        "mono"
+      ],
+      "defaultValue": "sumi_washi"
+    },
+    {
+      "key": "motif",
+      "type": "select",
+      "label": "Motif",
+      "description": "Chooses a single ink-wash composition or cycles through all four.",
+      "options": [
+        "cycle",
+        "bamboo",
+        "mountains",
+        "plum",
+        "enso"
+      ],
+      "defaultValue": "cycle"
+    },
+    {
+      "key": "inkSpread",
+      "type": "range",
+      "label": "Ink Bleed",
+      "description": "Adjusts wet capillary ink diffusion through washi fibers.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "holdTime",
+      "type": "range",
+      "label": "Hold Time (s)",
+      "description": "Quiet stillness duration after the seal stamps before rinsing away.",
+      "min": 4,
+      "max": 16,
+      "step": 1,
+      "defaultValue": 8,
+      "integer": true
+    },
+    {
+      "key": "sealStamp",
+      "type": "select",
+      "label": "Hanko Seal",
+      "description": "Stamps a square vermilion artist seal when the painting finishes.",
+      "options": [
+        0,
+        1
+      ],
+      "defaultValue": 1
+    }
+  ]
+}

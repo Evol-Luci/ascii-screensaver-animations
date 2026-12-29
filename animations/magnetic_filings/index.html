@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iron Filings &amp; Ferrofluid</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0a0b0e;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Iron Filings & Ferrofluid — 100% pure-text ASCII + 2x4 Unicode Braille.
+//
+// - Exact 2D magnetic dipole superposition across dipole, quadrupole, and Halbach arrays.
+// - Dual medium: 432 aligned iron micro-needles or sculpted Rosensweig ferrofluid crowns
+//   with optional RK2-integrated magnetic flux streamlines.
+// - Interactive Magnet Play Mode: press I (or host postMessage { type: 'interactive', active })
+//   to wield a live cursor dipole [N*]/[S*]. Hold left-click to boost (up to 2.7x), right-click
+//   or R to flip polarity with a pulse ring, scroll wheel or [/] to rotate ±0.28 rad, Esc to exit.
+
+'use strict';
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+const M = Math, sin = M.sin, cos = M.cos, TAU = M.PI * 2;
+const fin = Number.isFinite;
+function clamp(v, lo, hi) { return fin(v) ? M.min(hi, M.max(lo, v)) : lo; }
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = sin(n * 127.1 + 311.7) * 43758.5453123; return s - M.floor(s); }
+
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return fin(v) ? clamp(v, lo, hi) : fallback;
+}
+function selParam(name, fallback, opts) {
+  const raw = _params.get(name);
+  return opts.includes(raw) ? raw : fallback;
+}
+
+const PAL_DEFS = {
+  iron_paper: '1c1e240a0b0e545a66e0e4ec6e86a8e85c525898ee12161ec6d6eeffd680',
+  lab_cyan:   '0c202e04090e306c8484f0ff38a4c6ff766048d4ff0818228ef8fffff2a8',
+  ferro_oil:  '16141e0606084c4862c4b2f86c60a8ee70a462c6e80e0c14d4baff8ef2e0',
+  amber_coil: '24180c0a0703704e28ffcc76b67a34ff704476b8f2160e08ffd484fff4c4',
+  mono:       '1c1c1c080808585858f2f2f2808080e6e6e6989898101010e8e8e8ffffff',
+};
+const PAL_KEYS = ['bgIn', 'bgOut', 'filingLo', 'filingHi', 'flux', 'north', 'south', 'ferroCore', 'ferroHi', 'pulse'];
+const PALETTES = {};
+for (const [name, hex] of Object.entries(PAL_DEFS)) {
+  const p = {};
+  PAL_KEYS.forEach((k, i) => {
+    const h = hex.slice(i * 6, i * 6 + 6);
+    p[k] = [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  });
+  PALETTES[name] = p;
+}
+
+const P_SPEED    = numParam('speed', 1, 0.25, 3);
+const P_PAL      = selParam('palette', 'iron_paper', Object.keys(PALETTES));
+const P_MEDIUM   = selParam('medium', 'filings', ['filings', 'ferrofluid']);
+const P_POLEMODE = selParam('poleMode', 'cycle', ['cycle', 'dipole', 'quadrupole', 'halbach']);
+const P_STRENGTH = numParam('fieldStrength', 1.1, 0.4, 2);
+const P_FLUX     = (_params.get('fluxLines') ?? '1') !== '0';
+
+const PAL = PALETTES[P_PAL];
+document.body.style.background = css(PAL.bgOut, 1);
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ───────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BB = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bM = new Uint8Array(0), bC = [], bA = new Float32Array(0), bD = [];
+
+function clearB() {
+  for (let i = 0; i < bD.length; i++) {
+    const k = bD[i];
+    bM[k] = 0; bC[k] = null; bA[k] = 0;
+  }
+  bD.length = 0;
+}
+function dot(px, py, col, a) {
+  if (!fin(px) || !fin(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = M.floor((px / CW) * 2), sy = M.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const k = r * COLS + c;
+  if (!bM[k]) bD.push(k);
+  bM[k] |= BB[sx & 1][sy & 3];
+  if (a >= bA[k]) { bC[k] = col; bA[k] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const d = M.hypot(x1 - x0, y1 - y0);
+  if (!fin(d) || d < 0.01) { dot(x0, y0, col, a); return; }
+  const n = M.min(200, M.max(2, M.ceil(d / 1.8)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    dot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function circB(cx, cy, r, col, a, segs = 48, ay = 1) {
+  for (let i = 0; i <= segs; i++) {
+    const g = (i / segs) * TAU;
+    dot(cx + cos(g) * r, cy + sin(g) * r * ay, col, a);
+  }
+}
+function flushB(bold = false) {
+  if (!bD.length) return;
+  ctx.font = `${bold ? 700 : 400} ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bD.length; i++) {
+    const k = bD[i], mk = bM[k];
+    if (!mk) continue;
+    ctx.fillStyle = css(bC[k], clamp(bA[k], 0, 1));
+    ctx.fillText(String.fromCharCode(0x2800 | mk), (k % COLS + 0.5) * CW, (((k / COLS) | 0) + 0.5) * CH);
+  }
+  clearB();
+}
+function drawCh(c, r, g, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, clamp(a, 0, 1));
+  ctx.fillText(g, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+
+function paintBackdrop() {
+  if (W < 4 || H < 4) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.5, 4, W * 0.5, H * 0.5, M.max(W, H) * 0.72);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = M.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(M.floor(M.min(W, H * 1.78) / 62), 10, 15);
+  ctx.font = `400 ${FS}px ${FONT_STACK}`;
+  const m = ctx.measureText('M');
+  CW = M.max(4.5, (m && m.width) ? m.width : FS * 0.6);
+  CH = M.max(8, M.round(FS * 1.12));
+  COLS = M.max(12, M.floor(W / CW));
+  ROWS = M.max(8, M.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = M.round(W * dpr); canvas.height = M.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bM.length !== n) {
+    bM = new Uint8Array(n);
+    bC = new Array(n);
+    bA = new Float32Array(n);
+    bD = [];
+  }
+  paintBackdrop();
+}
+
+// ─── Persistent Needle Grid (Never Randomized on Resize) ────────────────────
+const NEEDLES = [];
+for (let j = 0; j < 18; j++) {
+  for (let i = 0; i < 24; i++) {
+    const k = j * 24 + i;
+    NEEDLES.push({
+      hx: ((i + 0.2 + hash(k * 3.7) * 0.6) / 24) * 2 - 1,
+      hy: (((j + 0.2 + hash(k * 7.1) * 0.6) / 18) * 2 - 1) * 0.62,
+      sd: hash(k * 5.3),
+    });
+  }
+}
+
+const MODES = ['dipole', 'quadrupole', 'halbach'];
+const hand = {
+  active: false,
+  blend: 0,
+  over: false,
+  x: 0,
+  y: 0,
+  tx: 0,
+  ty: 0,
+  ang: 0,
+  pol: 1,
+  boost: 0,
+  down: false,
+};
+const st = {
+  t: 0,
+  pol: 1,
+  polS: 1,
+  pA: -1,
+  hPulse: -1,
+  hPx: 0,
+  hPy: 0,
+};
+
+function activeMode() {
+  return P_POLEMODE !== 'cycle' ? P_POLEMODE : MODES[((M.floor(st.t / 11) % 3) + 3) % 3];
+}
+
+function getDipoles(md, t, str, pol) {
+  const s = str * pol;
+  if (md === 'dipole') {
+    const sp = 0.38 + 0.05 * sin(t * 0.45), a = t * 0.22, c = cos(a), sn = sin(a);
+    return [
+      { x: -sp * c, y: -sp * sn * 0.72, mx: c * s, my: sn * s, l: pol >= 0 ? 'N' : 'S' },
+      { x: sp * c, y: sp * sn * 0.72, mx: -c * s, my: -sn * s, l: pol >= 0 ? 'S' : 'N' },
+    ];
+  }
+  if (md === 'quadrupole') {
+    return Array.from({ length: 4 }, (_, i) => {
+      const a = t * 0.26 + (i * M.PI) / 2, sg = (i & 1) ? -1 : 1;
+      return { x: cos(a) * 0.44, y: sin(a) * 0.3, mx: cos(a) * sg * s * 0.8, my: sin(a) * sg * s * 0.8, l: sg * pol >= 0 ? 'N' : 'S' };
+    });
+  }
+  return Array.from({ length: 5 }, (_, i) => {
+    const u = i - 2, g = (u * M.PI) / 2 + M.PI / 2;
+    return { x: u * 0.27, y: 0.08 + 0.03 * sin(t * 0.6) * cos(u * 0.8), mx: cos(g) * s * 0.68, my: sin(g) * s * 0.68, l: sin(g) * pol >= 0 ? 'N' : 'S' };
+  });
+}
+
+// Exact 2D dipole field superposition: B(r) = sum [3(m.r)r/r^5 - m/r^3]
+function evalB(x, y, ds) {
+  let bx = 0, by = 0;
+  for (let i = 0; i < ds.length; i++) {
+    const d = ds[i];
+    const rx = x - d.x, ry = y - d.y;
+    const r2 = rx * rx + ry * ry + 0.016;
+    const r = M.sqrt(r2), r3 = r2 * r, r5 = r3 * r2;
+    const md = d.mx * rx + d.my * ry;
+    bx += (3 * md * rx) / r5 - d.mx / r3;
+    by += (3 * md * ry) / r5 - d.my / r3;
+  }
+  return [bx, by];
+}
+
+function orientGlyph(g) {
+  const a = ((g % M.PI) + M.PI) % M.PI;
+  return a < 0.22 || a > 2.92 ? '─' : a < 0.58 ? '╲' : a < 0.98 ? '\\' : a < 1.32 || a > 1.82 ? '│' : a < 2.22 ? '/' : '╱';
+}
+
+// ─── Interactive Magnet Play Mode ───────────────────────────────────────────
+function setInteractive(active) {
+  const next = !!active;
+  if (hand.active === next) return;
+  hand.active = next;
+  if (next) {
+    document.body.style.cursor = 'crosshair';
+    // Ensure a visible pure-text cursor magnet appears immediately even before mouse movement
+    // (Hyprland screensaver hides the OS hardware cursor).
+    if (!hand.over) {
+      hand.over = true;
+      hand.x = hand.tx = 0;
+      hand.y = hand.ty = 0;
+    }
+  } else {
+    hand.down = false;
+    hand.over = false;
+    document.body.style.cursor = '';
+  }
+}
+
+function flipHand() {
+  hand.pol *= -1;
+  st.hPulse = 0;
+  st.hPx = hand.x;
+  st.hPy = hand.y;
+}
+
+function toMagCoords(ev) {
+  const sc = M.min(W * 0.48, H * 0.78) || 1;
+  return [(ev.clientX - W * 0.5) / sc, (ev.clientY - H * 0.5) / sc];
+}
+
+window.addEventListener('pointermove', (ev) => {
+  if (!hand.active) return;
+  const [nx, ny] = toMagCoords(ev);
+  hand.over = true;
+  hand.tx = clamp(nx, -1.25, 1.25);
+  hand.ty = clamp(ny, -0.85, 0.85);
+  if (hand.blend < 0.02) { hand.x = hand.tx; hand.y = hand.ty; }
+});
+window.addEventListener('pointerleave', () => {
+  hand.down = false;
+});
+window.addEventListener('pointerdown', (ev) => {
+  if (!hand.active) return;
+  const [nx, ny] = toMagCoords(ev);
+  hand.over = true;
+  hand.tx = clamp(nx, -1.25, 1.25);
+  hand.ty = clamp(ny, -0.85, 0.85);
+  if (ev.button === 0) hand.down = true;
+  else if (ev.button === 2) flipHand();
+});
+window.addEventListener('pointerup', () => { hand.down = false; });
+window.addEventListener('pointercancel', () => { hand.down = false; });
+window.addEventListener('contextmenu', (ev) => {
+  if (hand.active) ev.preventDefault();
+});
+window.addEventListener('wheel', (ev) => {
+  if (!hand.active) return;
+  ev.preventDefault();
+  hand.ang += ev.deltaY > 0 ? 0.28 : -0.28;
+}, { passive: false });
+
+window.addEventListener('keydown', (ev) => {
+  const tg = ev.target && ev.target.tagName;
+  if (tg === 'INPUT' || tg === 'SELECT' || tg === 'TEXTAREA') return;
+  const k = ev.key;
+  if (k === 'i' || k === 'I') {
+    setInteractive(!hand.active);
+    return;
+  }
+  if (!hand.active) return;
+  if (k === 'Escape') {
+    setInteractive(false);
+    if (window.parent !== window) window.parent.postMessage({ type: 'exitInteractive' }, '*');
+  } else if (k === 'r' || k === 'R') {
+    flipHand();
+  } else if (k === '[') {
+    hand.ang -= 0.28;
+  } else if (k === ']') {
+    hand.ang += 0.28;
+  }
+});
+
+window.addEventListener('message', (ev) => {
+  const msg = ev && ev.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'interactive') {
+    setInteractive(!!msg.active);
+  } else if (msg.type === 'pulseCoil') {
+    st.pA = 0;
+  } else if (msg.type === 'reversePolarity') {
+    st.pol *= -1;
+  }
+});
+
+function update(dt) {
+  st.t += dt;
+  st.polS += (st.pol - st.polS) * M.min(1, dt * 6);
+  hand.blend += ((hand.active && hand.over ? 1 : 0) - hand.blend) * M.min(1, dt * 8);
+  hand.x += (hand.tx - hand.x) * M.min(1, dt * 18);
+  hand.y += (hand.ty - hand.y) * M.min(1, dt * 18);
+  hand.boost += ((hand.down ? 1 : 0) - hand.boost) * M.min(1, dt * 10);
+  if (st.pA >= 0) { st.pA += dt; if (st.pA > 2.4) st.pA = -1; }
+  if (st.hPulse >= 0) { st.hPulse += dt; if (st.hPulse > 1.2) st.hPulse = -1; }
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  ctx.clearRect(0, 0, W, H);
+  clearB();
+
+  const md = activeMode();
+  const ds = getDipoles(md, st.t, P_STRENGTH, st.polS);
+  if (hand.blend > 0.02) {
+    const hStr = P_STRENGTH * (1.25 + hand.boost * 1.45) * hand.blend * hand.pol;
+    ds.push({
+      x: hand.x,
+      y: hand.y,
+      mx: cos(hand.ang) * hStr,
+      my: sin(hand.ang) * hStr,
+      l: hand.pol >= 0 ? 'N' : 'S',
+      isHand: true,
+    });
+  }
+
+  const cx = W * 0.5, cy = H * 0.5;
+  const sc = M.min(W * 0.48, H * 0.78);
+  const tp = (x, y) => [cx + x * sc, cy + y * sc];
+  const pR = st.pA >= 0 ? st.pA * 1.15 : -1;
+  const pE = st.pA >= 0 ? M.exp(-st.pA * 1.4) : 0;
+
+  // Layer 2: Optional RK2 magnetic flux streamlines
+  if (P_FLUX) {
+    const sd = md === 'halbach' ? 6 : 8;
+    for (const d of ds) {
+      for (let s = 0; s < sd; s++) {
+        const a = (s / sd) * TAU + 0.17;
+        for (const dir of [-1, 1]) {
+          let x = d.x + cos(a) * 0.08, y = d.y + sin(a) * 0.08;
+          for (let k = 0; k < 34; k++) {
+            const [bx, by] = evalB(x, y, ds);
+            const mg = M.hypot(bx, by);
+            if (mg < 0.05 || M.abs(x) > 1.2 || M.abs(y) > 0.75) break;
+            const h = 0.036;
+            const [b2, c2] = evalB(x + (bx / mg) * h * 0.5 * dir, y + (by / mg) * h * 0.5 * dir, ds);
+            const m2 = M.hypot(b2, c2) || 1;
+            x += (b2 / m2) * h * dir;
+            y += (c2 / m2) * h * dir;
+            const [px, py] = tp(x, y);
+            const pr = pR > 0 ? M.exp(-M.pow((M.hypot(x, y) - pR) / 0.18, 2)) * pE : 0;
+            dot(px, py, mix(PAL.flux, PAL.pulse, pr * 0.8), clamp(0.24 + pr * 0.5, 0, 0.85));
+          }
+        }
+      }
+    }
+  }
+
+  // Layer 3: Dual medium (ferrofluid Rosensweig crowns vs iron micro-needles)
+  ctx.font = `400 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (P_MEDIUM === 'ferrofluid') {
+    for (let i = 0; i < ds.length; i++) {
+      const d = ds[i];
+      const [px, py] = tp(d.x, d.y);
+      const [bx, by] = evalB(d.x + 0.06, d.y, ds);
+      const lb = clamp(M.hypot(bx, by) / 28, 0.35, 1.5) * P_STRENGTH;
+      const spk = d.isHand ? 11 : md === 'halbach' ? 7 : 9;
+      const r0 = sc * (d.isHand ? 0.125 + hand.boost * 0.035 : md === 'halbach' ? 0.105 : 0.145) * (0.85 + 0.15 * sin(st.t * 1.4 + i));
+      const pH = pR > 0 ? M.exp(-M.pow((M.hypot(d.x, d.y) - pR) / 0.25, 2)) * pE : 0;
+      const amp = r0 * (0.48 + 0.28 * lb + pH * 0.55 + (d.isHand ? hand.boost * 0.25 : 0));
+
+      const cR = M.ceil((r0 * 0.92) / CW), rR = M.ceil((r0 * 0.92) / CH);
+      const pc = (px / CW) | 0, pr = (py / CH) | 0;
+      for (let dr = -rR; dr <= rR; dr++) {
+        for (let dc = -cR; dc <= cR; dc++) {
+          const rr = M.hypot(dc * CW, dr * CH);
+          if (rr > r0 * 0.92) continue;
+          const k = 1 - rr / (r0 * 0.92);
+          const sh = clamp(k * 0.9 + pH * 0.4, 0, 1);
+          drawCh(pc + dc, pr + dr, sh > 0.72 ? '▓' : sh > 0.42 ? '▒' : '░', mix(PAL.ferroCore, PAL.ferroHi, k * 0.38 + pH * 0.45), 0.78);
+        }
+      }
+
+      for (let rg = 0; rg < 3; rg++) {
+        const rs = 0.72 + rg * 0.16;
+        for (let s = 0; s <= 90; s++) {
+          const th = (s / 90) * TAU;
+          const wv = M.pow(M.abs(cos((spk * th) / 2 + st.t * (0.6 + rg * 0.25) * ((i & 1) ? -1 : 1))), 2.2);
+          const rv = r0 * rs + amp * wv * (rg === 2 ? 1.05 : 0.65);
+          const sx = px + cos(th) * rv, sy = py + sin(th) * rv;
+          const col = rg === 2 ? mix(PAL.ferroHi, PAL.pulse, clamp(pH * 0.75 + (d.isHand ? 0.35 : 0), 0, 1)) : mix(PAL.flux, PAL.ferroHi, 0.5);
+          dot(sx, sy, col, 0.5 + rg * 0.22);
+          if (rg === 2 && s % 10 === 0 && wv > 0.65) {
+            drawCh((sx / CW) | 0, (sy / CH) | 0, '•', col, 0.92);
+          }
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < NEEDLES.length; i++) {
+      const n = NEEDLES[i];
+      const [bx, by] = evalB(n.hx, n.hy, ds);
+      const mg = M.hypot(bx, by);
+      if (mg < 0.01) continue;
+      const nm = clamp(M.log1p(mg * 0.16) / 2.2, 0.08, 1);
+      const pH = pR > 0 ? M.exp(-M.pow((M.hypot(n.hx, n.hy) - pR) / 0.16, 2)) * pE : 0;
+      const ang = M.atan2(by, bx) + sin(st.t * 3.2 + n.sd * TAU) * 0.04 + pH * 0.65;
+      const pl = clamp(nm * 0.025, 0, 0.03);
+      const [px, py] = tp(n.hx + (bx / mg) * pl, n.hy + (by / mg) * pl);
+      const hf = CW * (0.42 + nm * 0.45);
+      const dx = cos(ang) * hf, dy = sin(ang) * hf;
+      const bs = mix(PAL.filingLo, PAL.filingHi, nm);
+      const col = pH > 0.12 ? mix(bs, PAL.pulse, pH * 0.9) : bs;
+      const al = clamp(0.28 + nm * 0.68 + pH * 0.35, 0, 1);
+      lineB(px - dx, py - dy, px + dx, py + dy, col, al);
+      if (nm > 0.58 && i % 3 === 0) {
+        drawCh((px / CW) | 0, (py / CH) | 0, orientGlyph(ang), col, al * 0.8);
+      }
+    }
+  }
+
+  // Layer 4: Transient coil pulse ring
+  if (pR > 0) circB(cx, cy, pR * sc, PAL.pulse, pE * 0.78, 72, 1);
+
+  // Interactive hand dipole ring, boost halo & orientation arrow
+  if (hand.blend > 0.02) {
+    const [hx, hy] = tp(hand.x, hand.y);
+    const hr = sc * (0.065 + hand.boost * 0.035);
+    const hc = mix(hand.pol >= 0 ? PAL.north : PAL.south, PAL.pulse, 0.45 + hand.boost * 0.45);
+    circB(hx, hy, hr, hc, 0.88 * hand.blend, 36, 1);
+    if (hand.boost > 0.08) circB(hx, hy, hr * 1.28, PAL.pulse, 0.68 * hand.boost * hand.blend, 42, 1);
+    const ad = hr * 1.55;
+    const ax0 = hx - cos(hand.ang) * ad * 0.55, ay0 = hy - sin(hand.ang) * ad * 0.55;
+    const ax1 = hx + cos(hand.ang) * ad, ay1 = hy + sin(hand.ang) * ad;
+    lineB(ax0, ay0, ax1, ay1, PAL.pulse, 0.92 * hand.blend);
+    const hl = M.max(6, hr * 0.38);
+    lineB(ax1, ay1, ax1 - cos(hand.ang - 0.55) * hl, ay1 - sin(hand.ang - 0.55) * hl, PAL.pulse, 0.92 * hand.blend);
+    lineB(ax1, ay1, ax1 - cos(hand.ang + 0.55) * hl, ay1 - sin(hand.ang + 0.55) * hl, PAL.pulse, 0.92 * hand.blend);
+  }
+  if (st.hPulse >= 0) {
+    const [px, py] = tp(st.hPx, st.hPy);
+    const hp = M.exp(-st.hPulse * 2.6);
+    circB(px, py, sc * (0.05 + st.hPulse * 0.38), PAL.pulse, hp * 0.85, 48, 1);
+  }
+
+  flushB(false);
+
+  // Layer 5: Pole caps [N]/[S] and live hand magnet [N*]/[S*]
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const d of ds) {
+    const [px, py] = tp(d.x, d.y);
+    const pc = (px / CW) | 0, pr = (py / CH) | 0;
+    const c = d.l === 'N' ? PAL.north : PAL.south;
+    if (d.isHand) {
+      drawCh(pc - 1, pr, '[', PAL.pulse, 0.98 * hand.blend);
+      drawCh(pc, pr, d.l, c, hand.blend);
+      drawCh(pc + 1, pr, '*', PAL.pulse, 0.98 * hand.blend);
+      drawCh(pc + 2, pr, ']', PAL.pulse, 0.98 * hand.blend);
+    } else {
+      drawCh(pc - 1, pr, '[', c, 0.95);
+      drawCh(pc, pr, d.l, c, 1);
+      drawCh(pc + 1, pr, ']', c, 0.95);
+    }
+  }
+
+  // Layer 6: Telemetry & Play Mode control hint
+  ctx.font = `400 ${M.max(10, FS - 1)}px ${FONT_STACK}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(PAL.filingHi, 0.72);
+  const playTag = hand.active ? '  PLAY' : '';
+  ctx.fillText(`MODE=${md.toUpperCase()}  POLES=${ds.length}  STR=${P_STRENGTH.toFixed(1)}T  ${st.pol >= 0 ? '+B' : '−B'}${playTag}`, CW * 1.5, H - CH * 1.1);
+  if (hand.active) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = css(PAL.pulse, 0.88);
+    ctx.fillText('PLAY [I]: MOVE · HOLD=BOOST · R/RCLICK=FLIP · WHEEL=ROTATE · ESC=EXIT', W - CW * 1.5, H - CH * 1.1);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? M.max(0.001, M.min(0.05, (now - lastNow) / 1000)) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', resize);
+const ro = new ResizeObserver(() => resize());
+ro.observe(document.body);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+if (START_AT > 0) setTimeout(startAnimation, M.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

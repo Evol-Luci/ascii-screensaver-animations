@@ -1,0 +1,67 @@
+{
+  "id": "astrolabe",
+  "name": "Planispheric Astrolabe",
+  "description": "Ornate gilded brass planispheric astrolabe in pure-text ASCII and 2x4 Braille with stereographic tympan arcs, latitude-accurate horizon and almucantars, rotating zodiac rete with live solar ecliptic bead, 8 named stars, and alidade rule.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Sidereal Speed",
+      "description": "Multiplier for rete rotation speed in sidereal_fast mode.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Metal Palette",
+      "description": "Color finish for the brass mater, tympan engravings, and rete.",
+      "options": ["gilded_brass", "verdigris", "star_blueprint", "obsidian_silver", "mono"],
+      "defaultValue": "gilded_brass"
+    },
+    {
+      "key": "timeMode",
+      "type": "select",
+      "label": "Time Mode",
+      "description": "Rotate continuously as a showcase or align to real Local Sidereal Time.",
+      "options": ["sidereal_fast", "realtime"],
+      "defaultValue": "sidereal_fast"
+    },
+    {
+      "key": "latitude",
+      "type": "range",
+      "label": "Observer Latitude",
+      "description": "Latitude in degrees controlling the stereographic horizon and almucantars.",
+      "min": 15,
+      "max": 70,
+      "step": 1,
+      "defaultValue": 42,
+      "integer": true
+    },
+    {
+      "key": "showLabels",
+      "type": "select",
+      "label": "Engraved Labels",
+      "description": "Show or hide limb Roman numerals, zodiac tags, star names, and telemetry.",
+      "options": [0, 1],
+      "defaultValue": 1
+    },
+    {
+      "key": "ornamentation",
+      "type": "range",
+      "label": "Ornamentation",
+      "description": "Detail density for throne filigree scrolls, rivets, and star pointers.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    }
+  ]
+}

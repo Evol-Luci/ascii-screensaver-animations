@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematic Origami</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0c0a08;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Kinematic Origami — 100% pure-text ASCII + 2x4 Unicode Braille.
+//
+// - Authentic rigid-foldable 3D origami (zero vertex lerping or melting) via exact
+//   Rodrigues edge rotations and analytical 1-DOF Miura-ori kinematics across crane,
+//   Miura tessellation, fox mask, and watertight regular octahedron net.
+// - Interactive Play Mode: press I (or host postMessage { type: 'interactive', active })
+//   to click-drag 3D orbit (yaw/pitch), scroll wheel or [/] to scrub fold progress u,
+//   Space/N to cycle forms, Esc to exit. Pure-text cursor crosshair rendered while active.
+// - Procedural Web Audio (M key, off by default, zero manifest param): crisp dry-paper
+//   crease rustle ticks on hinge stage threshold crossings (0.2, 0.45, 0.7, 0.95).
+
+'use strict';
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+const M = Math, sin = M.sin, cos = M.cos, TAU = M.PI * 2;
+const fin = Number.isFinite;
+function clamp(v, lo, hi) { return fin(v) ? M.min(hi, M.max(lo, v)) : lo; }
+function lerp(a, b, k) { return a + (b - a) * k; }
+function ss(a, b, x) { const t = clamp((x - a) / (b - a || 1), 0, 1); return t * t * (3 - 2 * t); }
+function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return fin(v) ? clamp(v, lo, hi) : fallback;
+}
+function intParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseInt(raw, 10);
+  return fin(v) ? clamp(v, lo, hi) : fallback;
+}
+function selParam(name, fallback, opts) {
+  const raw = _params.get(name);
+  return opts.includes(raw) ? raw : fallback;
+}
+
+const PAL_DEFS = {
+  washi_cream:  '241e180c0a08f2e8d4ccba9efff6e094806626201a4a4036d66c48',
+  indigo_dyed:  '121a30060912a8c6f24c72b2e0eeff6086c2121a2c364460eecc84',
+  crimson_foil: '2a10160c0507ee767ca43440ffccba7e2a34240e12523034ffd67e',
+  blueprint:    '0e2642050e1ab0deff629cd0e4f4ff76b0e00e2238345c86ffda70',
+  mono:         '1c1c1c080808e8e8e8949494fcfcfc6c6c6c1a1a1a484848d4d4d4',
+};
+const PAL_KEYS = ['bgIn', 'bgOut', 'front', 'back', 'edge', 'crease', 'shadow', 'mat', 'accent'];
+const PALETTES = {};
+for (const [name, hex] of Object.entries(PAL_DEFS)) {
+  const p = {};
+  PAL_KEYS.forEach((k, i) => {
+    const h = hex.slice(i * 6, i * 6 + 6);
+    p[k] = [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  });
+  PALETTES[name] = p;
+}
+
+const P_SPEED = numParam('speed', 1, 0.25, 3);
+const P_PAL   = selParam('palette', 'washi_cream', Object.keys(PALETTES));
+const P_FORM  = selParam('foldSequence', 'cycle', ['cycle', 'crane', 'miura', 'fox', 'polyhedron']);
+const P_HOLD  = intParam('holdTime', 5, 2, 12);
+const P_MODE  = selParam('renderMode', 'shaded', ['shaded', 'blueprint', 'wireframe']);
+
+const PAL = PALETTES[P_PAL];
+document.body.style.background = css(PAL.bgOut, 1);
+
+// ─── 3D Vector & Rodrigues Rotation Helpers ─────────────────────────────────
+const vsub   = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vdot   = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vnorm  = a => { const l = M.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const rotX   = (p, a) => { const c = cos(a), s = sin(a); return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c]; };
+const rotY   = (p, a) => { const c = cos(a), s = sin(a); return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c]; };
+
+function rod(p, o, ax, ang) {
+  const u = vnorm(ax), v = vsub(p, o), c = cos(ang), s = sin(ang);
+  const cu = vcross(u, v), d = vdot(u, v) * (1 - c);
+  return [
+    o[0] + v[0] * c + cu[0] * s + u[0] * d,
+    o[1] + v[1] * c + cu[1] * s + u[1] * d,
+    o[2] + v[2] * c + cu[2] * s + u[2] * d,
+  ];
+}
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ───────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BB = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bM = new Uint8Array(0), bC = [], bA = new Float32Array(0), bD = [];
+
+function clearB() {
+  for (let i = 0; i < bD.length; i++) {
+    const k = bD[i];
+    bM[k] = 0; bC[k] = null; bA[k] = 0;
+  }
+  bD.length = 0;
+}
+function dot(px, py, col, a) {
+  if (!fin(px) || !fin(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = M.floor((px / CW) * 2), sy = M.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const k = r * COLS + c;
+  if (!bM[k]) bD.push(k);
+  bM[k] |= BB[sx & 1][sy & 3];
+  if (a >= bA[k]) { bC[k] = col; bA[k] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a) {
+  const d = M.hypot(x1 - x0, y1 - y0);
+  if (!fin(d) || d < 0.01) { dot(x0, y0, col, a); return; }
+  const n = M.min(200, M.max(2, M.ceil(d / 1.8)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    dot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function circB(cx, cy, r, col, a, segs = 28) {
+  for (let i = 0; i <= segs; i++) {
+    const g = (i / segs) * TAU;
+    dot(cx + cos(g) * r, cy + sin(g) * r, col, a);
+  }
+}
+function flushB(bold = true) {
+  if (!bD.length) return;
+  ctx.font = `${bold ? 700 : 400} ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bD.length; i++) {
+    const k = bD[i], mk = bM[k];
+    if (!mk) continue;
+    ctx.fillStyle = css(bC[k], clamp(bA[k], 0, 1));
+    ctx.fillText(String.fromCharCode(0x2800 | mk), (k % COLS + 0.5) * CW, (((k / COLS) | 0) + 0.5) * CH);
+  }
+  clearB();
+}
+function drawCh(c, r, g, col, a) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || a <= 0.02) return;
+  ctx.fillStyle = css(col, clamp(a, 0, 1));
+  ctx.fillText(g, (c + 0.5) * CW, (r + 0.5) * CH);
+}
+
+function paintBackdrop() {
+  if (W < 4 || H < 4) return;
+  const g = bctx.createRadialGradient(W * 0.5, H * 0.36, 4, W * 0.5, H * 0.36, M.max(W, H) * 0.72);
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  const first = W === 0;
+  W = nw; H = nh;
+  dpr = M.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(M.floor(M.min(W, H * 1.78) / 62), 10, 15);
+  ctx.font = `400 ${FS}px ${FONT_STACK}`;
+  const m = ctx.measureText('M');
+  CW = M.max(4.5, (m && m.width) ? m.width : FS * 0.6);
+  CH = M.max(8, M.round(FS * 1.12));
+  COLS = M.max(12, M.floor(W / CW));
+  ROWS = M.max(8, M.floor(H / CH));
+
+  backdrop.width = W; backdrop.height = H;
+  canvas.width = M.round(W * dpr); canvas.height = M.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bM.length !== n) {
+    bM = new Uint8Array(n);
+    bC = new Array(n);
+    bA = new Float32Array(n);
+    bD = [];
+  }
+  if (first) { curX = W * 0.5; curY = H * 0.5; }
+  paintBackdrop();
+}
+
+// ─── Exact Rigid Hinged-Crease Origami Models ───────────────────────────────
+// Exact 1-DOF Miura-ori tessellation (constant |a|, |b|, interior angle 65 deg)
+function buildMiura(u) {
+  const a = 0.42, b = 0.42, al = (65 * M.PI) / 180;
+  const gm = lerp(0.01, (56 * M.PI) / 180, ss(0, 1, u));
+  const h = a * sin(gm), Lz = a * cos(gm);
+  const dz = (b * cos(al)) / cos(gm);
+  const Lx = M.sqrt(M.max(1e-4, b * b - dz * dz));
+  const P = (i, j) => [i * Lx - 2 * Lx, (j & 1) * h - h / 2, j * Lz + (i & 1) * dz - (4 * Lz + dz) / 2];
+  const o = [];
+  for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < 4; i++) {
+      o.push({ pts: [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], side: (i + j) & 1 });
+    }
+  }
+  return o;
+}
+
+// Hierarchical bird-base crane via chained Rodrigues edge rotations
+function buildCrane(u, t) {
+  const bf = lerp(0, 1.05, ss(0, 0.35, u));
+  const wl = lerp(0, 0.55, ss(0.25, 0.72, u)) + (u > 0.85 ? sin(t * 2.2) * 0.34 : 0);
+  const tf = lerp(0, -0.35, ss(0.45, 0.85, u)) + (u > 0.85 ? sin(t * 2.2 - 0.55) * 0.28 : 0);
+  const nu = lerp(0, 1.18, ss(0.35, 0.8, u));
+  const hn = lerp(0, -1.05, ss(0.65, 1, u)) + (u > 0.9 ? sin(t * 1.6) * 0.1 : 0);
+  const tu = lerp(0, -1.12, ss(0.35, 0.8, u));
+  const sF = [0, 0, -0.45], sB = [0, 0, 0.45], ax = vsub(sB, sF);
+  const bdR = rod([0.34, 0, -0.05], sF, ax, -bf), bdL = rod([-0.34, 0, -0.05], sF, ax, bf);
+  const rP = rod([0.34, 0, 0.16], sF, ax, -bf), lP = rod([-0.34, 0, 0.16], sF, ax, bf);
+  const wR1 = [0.92, 0, -0.22], wR2 = [0.85, 0, 0.34];
+  const wRX = p => rod(rod(p, sF, ax, -bf), bdR, vsub(rP, bdR), wl);
+  const wL1 = [-0.92, 0, -0.22], wL2 = [-0.85, 0, 0.34];
+  const wLX = p => rod(rod(p, sF, ax, bf), bdL, vsub(lP, bdL), -wl);
+  const wR1p = wRX(wR1), wR2p = wRX(wR2), wL1p = wLX(wL1), wL2p = wLX(wL2);
+  const nBL = [-0.14, 0, -0.34], nBR = [0.14, 0, -0.34];
+  const nTL = [-0.08, 0, -0.86], nTR = [0.08, 0, -0.86];
+  const nX = p => rod(p, nBL, vsub(nBR, nBL), -nu);
+  const tBL = [-0.14, 0, 0.34], tBR = [0.14, 0, 0.34];
+  return [
+    { pts: [sF, bdR, sB], side: 0 },
+    { pts: [sF, sB, bdL], side: 0 },
+    { pts: [bdR, wR1p, wR2p, rP], side: 1 },
+    { pts: [wR1p, wRX(rod([1.32, 0, 0.08], wR1, vsub(wR2, wR1), tf)), wR2p], side: 0 },
+    { pts: [bdL, lP, wL2p, wL1p], side: 1 },
+    { pts: [wL1p, wL2p, wLX(rod([-1.32, 0, 0.08], wL1, vsub(wL2, wL1), -tf))], side: 0 },
+    { pts: [nBL, nBR, nX(nTR), nX(nTL)], side: 0 },
+    { pts: [nX(nTL), nX(nTR), nX(rod([0, 0, -1.18], nTL, vsub(nTR, nTL), -hn))], side: 2 },
+    { pts: [tBL, rod([0, 0, 1.05], tBL, vsub(tBR, tBL), -tu), tBR], side: 1 },
+  ];
+}
+
+// Geometric origami fox mask
+function buildFox(u) {
+  const cA = lerp(0, 0.68, ss(0.1, 0.6, u)), eA = lerp(0, 0.55, ss(0.35, 0.85, u));
+  const kA = lerp(0, -0.52, ss(0.2, 0.7, u)), nA = lerp(0, -0.62, ss(0.3, 0.9, u));
+  const T = [0, 0.42, 0], B = [0, -0.44, 0], L = [-0.36, 0.04, 0], R = [0.36, 0.04, 0];
+  const cR = rod([0.74, -0.14, 0], R, vsub(B, R), cA);
+  const cRu = rod([0.66, 0.34, 0], R, vsub(B, R), cA);
+  const earR = rod(rod([0.58, 0.94, 0], [0.36, 0.34, 0], [0.3, 0, 0], eA), R, vsub(B, R), cA);
+  const cL = rod([-0.74, -0.14, 0], L, vsub(B, L), -cA);
+  const cLu = rod([-0.66, 0.34, 0], L, vsub(B, L), -cA);
+  const earL = rod(rod([-0.58, 0.94, 0], [-0.36, 0.34, 0], [-0.3, 0, 0], -eA), L, vsub(B, L), -cA);
+  const crT = rod([0, 0.68, 0], T, vsub(R, T), kA);
+  const nose = rod([0, -0.78, 0], L, vsub(R, L), nA);
+  return [
+    { pts: [T, R, B, L], side: 0 },
+    { pts: [T, cRu, R], side: 1 },
+    { pts: [T, L, cLu], side: 1 },
+    { pts: [R, cRu, cR, B], side: 1 },
+    { pts: [L, B, cL, cLu], side: 1 },
+    { pts: [T, earR, cRu], side: 2 },
+    { pts: [T, cLu, earL], side: 2 },
+    { pts: [L, R, crT], side: 0 },
+    { pts: [L, B, nose], side: 2 },
+    { pts: [R, nose, B], side: 2 },
+  ];
+}
+
+// Exact equilateral octahedron net folding to watertight regular octahedron
+function buildOcta(u) {
+  const s = 0.78, h = (s * M.sqrt(3)) / 2;
+  const fa = lerp(0, M.PI - M.acos(-1 / 3), ss(0.05, 0.95, u));
+  const A = [-s / 2, -0.32, h / 3], B = [s / 2, -0.32, h / 3], C = [0, -0.32, (-2 * h) / 3];
+  const th = (p, q, o) => [p[0] + q[0] - o[0], p[1], p[2] + q[2] - o[2]];
+  const D1 = th(A, B, C), D2 = th(B, C, A), D3 = th(C, A, B);
+  const f1 = p => rod(p, A, vsub(B, A), -fa);
+  const f2 = p => rod(p, B, vsub(C, B), -fa);
+  const f3 = p => rod(p, C, vsub(A, C), -fa);
+  const E1 = th(D1, B, A), E2 = th(D2, C, B), E3 = th(D3, A, C);
+  const f4 = p => f1(rod(p, B, vsub(D1, B), fa));
+  const f5 = p => f2(rod(p, C, vsub(D2, C), fa));
+  const f6 = p => f3(rod(p, A, vsub(D3, A), fa));
+  return [
+    { pts: [A, B, C], side: 1 },
+    { pts: [A, D1, B].map(f1), side: 0 },
+    { pts: [B, D2, C].map(f2), side: 0 },
+    { pts: [C, D3, A].map(f3), side: 0 },
+    { pts: [B, D1, E1].map(f4), side: 1 },
+    { pts: [C, D2, E2].map(f5), side: 1 },
+    { pts: [A, D3, E3].map(f6), side: 1 },
+    { pts: [D1, E1, th(E1, D1, B)].map(p => f4(rod(p, D1, vsub(E1, D1), fa))), side: 2 },
+  ];
+}
+
+// ─── Procedural Web Audio Paper Crease Rustle (M key, off by default) ────────
+let audioOn = false;
+let audioCtx = null;
+let noiseBuf = null;
+let lastTickMs = 0;
+
+function ensureAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      const len = M.floor(audioCtx.sampleRate * 0.14);
+      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      // Shaped dry-paper noise buffer with subtle grain modulation
+      for (let i = 0; i < len; i++) {
+        const w = M.random() * 2 - 1;
+        const env = M.sin((i / len) * M.PI);
+        data[i] = w * (0.65 + 0.35 * env);
+      }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playCreaseTick(stageIdx, up) {
+  if (!audioOn) return;
+  const nowMs = performance.now();
+  if (nowMs - lastTickMs < 48) return;
+  lastTickMs = nowMs;
+  try {
+    const ac = ensureAudio();
+    if (!ac || !noiseBuf || ac.state !== 'running') return;
+    const t0 = ac.currentTime;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+
+    const hp = ac.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2100 + stageIdx * 360 + (up ? 180 : -120), t0);
+    hp.Q.setValueAtTime(1.1, t0);
+
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(7600 - stageIdx * 240, t0);
+    lp.Q.setValueAtTime(0.7, t0);
+
+    const gain = ac.createGain();
+    const peak = 0.085 + stageIdx * 0.014;
+    const dur = 0.055 + (up ? 0.015 : 0.025);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peak, t0 + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(gain);
+    gain.connect(ac.destination);
+    src.start(t0, M.random() * 0.03, dur + 0.01);
+  } catch {
+    // Fail silently if audio device unavailable
+  }
+}
+
+// ─── Simulation & Interactive Play Mode State ───────────────────────────────
+const SEQ = ['crane', 'miura', 'fox', 'polyhedron'];
+const CREASE_STAGES = [0.2, 0.45, 0.7, 0.95];
+
+const st = {
+  t: 0,
+  idx: P_FORM === 'cycle' ? 0 : M.max(0, SEQ.indexOf(P_FORM)),
+  overrideForm: false,
+  pt: 0,
+  dir: 1,
+  u: 0.78,
+  prevU: 0.78,
+  yaw: 0.55,
+  pitch: null, // null = form default tilt
+};
+
+let interactive = false;
+let dragging = false;
+let lastPX = 0, lastPY = 0;
+let curX = 0, curY = 0;
+
+function activeForm() {
+  if (st.overrideForm || P_FORM === 'cycle') return SEQ[st.idx % 4];
+  return P_FORM;
+}
+function defaultTilt(fm) {
+  return fm === 'fox' ? -0.18 : 0.42;
+}
+function checkCreaseCrossings(u0, u1) {
+  if (u0 === u1) return;
+  const up = u1 > u0;
+  for (let i = 0; i < CREASE_STAGES.length; i++) {
+    const th = CREASE_STAGES[i];
+    if ((up && u0 < th && u1 >= th) || (!up && u0 > th && u1 <= th)) {
+      playCreaseTick(i, up);
+    }
+  }
+}
+
+function scrubFold(delta) {
+  const next = clamp(st.u + delta, 0, 1);
+  checkCreaseCrossings(st.u, next);
+  st.u = next;
+  st.pt = 0;
+}
+
+function nextForm() {
+  st.overrideForm = true;
+  st.idx = (st.idx + 1) % 4;
+  st.u = 0.02;
+  st.prevU = 0.02;
+  st.dir = 1;
+  st.pt = 0;
+  if (st.pitch !== null && !interactive) st.pitch = null;
+}
+
+function setInteractive(active) {
+  const next = !!active;
+  if (interactive === next) return;
+  interactive = next;
+  if (interactive) {
+    if (st.pitch === null) st.pitch = defaultTilt(activeForm());
+    curX = curX > 0 ? curX : W * 0.5;
+    curY = curY > 0 ? curY : H * 0.5;
+    document.body.style.cursor = 'crosshair';
+  } else {
+    dragging = false;
+    st.pitch = null;
+    document.body.style.cursor = '';
+  }
+}
+
+window.addEventListener('pointermove', (ev) => {
+  curX = ev.clientX;
+  curY = ev.clientY;
+  if (interactive && dragging) {
+    const dx = ev.clientX - lastPX;
+    const dy = ev.clientY - lastPY;
+    st.yaw += dx * 0.0085;
+    const basePitch = st.pitch === null ? defaultTilt(activeForm()) : st.pitch;
+    st.pitch = clamp(basePitch + dy * 0.0075, -1.25, 1.25);
+    lastPX = ev.clientX;
+    lastPY = ev.clientY;
+  }
+});
+window.addEventListener('pointerdown', (ev) => {
+  if (!interactive || ev.button !== 0) return;
+  dragging = true;
+  lastPX = curX = ev.clientX;
+  lastPY = curY = ev.clientY;
+});
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointercancel', () => { dragging = false; });
+window.addEventListener('contextmenu', (ev) => {
+  if (interactive) ev.preventDefault();
+});
+window.addEventListener('wheel', (ev) => {
+  if (!interactive) return;
+  ev.preventDefault();
+  scrubFold(ev.deltaY > 0 ? -0.045 : 0.045);
+}, { passive: false });
+
+window.addEventListener('keydown', (ev) => {
+  const tg = ev.target && ev.target.tagName;
+  if (tg === 'INPUT' || tg === 'SELECT' || tg === 'TEXTAREA') return;
+  const k = ev.key;
+  if (k === 'm' || k === 'M') {
+    audioOn = !audioOn;
+    if (audioOn) {
+      ensureAudio();
+      playCreaseTick(1, true);
+    }
+    return;
+  }
+  if (k === 'i' || k === 'I') {
+    setInteractive(!interactive);
+    return;
+  }
+  if (!interactive) return;
+  if (k === 'Escape') {
+    setInteractive(false);
+    if (window.parent !== window) window.parent.postMessage({ type: 'exitInteractive' }, '*');
+  } else if (k === '[') {
+    scrubFold(-0.05);
+  } else if (k === ']') {
+    scrubFold(0.05);
+  } else if (k === ' ' || k === 'n' || k === 'N') {
+    ev.preventDefault();
+    nextForm();
+  }
+});
+
+window.addEventListener('message', (ev) => {
+  const msg = ev && ev.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'interactive') {
+    setInteractive(!!msg.active);
+  } else if (msg.type === 'nextFold') {
+    nextForm();
+  } else if (msg.type === 'toggleDirection') {
+    st.dir *= -1;
+    st.pt = 0;
+  }
+});
+
+function buildForm(name, u, t) {
+  if (name === 'miura') return buildMiura(u);
+  if (name === 'fox') return buildFox(u);
+  if (name === 'polyhedron') return buildOcta(u);
+  return buildCrane(u, t);
+}
+
+function update(dt) {
+  st.t += dt;
+  // Suspend auto-orbit & auto-fold while interactive so user controls pose & crease angle directly
+  if (interactive) return;
+
+  st.yaw += dt * 0.42;
+  const prevU = st.u;
+  const canCycle = P_FORM === 'cycle' || st.overrideForm;
+  if (st.dir > 0) {
+    if (st.u < 1) {
+      st.u = M.min(1, st.u + dt * 0.36);
+    } else {
+      st.pt += dt;
+      if (canCycle && st.pt >= P_HOLD) {
+        st.dir = -1;
+        st.pt = 0;
+      }
+    }
+  } else {
+    if (st.u > 0) {
+      st.u = M.max(0, st.u - dt * 0.42);
+    } else {
+      st.pt += dt;
+      if (st.pt >= 0.9) {
+        if (canCycle) st.idx = (st.idx + 1) % 4;
+        st.dir = 1;
+        st.pt = 0;
+      }
+    }
+  }
+  checkCreaseCrossings(prevU, st.u);
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  ctx.clearRect(0, 0, W, H);
+  clearB();
+
+  const fm = activeForm();
+  const raw = buildForm(fm, st.u, st.t);
+  const cx = W * 0.5, cy = H * 0.48;
+  const sc = M.min(W * 0.34, H * 0.52);
+  const lt = vnorm([0.45, 0.85, -0.4]);
+  const tl = st.pitch !== null ? st.pitch : defaultTilt(fm);
+  const xf = p => rotX(rotY(p, st.yaw), tl);
+  const pr = p => {
+    const k = 3.6 / (3.6 - p[2] * 0.65);
+    return [cx + p[0] * sc * k, cy - p[1] * sc * k, p[2]];
+  };
+
+  // Layer 2: Drafting mat & projected floor shadows
+  ctx.font = `400 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fY = H * 0.82, mR = M.floor(fY / CH);
+  for (let r = mR - 1; r <= mR + 2 && r < ROWS; r++) {
+    for (let c = 2; c < COLS - 2; c += 2) {
+      const d = M.abs(c - COLS / 2) / (COLS * 0.48);
+      if (d < 0.92) drawCh(c, r, r === mR ? '·' : '.', PAL.mat, (1 - d) * 0.25);
+    }
+  }
+  for (const f of raw) {
+    let sx = 0, sz = 0;
+    for (const p of f.pts) { const q = xf(p); sx += q[0]; sz += q[2]; }
+    sx /= f.pts.length; sz /= f.pts.length;
+    const c0 = ((cx + sx * sc * 0.92) / CW) | 0;
+    const r0 = ((fY + sz * sc * 0.14) / CH) | 0;
+    drawCh(c0, r0, '░', PAL.shadow, 0.52);
+    drawCh(c0 - 1, r0, '.', PAL.shadow, 0.35);
+    drawCh(c0 + 1, r0, '.', PAL.shadow, 0.35);
+  }
+
+  // Layer 3: Painter-sorted flat-shaded ASCII facets
+  const tris = [];
+  for (const f of raw) {
+    const tp = f.pts.map(xf);
+    const pp = tp.map(pr);
+    const add = (i, j, k) => {
+      const n = vnorm(vcross(vsub(tp[j], tp[i]), vsub(tp[k], tp[i])));
+      tris.push({ a: pp[i], b: pp[j], c: pp[k], ndl: M.abs(vdot(n, lt)), z: (tp[i][2] + tp[j][2] + tp[k][2]) / 3, side: f.side });
+    };
+    add(0, 1, 2);
+    if (pp.length === 4) add(0, 2, 3);
+  }
+  tris.sort((x, y) => x.z - y.z);
+
+  const sh = ['░', '▒', '▓', '█'];
+  const bp = ['·', ':', '/', '╬'];
+  if (P_MODE !== 'wireframe') {
+    for (const tr of tris) {
+      const { a, b, c } = tr;
+      const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+      if (M.abs(den) < 1e-4) continue;
+      const mnC = M.max(0, M.floor(M.min(a[0], b[0], c[0]) / CW));
+      const mxC = M.min(COLS - 1, M.ceil(M.max(a[0], b[0], c[0]) / CW));
+      const mnR = M.max(0, M.floor(M.min(a[1], b[1], c[1]) / CH));
+      const mxR = M.min(ROWS - 1, M.ceil(M.max(a[1], b[1], c[1]) / CH));
+      const base = tr.side === 2 ? PAL.accent : tr.side === 1 ? PAL.back : PAL.front;
+      const col = mix(PAL.shadow, base, 0.36 + tr.ndl * 0.64);
+      const gl = (P_MODE === 'blueprint' ? bp : sh)[M.min(3, M.floor(clamp(tr.ndl, 0, 0.99) * 4))];
+      for (let r = mnR; r <= mxR; r++) {
+        const py = (r + 0.5) * CH;
+        for (let cl = mnC; cl <= mxC; cl++) {
+          const px = (cl + 0.5) * CW;
+          const l1 = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / den;
+          const l2 = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / den;
+          if (l1 >= -0.02 && l2 >= -0.02 && 1 - l1 - l2 >= -0.02) {
+            drawCh(cl, r, gl, col, P_MODE === 'blueprint' ? 0.58 : 0.88);
+          }
+        }
+      }
+    }
+  }
+
+  // Layer 4: Razor-sharp 2x4 Braille crease & silhouette edges
+  for (const f of raw) {
+    const pp = f.pts.map(xf).map(pr);
+    for (let k = 0; k < pp.length; k++) {
+      const p0 = pp[k], p1 = pp[(k + 1) % pp.length];
+      lineB(p0[0], p0[1], p1[0], p1[1], PAL.edge, 0.92);
+    }
+  }
+
+  // Interactive pure-text cursor crosshair (visible on Hyprland screensaver where OS cursor hides)
+  if (interactive) {
+    const rr = dragging ? 13 : 9;
+    const cc = dragging ? PAL.accent : PAL.edge;
+    circB(curX, curY, rr, cc, 0.86, 24);
+    lineB(curX - rr - 6, curY, curX - rr * 0.45, curY, cc, 0.9);
+    lineB(curX + rr * 0.45, curY, curX + rr + 6, curY, cc, 0.9);
+    lineB(curX, curY - rr - 6, curX, curY - rr * 0.45, cc, 0.9);
+    lineB(curX, curY + rr * 0.45, curX, curY + rr + 6, cc, 0.9);
+  }
+
+  flushB(true);
+
+  if (interactive) {
+    ctx.font = `700 ${FS}px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = css(dragging ? PAL.accent : PAL.edge, 0.95);
+    ctx.fillText('+', curX, curY);
+  }
+
+  // Layer 5: Telemetry & hints
+  ctx.font = `400 ${M.max(10, FS - 1)}px ${FONT_STACK}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(PAL.edge, 0.72);
+  const audioTag = audioOn ? '  ♪ AUDIO' : '';
+  const playTag = interactive ? '  PLAY' : '';
+  ctx.fillText(`FORM=${fm.toUpperCase()}  FOLD=${M.round(st.u * 100)}%  MODE=${P_MODE}${audioTag}${playTag}`, CW * 1.5, H - CH * 1.1);
+  if (interactive) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = css(PAL.accent, 0.9);
+    ctx.fillText('PLAY [I]: DRAG=ORBIT · WHEEL/[/]=FOLD · SPACE/N=NEXT · M=AUDIO · ESC=EXIT', W - CW * 1.5, H - CH * 1.1);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? M.min(0.05, (now - lastNow) / 1000) * P_SPEED : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', resize);
+const ro = new ResizeObserver(() => resize());
+ro.observe(document.body);
+if (document.fonts) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+if (START_AT > 0) setTimeout(startAnimation, M.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

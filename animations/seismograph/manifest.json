@@ -1,0 +1,79 @@
+{
+  "id": "seismograph",
+  "name": "Helicorder Drum Seismograph",
+  "description": "Rotating smoked-paper helicorder drum in pure-text ASCII and 2x4 Braille with pivoting brass stylus arms, multi-channel wrapping traces, P/S/coda earthquake physics, and live audio reactivity.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "audioReactive": true,
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Drum Speed",
+      "description": "Multiplier for helicorder drum rotation and trace scroll rate.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Paper & Ink Palette",
+      "description": "Color theme for the recording drum, traces, and brass stylus arms.",
+      "options": ["smoked_paper", "amber_ink", "thermal_cyan", "obsidian_red", "mono"],
+      "defaultValue": "smoked_paper"
+    },
+    {
+      "key": "channels",
+      "type": "range",
+      "label": "Trace Channels",
+      "description": "Number of simultaneous seismic stylus channels on the drum.",
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "defaultValue": 3,
+      "integer": true
+    },
+    {
+      "key": "quakeRate",
+      "type": "range",
+      "label": "Quake Frequency",
+      "description": "Controls how often tectonic P/S/coda events occur automatically.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "audioMode",
+      "type": "select",
+      "label": "Audio Mode",
+      "description": "Map live PipeWire audio across frequency bands, sub-bass only, or off.",
+      "options": ["band_split", "sub_bass", "off"],
+      "defaultValue": "band_split"
+    },
+    {
+      "key": "sensitivity",
+      "type": "range",
+      "label": "Audio Sensitivity",
+      "description": "Gain multiplier for live music stylus deflection.",
+      "min": 0.3,
+      "max": 2.5,
+      "step": 0.1,
+      "defaultValue": 1.2,
+      "integer": false
+    },
+    {
+      "key": "showTelemetry",
+      "type": "select",
+      "label": "Telemetry Strip",
+      "description": "Show or hide magnitude, station code, drum RPM, and event state.",
+      "options": [0, 1],
+      "defaultValue": 1
+    }
+  ]
+}

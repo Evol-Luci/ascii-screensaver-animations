@@ -1,0 +1,80 @@
+{
+  "id": "clocktower",
+  "name": "Midnight Clocktower Interior",
+  "description": "Backlit view looking out from behind a Gothic circular clock face with interlocking Braille gear trains, swinging pendulum, quarter-hour bell chime waves, weather, and fluttering pigeons.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Animation playback speed multiplier.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Color theme for dial glass, brass gears, and stonework.",
+      "options": [
+        "moonlit_brass",
+        "gothic_amber",
+        "storm_slate",
+        "cathedral_gold",
+        "mono"
+      ],
+      "defaultValue": "moonlit_brass"
+    },
+    {
+      "key": "timeMode",
+      "type": "select",
+      "label": "Time Mode",
+      "description": "Accelerated showcase cycle or live local clock time.",
+      "options": [
+        "accelerated",
+        "realtime"
+      ],
+      "defaultValue": "accelerated"
+    },
+    {
+      "key": "weather",
+      "type": "select",
+      "label": "Exterior Weather",
+      "description": "Atmosphere drifting outside the backlit dial glass.",
+      "options": [
+        "clear",
+        "mist",
+        "snow"
+      ],
+      "defaultValue": "mist"
+    },
+    {
+      "key": "gearDetail",
+      "type": "range",
+      "label": "Gear Detail",
+      "description": "Controls secondary meshing gear density behind the dial.",
+      "min": 0.5,
+      "max": 1.5,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "pendulumSwing",
+      "type": "range",
+      "label": "Pendulum Swing",
+      "description": "Maximum angular amplitude of the brass pendulum.",
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    }
+  ]
+}

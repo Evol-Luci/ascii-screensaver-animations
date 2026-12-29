@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shifting Erg &amp; Starlit Caravan</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080c1e;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Shifting Erg & Starlit Caravan — Pure-text ASCII + 2x4 Unicode Braille.
+//
+// - Three parallax layers of migrating asymmetric desert dunes (windward ripples vs leeward slip-faces).
+// - Razor-sharp 2x4 Braille knife-edge ridge crests and streaming saltation sand ribbons.
+// - Day -> amber dusk -> indigo starlight sky sweep, twinkling stars, meteors, and 4-camel caravan.
+// - Real-time clock mode (`timeCycle=realtime`): syncs solar elevation / golden-hour blending and
+//   exact synodic lunar phase (new moon epoch 2000-01-06T18:14:00Z, period 29.53058867 d) to local time,
+//   rendering the true lit moon terminator in Braille with a subtle sky & illumination readout.
+
+'use strict';
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+function hex(s) { const v = parseInt(s, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
+
+const P_SPEED    = numParam('speed', 1, 0.25, 3);
+const P_PAL      = _params.get('palette') || 'sahara_cycle';
+const P_WIND     = numParam('windStrength', 1, 0.2, 2.5);
+const P_TIME     = ['cycle', 'realtime', 'day', 'dusk', 'night'].includes(_params.get('timeCycle')) ? _params.get('timeCycle') : 'cycle';
+const P_CARAVAN  = (_params.get('caravan') ?? '1') !== '0';
+const P_DUST     = numParam('dustHaze', 0.9, 0, 2);
+
+// [dayTop, dayBot, duskTop, duskBot, nightTop, nightBot, litSand, shadowSand, rim, dust, star/moon, caravan]
+const PALETTES = {
+  sahara_cycle:  ['386298','d6ae76','342a56','e47444','080c1e','1c2448','e8be80','563624','fce2ae','f0cc94','e4ecff','1a1210'].map(hex),
+  amber_dusk:    ['5c445c','ea985c','401e36','e46638','120a1a','3e1c2a','ec9858','46201c','ffce8c','f6b272','ffe4c4','180c0c'].map(hex),
+  starlight_erg: ['1a2a4c','5e769c','0e1630','3e4e7c','040712','101a38','8eacdc','1a223e','d4e8ff','aac4ea','ecf4ff','0a0e1c'].map(hex),
+  red_wadi:      ['563e4a','de865e','401c26','c64e38','120a16','361820','da7a56','421a16','fab288','ea9870','f8e0d2','180a0a'].map(hex),
+  mono:          ['2c2c2c','747474','181818','4e4e4e','060606','181818','c0c0c0','343434','f4f4f4','d8d8d8','f2f2f2','0c0c0c'].map(hex),
+};
+const PAL = PALETTES[P_PAL] || PALETTES.sahara_cycle;
+document.body.style.background = `rgb(${PAL[4][0]},${PAL[4][1]},${PAL[4][2]})`;
+
+// ─── Real-Time Solar & Synodic Lunar Astronomy ───────────────────────────────
+const SYNODIC_DAYS = 29.53058867;
+const NEW_MOON_EPOCH_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
+
+function getLunarInfo(date) {
+  const daysSince = (date.getTime() - NEW_MOON_EPOCH_MS) / 86400000;
+  const rawPhase = (daysSince % SYNODIC_DAYS) / SYNODIC_DAYS;
+  const phase = rawPhase < 0 ? rawPhase + 1 : rawPhase; // 0=new, 0.25=1Q, 0.5=full, 0.75=3Q
+  const illum = 0.5 * (1 - Math.cos(phase * Math.PI * 2));
+  let name = 'NEW MOON';
+  if (phase < 0.03 || phase > 0.97) name = 'NEW MOON';
+  else if (phase < 0.22) name = 'WAXING CRESCENT';
+  else if (phase < 0.28) name = 'FIRST QUARTER';
+  else if (phase < 0.47) name = 'WAXING GIBBOUS';
+  else if (phase < 0.53) name = 'FULL MOON';
+  else if (phase < 0.72) name = 'WANING GIBBOUS';
+  else if (phase < 0.78) name = 'LAST QUARTER';
+  else name = 'WANING CRESCENT';
+  return { phase, illum, name };
+}
+
+function getSolarState(date) {
+  const hr = date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
+  // Simple seasonal-free solar elevation curve: sunrise ~06:00, solar noon 12:00, sunset ~18:00
+  const elev = Math.sin(((hr - 6) / 12) * Math.PI);
+  let targetSky = 2.0;
+  let phaseLabel = 'NIGHT';
+  if (elev >= 0.30) {
+    targetSky = 0.0;
+    phaseLabel = 'DAY';
+  } else if (elev >= -0.02) {
+    targetSky = lerp(0.0, 1.0, (0.30 - elev) / 0.32);
+    phaseLabel = hr < 12 ? 'DAWN' : 'GOLDEN HOUR';
+  } else if (elev >= -0.26) {
+    targetSky = lerp(1.0, 2.0, (-0.02 - elev) / 0.24);
+    phaseLabel = hr < 12 ? 'TWILIGHT' : 'DUSK';
+  } else {
+    targetSky = 2.0;
+    phaseLabel = 'NIGHT';
+  }
+  const dayArc = clamp((hr - 6) / 12, 0, 1); // 0 = east, 0.5 = noon, 1 = west
+  const nightHr = hr >= 18 ? hr - 18 : hr + 6;
+  const nightArc = clamp(nightHr / 12, 0, 1);
+  return { hr, elev, targetSky, phaseLabel, dayArc, nightArc };
+}
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+let lastSkyKey = -1;
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.02) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, step = 1.7) {
+  const n = Math.max(2, Math.min(180, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 32) {
+  for (let i = 0; i <= segs; i++) {
+    const g = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(g) * r, cy + Math.sin(g) * r, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 40) { arcB(cx, cy, r, 0, Math.PI * 2, col, a, segs); }
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m || !bCol[idx]) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], bAlpha[idx]);
+    ctx.fillText(String.fromCharCode(0x2800 | m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function setFont(size, weight = 700) {
+  ctx.font = `${weight} ${Math.max(8, Math.round(size))}px ${FONT_STACK}`;
+}
+
+function getSkyStops(skyVal) {
+  const s0 = skyVal < 1 ? mix(PAL[0], PAL[2], skyVal)
+    : skyVal < 2 ? mix(PAL[2], PAL[4], skyVal - 1)
+    : mix(PAL[4], PAL[0], skyVal - 2);
+  const s1 = skyVal < 1 ? mix(PAL[1], PAL[3], skyVal)
+    : skyVal < 2 ? mix(PAL[3], PAL[5], skyVal - 1)
+    : mix(PAL[5], PAL[1], skyVal - 2);
+  return { s0, s1 };
+}
+
+function paintSkyBackdrop(skyVal, force = false) {
+  if (W < 4 || H < 4) return;
+  const key = Math.round(skyVal * 120);
+  if (!force && key === lastSkyKey) return;
+  lastSkyKey = key;
+  const { s0, s1 } = getSkyStops(skyVal);
+  const sg = bctx.createLinearGradient(0, 0, 0, H * 0.72);
+  sg.addColorStop(0, css(s0, 1));
+  sg.addColorStop(1, css(s1, 1));
+  bctx.fillStyle = sg;
+  bctx.fillRect(0, 0, W, H);
+}
+
+// ─── Dune Field & Persistent Simulation State ────────────────────────────────
+const LAYERS = [
+  { b: 0.56, a: 0.14, f: 1.35, s: 0.04,  o: 0.4, k: 0.34 },
+  { b: 0.69, a: 0.18, f: 1.05, s: 0.085, o: 2.1, k: 0.40 },
+  { b: 0.85, a: 0.17, f: 0.85, s: 0.15,  o: 4.0, k: 0.44 },
+];
+function duneY(L, xn, dr) {
+  const p = xn * L.f * 6.2832 - dr * L.s + L.o;
+  const q = p * 1.85 + 1.2;
+  return L.b - L.a * (0.72 * (0.5 - 0.5 * Math.cos(p + L.k * Math.sin(p))) + 0.28 * (0.5 - 0.5 * Math.cos(q + L.k * 0.45 * Math.sin(q))));
+}
+
+const saltGrains = Array.from({ length: 84 }, (_, i) => ({
+  x: hash(i * 11.3),
+  l: i % 3,
+  lf: 0.005 + hash(i * 23.1) * 0.04,
+  s: 0.12 + hash(i * 7.9) * 0.28,
+  p: hash(i * 31.7) * Math.PI * 2,
+}));
+
+const initialNow = new Date();
+const initSolar = getSolarState(initialNow);
+let drift = 0;
+let tSec = 0;
+let sky = P_TIME === 'realtime' ? initSolar.targetSky
+  : P_TIME === 'day' ? 0
+  : P_TIME === 'dusk' ? 1
+  : P_TIME === 'night' ? 2
+  : 1.05;
+let gust = 0;
+let nextGust = 18;
+let caravanX = 0.58;
+let meteor = null;
+let nextMeteor = 5;
+let lunarInfo = getLunarInfo(initialNow);
+let solarInfo = initSolar;
+let lastAstroMs = 0;
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 34), 7, 14);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  const mw = ctx.measureText('M').width;
+  CW = mw > 0 ? mw : FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(24, Math.ceil(W / CW));
+  ROWS = Math.max(14, Math.ceil(H / CH));
+
+  backdrop.width = Math.round(W * dpr);
+  backdrop.height = Math.round(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlpha = new Float32Array(n);
+  }
+  bDirty.length = 0;
+  bMask.fill(0);
+  bAlpha.fill(0);
+
+  paintSkyBackdrop(sky, true);
+}
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(document.body);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+// Render accurate synodic lunar phase disc inside sparse 2x4 Braille buffer
+function drawBrailleMoon(mx, my, r, phase, alpha, col) {
+  // Subtle full limb ring so dark new/crescent side reads cleanly against starlight
+  circleB(mx, my, r, col, 0.22 * alpha, 28);
+  const cosP = Math.cos(phase * Math.PI * 2); // +1 = new, 0 = quarter, -1 = full
+  const waxing = phase <= 0.5;
+  const step = Math.max(1.1, Math.min(2.0, r / 13));
+  for (let dy = -r; dy <= r; dy += step) {
+    const halfW = Math.sqrt(Math.max(0, r * r - dy * dy));
+    if (halfW < 0.5) continue;
+    const termX = halfW * cosP; // terminator position relative to center
+    const xStart = waxing ? termX : -halfW;
+    const xEnd = waxing ? halfW : -termX;
+    for (let dx = xStart; dx <= xEnd; dx += step) {
+      // Brighter rim and gentle limb darkening
+      const distNorm = Math.hypot(dx, dy) / r;
+      const dotA = alpha * lerp(0.95, 0.65, distNorm * 0.6);
+      setDot(mx + dx, my + dy, col, dotA);
+    }
+  }
+}
+
+function update(dt) {
+  tSec += dt;
+  gust *= Math.exp(-dt * 0.48);
+  if ((nextGust -= dt) <= 0) {
+    gust = 0.85 + Math.random() * 0.85;
+    nextGust = 18 + Math.random() * 20;
+  }
+  const wEff = P_WIND * (0.82 + 0.18 * Math.sin(tSec * 0.35)) + gust * 1.45;
+  drift += dt * (0.35 + wEff * 0.42);
+
+  if (P_TIME === 'cycle') {
+    sky = (sky + dt * 0.065) % 3;
+  } else if (P_TIME === 'realtime') {
+    const nowMs = Date.now();
+    if (nowMs - lastAstroMs > 1000) {
+      lastAstroMs = nowMs;
+      const d = new Date(nowMs);
+      solarInfo = getSolarState(d);
+      lunarInfo = getLunarInfo(d);
+    }
+    let delta = solarInfo.targetSky - sky;
+    if (delta > 1.5) delta -= 3;
+    if (delta < -1.5) delta += 3;
+    sky = (sky + delta * Math.min(1, dt * 1.2) + 3) % 3;
+  } else {
+    const target = P_TIME === 'day' ? 0 : P_TIME === 'dusk' ? 1 : 2;
+    let delta = target - sky;
+    if (delta > 1.5) delta -= 3;
+    if (delta < -1.5) delta += 3;
+    sky = (sky + delta * Math.min(1, dt * 1.6) + 3) % 3;
+  }
+
+  caravanX = (caravanX + dt * 0.014) % 1.28;
+  for (let i = 0; i < saltGrains.length; i++) {
+    const g = saltGrains[i];
+    g.x = (g.x + dt * g.s * wEff * 0.72) % 1.12;
+  }
+  if (!meteor && (nextMeteor -= dt) <= 0 && sky > 1.35) {
+    meteor = { x: 0.18 + Math.random() * 0.52, y: 0.08 + Math.random() * 0.18, l: 0, d: 0.9 };
+    nextMeteor = 7 + Math.random() * 6;
+  }
+  if (meteor && (meteor.l += dt) >= meteor.d) meteor = null;
+}
+
+function render() {
+  if (W < 4 || H < 4) return;
+  paintSkyBackdrop(sky);
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const { s0, s1 } = getSkyStops(sky);
+  const nA = clamp(sky < 1 ? 0 : sky < 2 ? sky - 1 : 3 - sky, 0, 1);
+  const dA = clamp(sky < 1 ? sky : sky < 2 ? 2 - sky : 0, 0, 1);
+
+  // Starfield & shooting stars
+  if (nA > 0.1 || dA > 0.4) {
+    const sa = clamp(nA * 0.95 + Math.max(0, dA - 0.35) * 0.45, 0, 1);
+    setFont(FS * 0.85, 700);
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = css(PAL[10], sa * (0.45 + 0.55 * Math.sin(tSec * (1.2 + hash(i * 11) * 2.5) + i * 3.1)));
+      ctx.fillText(i % 7 === 0 ? '✦' : i % 3 === 0 ? '+' : '·', hash(i * 53.7) * W, hash(i * 29.3) * H * 0.46);
+    }
+    if (meteor) {
+      const p = meteor.l / meteor.d;
+      const mx = (meteor.x + p * 0.22) * W;
+      const my = (meteor.y + p * 0.11) * H;
+      lineB(mx, my, mx - W * 0.065, my - H * 0.032, PAL[10], (1 - p) * 0.88);
+    }
+  }
+
+  // Sun disc (east-to-west arc in realtime mode)
+  const sV = clamp(1 - nA * 1.15, 0, 1);
+  if (sV > 0.05) {
+    const sunArc = P_TIME === 'realtime' ? solarInfo.dayArc : clamp(sky / 1.5, 0, 1);
+    const sx = W * lerp(0.18, 0.82, sunArc);
+    const sy = P_TIME === 'realtime'
+      ? H * lerp(0.42, 0.17, clamp(solarInfo.elev, 0, 1))
+      : H * (0.22 + dA * 0.17);
+    const sr = Math.min(W, H) * 0.065;
+    circleB(sx, sy, sr, PAL[8], 0.9 * sV, 36);
+    circleB(sx, sy, sr * 0.62, PAL[8], 0.55 * sV, 24);
+    setFont(FS * 1.1, 700);
+    ctx.fillStyle = css(PAL[8], 0.72 * sV);
+    ctx.fillText('☼', sx, sy);
+  }
+
+  // Moon (exact synodic terminator in realtime mode, classic crescent in cycle/fixed modes)
+  if (nA > 0.12) {
+    const mArc = P_TIME === 'realtime' ? solarInfo.nightArc : 0.74;
+    const mx = P_TIME === 'realtime' ? W * lerp(0.22, 0.78, mArc) : W * 0.74;
+    const my = P_TIME === 'realtime' ? H * (0.34 - Math.sin(mArc * Math.PI) * 0.18) : H * 0.19;
+    const mr = Math.min(W, H) * 0.048;
+    if (P_TIME === 'realtime') {
+      drawBrailleMoon(mx, my, mr, lunarInfo.phase, nA, PAL[10]);
+    } else {
+      arcB(mx, my, mr, -1.1, 3.6, PAL[10], 0.92 * nA, 26);
+      arcB(mx + mr * 0.42, my - mr * 0.18, mr * 0.78, 0.8, 4.3, PAL[10], 0.5 * nA, 20);
+    }
+  }
+
+  // Subtle top-right readout in realtime mode
+  if (P_TIME === 'realtime') {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const pct = Math.round(lunarInfo.illum * 100);
+    const label = `${hh}:${mm} · ${solarInfo.phaseLabel} · ☾ ${pct}% ${lunarInfo.name}`;
+    setFont(Math.max(10, FS * 0.86), 400);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = css(mix(PAL[10], PAL[9], 0.35), 0.70);
+    ctx.fillText(label, W - Math.max(14, CW * 1.5), Math.max(12, CH * 0.8));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+  }
+
+  // Horizon dust haze & heat shimmer
+  const dustK = clamp(P_DUST * 0.5 + gust * 0.35, 0, 1.5);
+  if (dustK > 0.08) {
+    setFont(FS * 0.85, 400);
+    ctx.fillStyle = css(PAL[9], clamp(0.14 * dustK, 0, 0.38));
+    const count = Math.round(14 * dustK);
+    for (let i = 0; i < count; i++) {
+      const dx = ((hash(i * 19.7) + tSec * (0.04 + gust * 0.08)) % 1) * W + Math.sin(tSec * 3 + i) * 3;
+      const dy = H * (0.38 + hash(i * 71.1) * 0.26);
+      ctx.fillText(i % 2 ? '~' : '-', dx, dy);
+    }
+  }
+
+  // 3 Parallax Dune Layers
+  const wG = '·:-~', sG = '░▒▓';
+  setFont(FS, 700);
+  for (let li = 0; li < 3; li++) {
+    const L = LAYERS[li];
+    const litCol = mix(s1, mix(PAL[6], PAL[8], dA * 0.35), 0.52 + li * 0.24);
+    const shCol = mix(s0, PAL[7], 0.58 + li * 0.21);
+    const rimCol = mix(s1, PAL[8], 0.60 + li * 0.20);
+
+    for (let c = 0; c < COLS; c++) {
+      const xn = (c + 0.5) / COLS;
+      const yn = duneY(L, xn, drift);
+      const lee = (duneY(L, xn + 0.008, drift) - yn) / 0.008 > 0.05;
+      const tr = Math.max(0, Math.floor((yn * H) / CH));
+      const lim = li < 2 ? Math.min(ROWS, Math.ceil((duneY(LAYERS[li + 1], xn, drift) * H) / CH) + 1) : ROWS;
+      for (let r = tr + 1; r < lim; r++) {
+        const d = (r - tr) / Math.max(1, ROWS - tr);
+        const px = (c + 0.5) * CW;
+        const py = (r + 0.5) * CH;
+        if (lee) {
+          ctx.fillStyle = css(shCol, clamp(0.76 + (1 - d) * 0.22, 0, 1));
+          ctx.fillText(sG[Math.min(2, Math.floor(d * 3.45))], px, py);
+        } else {
+          ctx.fillStyle = css(mix(litCol, shCol, d * 0.68), 0.72 + (1 - d) * 0.24);
+          ctx.fillText(wG[Math.floor(d * 5 + hash(c * 13 + r * 7) * 2) % 4], px, py);
+        }
+      }
+    }
+
+    // Crisp knife-edge 2x4 Braille crest line
+    let px0 = 0, py0 = duneY(L, 0, drift) * H;
+    const segs = Math.min(90, Math.max(40, Math.floor(W / 6)));
+    for (let s = 1; s <= segs; s++) {
+      const xn = s / segs;
+      const nx = xn * W;
+      const ny = duneY(L, xn, drift) * H;
+      lineB(px0, py0, nx, ny, rimCol, 0.72 + li * 0.14, 1.5);
+      px0 = nx; py0 = ny;
+    }
+
+    // Articulated camel caravan along midground crest
+    if (li === 1 && P_CARAVAN) {
+      const sp = Math.max(0.048, 34 / Math.max(300, W));
+      const cc = mix(PAL[11], PAL[8], 0.18 + nA * 0.35);
+      const sc = clamp(Math.min(W, H) / 420, 0.65, 1.15);
+      for (let k = 0; k < 4; k++) {
+        const q = caravanX - 0.14 - k * sp;
+        if (q < -0.05 || q > 1.05) continue;
+        const cx = q * W;
+        const cy = duneY(L, q, drift) * H - 1;
+        const stride = Math.sin(tSec * 4.5 + k * 1.4) * 2.5 * sc;
+        lineB(cx - 4 * sc, cy - 6 * sc, cx - 4 * sc + stride, cy, cc, 0.95, 1.3);
+        lineB(cx + 4 * sc, cy - 6 * sc, cx + 4 * sc - stride, cy, cc, 0.95, 1.3);
+        lineB(cx - 5 * sc, cy - 7 * sc, cx + 5 * sc, cy - 7 * sc, cc, 0.98, 1.2);
+        arcB(cx, cy - 7 * sc, 3.8 * sc, Math.PI, Math.PI * 2, cc, 0.98, 8);
+        lineB(cx + 5 * sc, cy - 7 * sc, cx + 8.5 * sc, cy - 12 * sc, cc, 0.96, 1.2);
+        lineB(cx + 8.5 * sc, cy - 12 * sc, cx + 11 * sc, cy - 11.5 * sc, cc, 0.96, 1.2);
+        if (k > 0) {
+          lineB(cx + 9 * sc, cy - 11 * sc, (q + sp) * W - 5 * sc, duneY(L, q + sp, drift) * H - 8 * sc, PAL[9], 0.45, 2.2);
+        }
+      }
+    }
+  }
+
+  // Saltation sand ribbons streaming downwind off dune crests
+  const wForce = P_WIND + gust * 1.45;
+  const nG = Math.min(saltGrains.length, Math.round(28 + wForce * 24));
+  for (let i = 0; i < nG; i++) {
+    const g = saltGrains[i];
+    const xn = g.x - 0.06;
+    if (xn < -0.04 || xn > 1.04) continue;
+    const hop = Math.abs(Math.sin(tSec * 2.8 + g.p)) * g.lf * H * (0.7 + wForce * 0.65);
+    const gx = xn * W;
+    const gy = duneY(LAYERS[g.l], xn, drift) * H - hop - 2;
+    lineB(gx - (10 + wForce * 16 + gust * 22) * (0.65 + g.l * 0.25), gy + hop * 0.2, gx, gy, PAL[9], clamp(0.28 + gust * 0.3, 0, 0.85), 2.1);
+  }
+
+  flushBraille();
+}
+
+// ─── Loop & Delayed Start ────────────────────────────────────────────────────
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) * P_SPEED : 0.016 * P_SPEED;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

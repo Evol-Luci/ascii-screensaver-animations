@@ -1,0 +1,71 @@
+{
+  "id": "sonar",
+  "name": "Abyssal Sonar Scope",
+  "description": "Recessed naval PPI sonar CRT rendered in pure-text ASCII and 2x4 Braille with sweeping phosphor afterglow, drifting bathymetric trench contours, a sunken wreck, hydrothermal vents, marine pods, deep-sea leviathan contacts, live PipeWire acoustic hydrophone reactivity, and interactive click-to-ping play mode.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "audioReactive": true,
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Sweep Speed",
+      "description": "Multiplier for sonar sweep rotation and ambient drift speed.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Phosphor Palette",
+      "description": "Color theme for the naval CRT phosphor and bezel.",
+      "options": ["sub_green", "amber_naval", "arctic_cyan", "red_alert", "mono"],
+      "defaultValue": "sub_green"
+    },
+    {
+      "key": "range",
+      "type": "range",
+      "label": "Range Scale (m)",
+      "description": "Maximum sonar detection range displayed on the scope reticle.",
+      "min": 200,
+      "max": 2000,
+      "step": 100,
+      "defaultValue": 1000,
+      "integer": true
+    },
+    {
+      "key": "contactDensity",
+      "type": "range",
+      "label": "Contact Density",
+      "description": "Controls the number of drifting marine pods and echo blips.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "seafloorDetail",
+      "type": "range",
+      "label": "Seafloor Detail",
+      "description": "Visibility and density of bathymetric contour trenches and wreck relief.",
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "showHud",
+      "type": "select",
+      "label": "Corner HUD",
+      "description": "Show or hide heading, depth, bearing, contact, and ping readouts.",
+      "options": [0, 1],
+      "defaultValue": 1
+    }
+  ]
+}

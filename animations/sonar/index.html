@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Abyssal Sonar Scope</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #040a07;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    body.interactive { cursor: none; }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Abyssal Sonar Scope — Recessed naval PPI sonar CRT in 100% pure text (ASCII + 2x4 Braille).
+//
+// - Sweeping phosphor afterglow wedge unveiling drifting bathymetric contours, a sunken wreck,
+//   a pulsing hydrothermal vent plume, migrating marine pods, and a rare deep-sea leviathan.
+// - Acoustic Hydrophone Music Mode: listens to PipeWire postMessage audio frames and turns
+//   low-frequency energy (bands[0..5] / level) into pulsing bearing-sector echoes and expanding
+//   concentric Braille water ripples (1.5 s stale timeout).
+// - Interactive Play Mode: press [I] (or postMessage { type: 'interactive', active }) to aim a
+//   pure-text Braille reticle across the scope; click to emit manual active pings with live
+//   BRG / RNG readouts and dual echo rings. Press Escape to exit.
+// - Optional lazy [M]-key Web Audio sonar ping synthesis (off by default, no manifest param).
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+function pad(n, w = 2) { return String(Math.floor(Math.max(0, n))).padStart(w, '0'); }
+
+const P_SPEED    = numParam('speed', 1, 0.25, 3);
+const P_PAL      = _params.get('palette') || 'sub_green';
+const P_RANGE    = Math.round(numParam('range', 1000, 200, 2000) / 100) * 100;
+const P_CONTACTS = numParam('contactDensity', 1, 0, 2);
+const P_SEAFLOOR = numParam('seafloorDetail', 1, 0, 2);
+const P_HUD      = (_params.get('showHud') ?? '1') !== '0';
+
+const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
+
+const PALETTES = {
+  sub_green:   { bg: '#040a07', bgIn: [10, 38, 22], bgOut: [4, 10, 7],  bezel: [68, 178, 112],  ring: [38, 112, 68],  sweep: [108, 255, 162], hi: [216, 255, 228], contour: [48, 152, 88],  alert: [255, 178, 72]  },
+  amber_naval: { bg: '#0a0704', bgIn: [42, 26, 10], bgOut: [10, 7, 4],  bezel: [198, 138, 62],  ring: [120, 82, 36],  sweep: [255, 192, 88],  hi: [255, 238, 186], contour: [162, 108, 48], alert: [255, 104, 72]  },
+  arctic_cyan: { bg: '#04090d', bgIn: [12, 34, 48], bgOut: [4, 9, 13],  bezel: [82, 182, 212],  ring: [44, 108, 134], sweep: [122, 232, 255], hi: [222, 248, 255], contour: [58, 148, 176], alert: [255, 148, 112] },
+  red_alert:   { bg: '#0a0405', bgIn: [44, 14, 18], bgOut: [10, 4, 5],  bezel: [188, 72, 76],   ring: [112, 42, 46],  sweep: [255, 92, 92],   hi: [255, 206, 198], contour: [148, 56, 58],  alert: [255, 214, 118] },
+  mono:        { bg: '#060606', bgIn: [26, 26, 26], bgOut: [6, 6, 6],   bezel: [168, 168, 168], ring: [94, 94, 94],   sweep: [236, 236, 236], hi: [255, 255, 255], contour: [132, 132, 132],alert: [255, 255, 255] },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.sub_green;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.025) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, step = 1.8) {
+  const n = Math.max(2, Math.min(260, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 48, clipR = 0, ccx = cx, ccy = cy) {
+  const c2 = clipR > 0 ? clipR * clipR : 0;
+  for (let i = 0; i <= segs; i++) {
+    const ang = lerp(a0, a1, i / segs);
+    const px = cx + Math.cos(ang) * r;
+    const py = cy + Math.sin(ang) * r;
+    if (c2 > 0 && (px - ccx) * (px - ccx) + (py - ccy) * (py - ccy) > c2) continue;
+    setDot(px, py, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 72, clipR = 0, ccx = cx, ccy = cy) {
+  arcB(cx, cy, r, 0, TAU, col, a, segs, clipR, ccx, ccy);
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawText(str, px, py, col, a, align = 'center', sz = FS) {
+  if (a <= 0.02 || !Number.isFinite(px) || !Number.isFinite(py)) return;
+  ctx.font = `700 ${sz}px ${FONT_STACK}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(str, px, py);
+}
+
+// ─── Optional Lazy [M]-Key Web Audio Ping ────────────────────────────────────
+let audioCtx = null;
+let audioOn = false;
+
+function playSonarPing() {
+  if (!audioOn || !audioCtx) return;
+  try {
+    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume().catch(() => {});
+    const t0 = audioCtx.currentTime;
+    [0, 0.22].forEach((dl, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(i ? 1295 : 1320, t0 + dl);
+      gain.gain.setValueAtTime(0.0001, t0 + dl);
+      gain.gain.linearRampToValueAtTime(i ? 0.025 : 0.08, t0 + dl + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dl + 0.65);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t0 + dl);
+      osc.stop(t0 + dl + 0.68);
+    });
+  } catch {}
+}
+
+function isEditableTarget(el) {
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName.toUpperCase();
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+}
+
+// ─── Live PipeWire Audio Feed Listener (Acoustic Hydrophone Mode) ────────────
+let liveActive = false;
+let liveLastMsgAt = -1e9;
+let liveLevel = 0;
+let liveLevelL = null, liveLevelR = null;
+let livePeakL = null, livePeakR = null;
+const liveBands = new Float32Array(32);
+
+function handleAudioMessage(msg) {
+  liveLastMsgAt = performance.now();
+  liveActive = !!msg.active;
+  liveLevel = Number.isFinite(msg.level) ? clamp(msg.level, 0, 1.5) : 0;
+  liveLevelL = Number.isFinite(msg.levelL) ? clamp(msg.levelL, 0, 1.5) : null;
+  liveLevelR = Number.isFinite(msg.levelR) ? clamp(msg.levelR, 0, 1.5) : null;
+  livePeakL = Number.isFinite(msg.peakL) ? clamp(msg.peakL, 0, 1.5) : null;
+  livePeakR = Number.isFinite(msg.peakR) ? clamp(msg.peakR, 0, 1.5) : null;
+  if (Array.isArray(msg.bands) && msg.bands.length > 0) {
+    const srcLen = msg.bands.length;
+    for (let i = 0; i < 32; i++) {
+      const pos = (i / 31) * (srcLen - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(srcLen - 1, lo + 1);
+      const a = Number(msg.bands[lo]), b = Number(msg.bands[hi]);
+      liveBands[i] = clamp(lerp(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0, pos - lo), 0, 1.5);
+    }
+  }
+}
+
+// ─── Interactive Play Mode State ─────────────────────────────────────────────
+let interactive = false;
+let pointerX = 0, pointerY = 0, pointerSeen = false;
+let manualPing = null; // { brg, rng, age, x, y }
+
+function setInteractive(active) {
+  interactive = !!active;
+  document.body.classList.toggle('interactive', interactive);
+  if (interactive && !pointerSeen && W > 0 && H > 0) {
+    pointerX = W * 0.5 + getScopeRadius() * 0.35;
+    pointerY = H * 0.51 - getScopeRadius() * 0.25;
+    pointerSeen = true;
+  }
+}
+
+function exitInteractiveAndNotify() {
+  if (!interactive) return;
+  setInteractive(false);
+  if (window.parent !== window) {
+    try { window.parent.postMessage({ type: 'exitInteractive' }, '*'); } catch {}
+  }
+}
+
+window.addEventListener('message', (ev) => {
+  const msg = ev && ev.data;
+  if (!msg) return;
+  if (msg.type === 'audio') handleAudioMessage(msg);
+  else if (msg.type === 'interactive') setInteractive(!!msg.active);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (isEditableTarget(e.target)) return;
+  if (e.key === 'm' || e.key === 'M') {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx && AC) {
+      try { audioCtx = new AC(); } catch {}
+    }
+    audioOn = !audioOn;
+    if (audioOn) playSonarPing();
+  } else if (e.key === 'i' || e.key === 'I') {
+    setInteractive(!interactive);
+  } else if (e.key === 'Escape' && interactive) {
+    exitInteractiveAndNotify();
+  }
+});
+
+function getScopeGeom() {
+  const cx = W * 0.5;
+  const cy = H * 0.51;
+  const R = Math.min(W * 0.34, H * 0.40);
+  return { cx, cy, R };
+}
+function getScopeRadius() { return Math.min(W * 0.34, H * 0.40); }
+
+function angToNavalDeg(rad) {
+  return (Math.round(rad / DEG + 90) % 360 + 360) % 360;
+}
+
+function emitManualPing(px, py) {
+  if (!W || !H) return;
+  const { cx, cy, R } = getScopeGeom();
+  if (R < 10) return;
+  let nx = (px - cx) / R;
+  let ny = (py - cy) / R;
+  const dist = Math.hypot(nx, ny);
+  if (dist > 1.08) return;
+  if (dist > 0.95) {
+    nx = (nx / dist) * 0.95;
+    ny = (ny / dist) * 0.95;
+  }
+  const brg = angToNavalDeg(Math.atan2(ny, nx));
+  const rng = Math.round(clamp(dist, 0, 1) * P_RANGE);
+  contacts.push({ x: nx, y: ny, vx: -0.012 * Math.sign(nx || 1), vy: 0.01 * Math.sign(ny || 1), k: 'g', g: 1.0, rg: 0 });
+  if (contacts.length > 20) contacts.shift();
+  echoRings.push({ x: nx, y: ny, age: 0 }, { x: nx, y: ny, age: -0.22 });
+  if (echoRings.length > 10) echoRings.splice(0, echoRings.length - 10);
+  pingFlash = 1.0;
+  manualPing = { x: nx, y: ny, brg, rng, age: 0 };
+  playSonarPing();
+}
+
+function updatePointer(ev) {
+  pointerX = ev.clientX;
+  pointerY = ev.clientY;
+  pointerSeen = true;
+}
+
+window.addEventListener('pointermove', updatePointer);
+window.addEventListener('mousemove', updatePointer);
+window.addEventListener('pointerdown', (ev) => {
+  updatePointer(ev);
+  if (!interactive || ev.button !== 0) return;
+  emitManualPing(ev.clientX, ev.clientY);
+});
+window.addEventListener('contextmenu', (ev) => {
+  if (interactive) ev.preventDefault();
+});
+window.addEventListener('wheel', (ev) => {
+  if (interactive) ev.preventDefault();
+}, { passive: false });
+
+// ─── Sonar Simulation State ──────────────────────────────────────────────────
+let t = 0;
+let sweepAng = -Math.PI * 0.4;
+let heading = 42;
+let pingFlash = 0.8;
+let liveBlend = 0;
+let hydroSmoothLow = 0;
+let hydroCooldown = 0;
+const sectorEnergy = new Float32Array(12);
+const hydroRipples = []; // { age, strength }
+
+let contacts = [];
+let echoRings = [];
+let ventBubbles = [];
+let leviathan = { on: false, u: 0, d: 1, y: 0.18, g: 0, cd: 14 };
+
+function angDiff(sweep, a) {
+  return ((sweep - a) % TAU + TAU) % TAU;
+}
+
+function initWorld() {
+  contacts = Array.from({ length: 14 }, (_, i) => {
+    const a = hash(i * 3.1) * TAU;
+    const r = 0.22 + hash(i * 7.3) * 0.66;
+    return {
+      x: Math.cos(a) * r,
+      y: Math.sin(a) * r,
+      vx: (hash(i * 5.2) - 0.5) * 0.032,
+      vy: (hash(i * 9.7) - 0.5) * 0.032,
+      k: i % 4 ? 'b' : 'p',
+      g: i < 4 ? 0.85 : 0.25,
+      rg: i ? -1 : 0.2,
+    };
+  });
+  echoRings = [{ x: 0.36, y: -0.28, age: 0.25 }];
+  ventBubbles = Array.from({ length: 12 }, (_, i) => ({
+    l: hash(i * 2.3),
+    o: (hash(i * 6.1) - 0.5) * 0.09,
+    s: 0.14 + hash(i * 4.4) * 0.14,
+  }));
+  leviathan = { on: false, u: 0, d: 1, y: 0.18, g: 0, cd: 14 };
+}
+initWorld();
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const { cx, cy, R } = getScopeGeom();
+  const g = bctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(16, R * 1.68));
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 34), 7, 14);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(24, Math.ceil(W / CW));
+  ROWS = Math.max(14, Math.ceil(H / CH));
+
+  backdrop.width = Math.round(W * dpr);
+  backdrop.height = Math.round(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlpha = new Float32Array(n);
+    bDirty = [];
+  } else {
+    clearBraille();
+  }
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(resize).observe(document.body);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function update(dt) {
+  const sdT = dt * P_SPEED;
+  const rangeScale = 1000 / Math.max(200, P_RANGE);
+  const prevAng = sweepAng;
+
+  t += sdT;
+  sweepAng = (sweepAng + 1.05 * sdT) % TAU;
+  heading = (heading + 1.8 * sdT + 360) % 360;
+  pingFlash = Math.max(0, pingFlash - dt * 1.1);
+  if (manualPing) {
+    manualPing.age += dt;
+    if (manualPing.age > 5.0) manualPing = null;
+  }
+
+  // Acoustic hydrophone music reactivity (1.5 s stale timeout)
+  const freshLive = liveActive && (performance.now() - liveLastMsgAt) < 1500;
+  liveBlend += ((freshLive ? 1 : 0) - liveBlend) * Math.min(1, dt * 4.5);
+  let lowSum = 0;
+  for (let i = 0; i < 6; i++) lowSum += liveBands[i];
+  const lowEnergy = freshLive ? clamp(Math.max(lowSum / 6, liveLevel * 0.72), 0, 1.35) : 0;
+  const prevLow = hydroSmoothLow;
+  hydroSmoothLow += (lowEnergy - hydroSmoothLow) * Math.min(1, dt * (lowEnergy > hydroSmoothLow ? 16 : 6));
+  hydroCooldown = Math.max(0, hydroCooldown - dt);
+
+  for (let s = 0; s < 12; s++) {
+    const bIdx = Math.floor((s / 12) * 6);
+    const bNext = Math.min(5, bIdx + 1);
+    const raw = freshLive ? clamp((liveBands[bIdx] * 0.65 + liveBands[bNext] * 0.35 + liveLevel * 0.25), 0, 1.3) : 0;
+    const target = raw * liveBlend;
+    sectorEnergy[s] += (target - sectorEnergy[s]) * Math.min(1, dt * (target > sectorEnergy[s] ? 14 : 5));
+  }
+
+  if (liveBlend > 0.12 && hydroCooldown <= 0 && (hydroSmoothLow > 0.26 && (hydroSmoothLow - prevLow > 0.04 || hydroSmoothLow > 0.55))) {
+    hydroRipples.push({ age: 0, strength: clamp(hydroSmoothLow, 0.3, 1.2) });
+    if (hydroRipples.length > 6) hydroRipples.shift();
+    hydroCooldown = 0.32;
+  }
+  for (let i = hydroRipples.length - 1; i >= 0; i--) {
+    hydroRipples[i].age += dt * 0.58;
+    if (hydroRipples[i].age > 1.25) hydroRipples.splice(i, 1);
+  }
+
+  const activeCount = Math.round(P_CONTACTS * 7);
+  for (let i = 0; i < contacts.length; i++) {
+    const c = contacts[i];
+    c.x += c.vx * sdT * rangeScale;
+    c.y += c.vy * sdT * rangeScale;
+    if (Math.hypot(c.x, c.y) > 0.92) {
+      c.vx = -c.vx; c.vy = -c.vy;
+      c.x *= 0.94; c.y *= 0.94;
+    }
+    const a = Math.atan2(c.y, c.x);
+    const d0 = angDiff(prevAng, a);
+    const d1 = angDiff(sweepAng, a);
+    const alwaysShow = i < activeCount || c.k === 'g';
+    if (alwaysShow && ((d1 < d0 && d0 - d1 < 1.2) || d1 < 0.06)) {
+      c.g = 1;
+      c.rg = 0;
+      if (c.k === 'g') {
+        pingFlash = Math.max(pingFlash, 0.85);
+        playSonarPing();
+      }
+    } else {
+      c.g *= Math.exp(-0.52 * sdT);
+    }
+    if (c.rg >= 0) {
+      c.rg += dt * 0.65;
+      if (c.rg > 1) c.rg = -1;
+    }
+  }
+
+  for (let i = echoRings.length - 1; i >= 0; i--) {
+    echoRings[i].age += dt * 0.55;
+    if (echoRings[i].age > 1.2) echoRings.splice(i, 1);
+  }
+
+  for (let i = 0; i < ventBubbles.length; i++) {
+    const b = ventBubbles[i];
+    b.l = (b.l + dt * b.s * (0.6 + 0.4 * P_SPEED)) % 1;
+  }
+
+  if (!leviathan.on) {
+    leviathan.cd -= sdT;
+    if (leviathan.cd <= 0) {
+      leviathan = { on: true, u: 0, d: -leviathan.d, y: (Math.random() - 0.5) * 0.55, g: 0.8, cd: 20 };
+    }
+  } else {
+    leviathan.u += sdT * 0.085;
+    const lx = lerp(-1.18, 1.18, leviathan.u) * leviathan.d;
+    const ly = leviathan.y + Math.sin(leviathan.u * 7.5 + t) * 0.1;
+    if (angDiff(sweepAng, Math.atan2(ly, lx)) < 0.12) {
+      leviathan.g = 1;
+      pingFlash = Math.max(pingFlash, 0.7);
+    } else {
+      leviathan.g *= Math.exp(-0.38 * dt);
+    }
+    if (leviathan.u >= 1) {
+      leviathan.on = false;
+      leviathan.cd = 18 + Math.random() * 12;
+    }
+  }
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const { cx, cy, R } = getScopeGeom();
+
+  // Subtle scanline dots & corner chassis brackets
+  const scanRows = Math.max(6, ROWS >> 1);
+  for (let r = 0; r < scanRows; r++) {
+    const y = (r * 2 + 0.5) * CH;
+    drawText('·', W * 0.04, y, PAL.ring, 0.16, 'left', Math.max(7, FS - 2));
+    drawText('·', W * 0.96, y, PAL.ring, 0.16, 'right', Math.max(7, FS - 2));
+  }
+  const bx = CW * 1.5, by = CH * 0.9;
+  drawText('┌──', bx, by, PAL.bezel, 0.50, 'left');
+  drawText('──┐', W - bx, by, PAL.bezel, 0.50, 'right');
+  drawText('└──', bx, H - by, PAL.bezel, 0.50, 'left');
+  drawText('──┘', W - bx, H - by, PAL.bezel, 0.50, 'right');
+
+  // Phosphor afterglow wedge
+  const rays = 18;
+  for (let i = 1; i <= rays; i++) {
+    const lag = (i / rays) * 1.18;
+    const a = sweepAng - lag;
+    const iv = Math.exp(-2.6 * lag);
+    lineB(cx, cy, cx + Math.cos(a) * R, cy + Math.sin(a) * R, mix(PAL.ring, PAL.sweep, iv * 0.85), 0.08 + iv * 0.28, 3.2);
+  }
+
+  // Acoustic Hydrophone bearing-sector echoes & concentric water ripples
+  if (liveBlend > 0.04) {
+    for (let s = 0; s < 12; s++) {
+      const e = sectorEnergy[s];
+      if (e < 0.05) continue;
+      const a0 = -Math.PI * 0.5 + s * (TAU / 12) + 0.04;
+      const a1 = a0 + (TAU / 12) - 0.08;
+      const rArc = R * clamp(0.28 + e * 0.58, 0.25, 0.92);
+      const col = mix(PAL.sweep, PAL.alert, clamp((e - 0.45) * 1.3, 0, 1));
+      arcB(cx, cy, rArc, a0, a1, col, clamp(0.22 + e * 0.65, 0, 0.92), 18, R, cx, cy);
+      if (e > 0.4) {
+        arcB(cx, cy, rArc * 0.88, a0 + 0.03, a1 - 0.03, col, clamp(e * 0.42, 0, 0.6), 14, R, cx, cy);
+      }
+    }
+    for (let i = 0; i < hydroRipples.length; i++) {
+      const rp = hydroRipples[i];
+      const rad = R * (0.08 + rp.age * 0.78);
+      const al = clamp((1 - rp.age / 1.25) * 0.62 * rp.strength, 0, 0.75) * liveBlend;
+      if (rad < R * 0.98) {
+        circleB(cx, cy, rad, mix(PAL.sweep, PAL.hi, 0.4), al, 46, R, cx, cy);
+      }
+    }
+  }
+
+  // Sweep-revealed bathymetric contours, sunken wreck & hydrothermal vent plume
+  if (P_SEAFLOOR > 0.05) {
+    const gx = 30, gy = 18, th = 0.09 + P_SEAFLOOR * 0.055;
+    for (let j = -gy; j <= gy; j++) {
+      for (let i = -gx; i <= gx; i++) {
+        const nx = i / gx, ny = j / gy, rr = nx * nx + ny * ny;
+        if (rr > 0.94 || rr < 0.02) continue;
+        const q = (0.55 * Math.sin(2.4 * nx + 0.14 * t) * Math.cos(1.9 * ny - 0.1 * t)
+          + 0.30 * Math.sin(4.0 * (nx + 0.7 * ny) - 0.08 * t)
+          + 0.15 * Math.cos(6.0 * ny + 0.12 * t)) * (2.6 + P_SEAFLOOR * 0.9);
+        if (Math.abs(q - Math.round(q)) < th) {
+          const d = angDiff(sweepAng, Math.atan2(ny, nx));
+          const w = d < 2.2 ? Math.exp(-2.2 * d) : 0;
+          setDot(cx + nx * R, cy + ny * R, mix(PAL.contour, PAL.sweep, w * 0.7), (0.09 + w * 0.52) * clamp(P_SEAFLOOR, 0.35, 1.3));
+        }
+      }
+    }
+    const wx = -0.34 + Math.sin(t * 0.07) * 0.08;
+    const wy = 0.32 + Math.cos(t * 0.05) * 0.06;
+    const wA = 0.18 + Math.exp(-1.9 * angDiff(sweepAng, Math.atan2(wy, wx))) * 0.72;
+    const pw = cx + wx * R, py = cy + wy * R, wl = R * 0.15;
+    lineB(pw - wl, py + wl * 0.18, pw + wl, py - wl * 0.16, PAL.bezel, wA);
+    lineB(pw - wl * 0.6, py + wl * 0.1, pw - wl * 0.3, py - wl * 0.36, PAL.hi, wA * 0.9);
+    lineB(pw + wl * 0.1, py, pw + wl * 0.18, py - wl * 0.28, PAL.bezel, wA * 0.85);
+
+    const vx = 0.42 + Math.cos(t * 0.06) * 0.07, vy = 0.26;
+    const vW = Math.exp(-1.8 * angDiff(sweepAng, Math.atan2(vy, vx)));
+    for (let i = 0; i < ventBubbles.length; i++) {
+      const b = ventBubbles[i];
+      setDot(
+        cx + (vx + b.o * (0.4 + b.l) + Math.sin(t * 2 + i) * 0.015) * R,
+        cy + (vy - b.l * 0.28) * R,
+        mix(PAL.alert, PAL.hi, 1 - b.l),
+        (0.14 + vW * 0.65) * (1 - b.l * 0.75)
+      );
+    }
+  }
+
+  // PPI double bezel, range rings, crosshairs & degree ticks
+  circleB(cx, cy, R, PAL.bezel, 0.92, 112);
+  circleB(cx, cy, R * 1.035, PAL.ring, 0.55, 112);
+  [0.25, 0.5, 0.75].forEach((f) => circleB(cx, cy, R * f, PAL.ring, 0.42, 80));
+  lineB(cx - R, cy, cx + R, cy, PAL.ring, 0.34, 3);
+  lineB(cx, cy - R, cx, cy + R, PAL.ring, 0.34, 3);
+  for (let d = 0; d < 360; d += 10) {
+    const rd = (d - 90) * DEG;
+    const mj = (d % 30) === 0;
+    const r0 = R * (mj ? 0.92 : 0.96);
+    lineB(cx + Math.cos(rd) * r0, cy + Math.sin(rd) * r0, cx + Math.cos(rd) * R, cy + Math.sin(rd) * R, mj ? PAL.bezel : PAL.ring, mj ? 0.85 : 0.48, 2);
+    if (mj) {
+      drawText(pad(d, 3), cx + Math.cos(rd) * R * 1.12, cy + Math.sin(rd) * R * 1.12, PAL.bezel, 0.78, 'center', Math.max(8, FS - 2));
+    }
+  }
+
+  // Dynamic contacts & echo rings
+  const activeCount = Math.round(P_CONTACTS * 7);
+  let visibleTargets = 0;
+  for (let i = 0; i < contacts.length; i++) {
+    const c = contacts[i];
+    if (i >= activeCount && c.k !== 'g') continue;
+    if (c.g < 0.05) continue;
+    visibleTargets++;
+    const px = cx + c.x * R, py = cy + c.y * R;
+    const col = mix(PAL.sweep, PAL.hi, c.g * 0.7);
+    circleB(px, py, Math.max(2, R * 0.022), col, 0.35 + c.g * 0.65, 12);
+    drawText(c.k === 'p' ? '◈' : c.k === 'g' ? '◎' : '●', px, py, col, 0.28 + c.g * 0.72, 'center', Math.max(8, FS - 1));
+    if (c.rg >= 0) {
+      circleB(px, py, R * (0.03 + c.rg * 0.11), c.k === 'g' ? PAL.alert : PAL.sweep, (1 - c.rg) * 0.75, 22, R, cx, cy);
+    }
+  }
+
+  for (let i = 0; i < echoRings.length; i++) {
+    const rg = echoRings[i];
+    if (rg.age >= 0) {
+      circleB(cx + rg.x * R, cy + rg.y * R, R * (0.04 + rg.age * 0.24), PAL.alert, clamp(1 - rg.age / 1.2, 0, 1) * 0.85, 32, R, cx, cy);
+    }
+  }
+
+  // Serpentine Leviathan
+  if (leviathan.on) {
+    const x0 = lerp(-1.18, 1.18, leviathan.u) * leviathan.d;
+    for (let s = 0; s < 14; s++) {
+      const u = x0 - s * 0.024 * leviathan.d;
+      const v = leviathan.y + Math.sin((u + 1.2) * 3.2 + t * 2.1) * 0.09;
+      if (u * u + v * v > 0.96) continue;
+      const tk = Math.sin((s / 13) * Math.PI) * 0.028 * R;
+      setDot(cx + u * R, cy + v * R - tk, PAL.alert, 0.28 + leviathan.g * 0.7);
+      setDot(cx + u * R, cy + v * R + tk, PAL.alert, 0.22 + leviathan.g * 0.6);
+    }
+    visibleTargets++;
+  }
+
+  // Active sweep needle & hub
+  lineB(cx, cy, cx + Math.cos(sweepAng) * R, cy + Math.sin(sweepAng) * R, PAL.hi, 0.98, 1.4);
+  circleB(cx, cy, Math.max(2, R * 0.024), PAL.hi, 0.95, 10);
+
+  // Interactive Play Mode Braille reticle + live BRG/RNG readout
+  if (interactive && pointerSeen) {
+    const dx = pointerX - cx, dy = pointerY - cy;
+    const dist = Math.hypot(dx, dy);
+    const rr = Math.max(10, Math.min(18, R * 0.068));
+    circleB(pointerX, pointerY, rr, PAL.hi, 0.95, 24);
+    lineB(pointerX - rr - 6, pointerY, pointerX - rr * 0.45, pointerY, PAL.alert, 0.95, 1.5);
+    lineB(pointerX + rr * 0.45, pointerY, pointerX + rr + 6, pointerY, PAL.alert, 0.95, 1.5);
+    lineB(pointerX, pointerY - rr - 6, pointerX, pointerY - rr * 0.45, PAL.alert, 0.95, 1.5);
+    lineB(pointerX, pointerY + rr * 0.45, pointerX, pointerY + rr + 6, PAL.alert, 0.95, 1.5);
+    setDot(pointerX, pointerY, PAL.hi, 1);
+
+    const curBrg = angToNavalDeg(Math.atan2(dy, dx));
+    const curRng = Math.round(clamp(dist / Math.max(1, R), 0, 1) * P_RANGE);
+    const label = dist <= R * 1.08 ? `${pad(curBrg, 3)}° ${curRng}m` : 'PING OUT';
+    const alignRight = pointerX > W * 0.72;
+    drawText(label, pointerX + (alignRight ? -rr - 10 : rr + 10), pointerY - rr * 0.55, PAL.hi, 0.96, alignRight ? 'right' : 'left', Math.max(9, FS - 1));
+  }
+
+  // Last manual ping readout tag near marker
+  if (manualPing && manualPing.age < 4.5) {
+    const fade = clamp(1 - manualPing.age / 4.5, 0, 1);
+    const mxp = cx + manualPing.x * R;
+    const myp = cy + manualPing.y * R;
+    drawText(`${pad(manualPing.brg, 3)}°/${manualPing.rng}m`, mxp, myp - Math.max(12, FS * 1.1), PAL.alert, fade * 0.95, 'center', Math.max(8, FS - 2));
+  }
+
+  flushBraille();
+
+  // Corner HUD
+  const brg = angToNavalDeg(sweepAng);
+  const hydroLive = liveBlend > 0.25;
+  if (P_HUD) {
+    const px = CW * 2.2, fh = Math.max(9, FS - 1);
+    const depth = Math.round(P_RANGE * 1.45 + Math.sin(t * 0.4) * 35);
+    const sfLabel = P_SEAFLOOR < 0.05 ? 'OFF' : P_SEAFLOOR < 0.75 ? 'LOW' : P_SEAFLOOR < 1.35 ? 'MED' : 'HIGH';
+    const statusTxt = pingFlash > 0.25
+      ? 'PING ACTIVE'
+      : hydroLive
+        ? 'HYDRO LIVE'
+        : `HYDRO ${audioOn ? 'ON' : '[M]'}`;
+    const statusCol = (pingFlash > 0.25 || hydroLive) ? PAL.alert : PAL.ring;
+
+    drawText(`HDG ${pad(heading, 3)}°`, px, CH * 2.1, PAL.bezel, 0.90, 'left', fh);
+    drawText(`DEP ${depth}m`, px, CH * 3.3, PAL.ring, 0.85, 'left', fh);
+
+    drawText(`BRG ${pad(brg, 3)}°`, W - px, CH * 2.1, PAL.sweep, 0.95, 'right', fh);
+    drawText(`RNG ${P_RANGE}m`, W - px, CH * 3.3, PAL.ring, 0.85, 'right', fh);
+
+    drawText(`TGT ${pad(visibleTargets, 2)}`, px, H - CH * 3.3, PAL.bezel, 0.85, 'left', fh);
+    drawText(`SEAFLOOR ${sfLabel}`, px, H - CH * 2.1, PAL.ring, 0.80, 'left', fh);
+
+    if (manualPing && manualPing.age < 4.5) {
+      drawText(`PING ${pad(manualPing.brg, 3)}° ${manualPing.rng}m`, W - px, H - CH * 3.3, PAL.alert, 0.92, 'right', fh);
+    } else if (leviathan.on) {
+      drawText('UNKNOWN CONTACT', W - px, H - CH * 3.3, PAL.alert, 0.85, 'right', fh);
+    }
+    drawText(statusTxt, W - px, H - CH * 2.1, statusCol, (pingFlash > 0.25 || hydroLive) ? 0.98 : 0.65, 'right', fh);
+
+    if (interactive) {
+      drawText('PLAY MODE · CLICK TO PING · ESC EXIT', W * 0.5, H - CH * 1.4, PAL.hi, 0.86, 'center', Math.max(8, FS - 2));
+    }
+  } else if (interactive) {
+    drawText('PLAY MODE · CLICK TO PING · ESC EXIT', W * 0.5, H - CH * 1.4, PAL.hi, 0.86, 'center', Math.max(8, FS - 2));
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>

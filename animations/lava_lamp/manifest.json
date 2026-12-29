@@ -1,0 +1,80 @@
+{
+  "id": "lava_lamp",
+  "name": "Thermal Wax Lamp",
+  "description": "Mid-century rocket lava lamp with real thermal-buoyancy metaball wax physics, marching-squares 2x4 Braille contours, temperature-graded ASCII shading, and warm wall-caustic glow.",
+  "author": "Luci Evol - www.evoldigitalproductions.com",
+  "version": "1.0.0",
+  "preview": "preview.gif",
+  "audioReactive": true,
+  "params": [
+    {
+      "key": "speed",
+      "type": "range",
+      "label": "Speed",
+      "description": "Animation playback speed multiplier.",
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "palette",
+      "type": "select",
+      "label": "Palette",
+      "description": "Wax and fluid color mood.",
+      "options": [
+        "magma_70s",
+        "cobalt_cyan",
+        "ultraviolet",
+        "emerald_acid",
+        "mono"
+      ],
+      "defaultValue": "magma_70s"
+    },
+    {
+      "key": "blobCount",
+      "type": "range",
+      "label": "Wax Blobs",
+      "description": "Number of thermally driven wax metaballs in the vessel.",
+      "min": 4,
+      "max": 9,
+      "step": 1,
+      "defaultValue": 6,
+      "integer": true
+    },
+    {
+      "key": "heat",
+      "type": "range",
+      "label": "Coil Heat",
+      "description": "Heating element power driving thermal buoyancy.",
+      "min": 0.3,
+      "max": 1.8,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "viscosity",
+      "type": "range",
+      "label": "Viscosity",
+      "description": "Fluid drag damping blob velocity and stretch.",
+      "min": 0.3,
+      "max": 1.6,
+      "step": 0.05,
+      "defaultValue": 1,
+      "integer": false
+    },
+    {
+      "key": "wallGlow",
+      "type": "range",
+      "label": "Wall Glow",
+      "description": "Intensity of soft radial wall-caustic light cast behind the glass.",
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "defaultValue": 0.9,
+      "integer": false
+    }
+  ]
+}

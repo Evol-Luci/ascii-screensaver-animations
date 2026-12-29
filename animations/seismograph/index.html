@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Helicorder Drum Seismograph</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #090806;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #backdrop, #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s ease-in;
+    }
+  </style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="scene"></canvas>
+<script>
+// Helicorder Drum Seismograph — Rotating smoked-paper drum in 100% pure text (ASCII + 2x4 Braille).
+//
+// - Cylindrical ASCII-shaded recording drum with rotating brushed-metal Braille end-caps,
+//   spindle axle, mounting rails, and vertical brass actuator stanchion.
+// - Multi-channel wrapping seismic trace history (2–4 channels × 4 wrap rows) driven by
+//   microseismic ocean hum, volcanic harmonic tremor, and P-WAVE → LAG → S-WAVE → CODA quakes.
+// - Live PipeWire postMessage audio bridge matching reel_to_reel exactly: band_split maps
+//   SUB / MID / HI / RMS across channels, sub_bass drives all channels together, off disables
+//   audio reactivity. Smooth 1.5 s stale timeout returns to STANDBY.
+
+const _params       = new URLSearchParams(window.location.search);
+const DELAYED_START = _params.has('delayedStart');
+const START_AT      = parseInt(_params.get('startAt') || '0', 10);
+
+function clamp(v, lo, hi) { return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+function numParam(name, fallback, lo, hi) {
+  const raw = _params.get(name);
+  if (raw === null || raw === '') return fallback;
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; }
+function css(c, a = 1) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`; }
+
+const P_SPEED    = numParam('speed', 1, 0.25, 3);
+const P_PAL      = _params.get('palette') || 'smoked_paper';
+const P_CHANNELS = Math.round(numParam('channels', 3, 2, 4));
+const P_QUAKE    = numParam('quakeRate', 1, 0, 2);
+const P_AMODE    = ['band_split', 'sub_bass', 'off'].includes(_params.get('audioMode')) ? _params.get('audioMode') : 'band_split';
+const P_SENS     = numParam('sensitivity', 1.2, 0.3, 2.5);
+const P_TELEM    = (_params.get('showTelemetry') ?? '1') !== '0';
+
+const TAU = Math.PI * 2;
+
+const PALETTES = {
+  smoked_paper: { bg: '#090806', bgIn: [36, 28, 20], bgOut: [9, 8, 6],   paper: [162, 146, 120], ink: [244, 232, 206], brass: [206, 162, 86],  hi: [255, 246, 224], alert: [255, 112, 74]  },
+  amber_ink:    { bg: '#0a0704', bgIn: [42, 24, 10], bgOut: [10, 7, 4],  paper: [146, 98, 52],   ink: [255, 198, 102], brass: [218, 152, 68],  hi: [255, 238, 188], alert: [255, 86, 64]   },
+  thermal_cyan: { bg: '#04080b', bgIn: [16, 32, 44], bgOut: [4, 8, 11],  paper: [88, 134, 156],  ink: [148, 238, 255], brass: [156, 178, 198], hi: [228, 252, 255], alert: [255, 138, 104] },
+  obsidian_red: { bg: '#090506', bgIn: [38, 16, 20], bgOut: [9, 5, 6],   paper: [128, 86, 90],   ink: [255, 104, 104], brass: [192, 148, 112], hi: [255, 218, 212], alert: [255, 208, 112] },
+  mono:         { bg: '#060606', bgIn: [28, 28, 28], bgOut: [6, 6, 6],   paper: [126, 126, 126], ink: [236, 236, 236], brass: [182, 182, 182], hi: [255, 255, 255], alert: [255, 255, 255] },
+};
+const PAL = PALETTES[P_PAL] || PALETTES.smoked_paper;
+document.body.style.background = PAL.bg;
+
+// ─── Canvases & Sparse 2x4 Braille Buffer ────────────────────────────────────
+const backdrop = document.getElementById('backdrop');
+const bctx = backdrop.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const FONT_STACK = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const BRAILLE_BIT = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+let W = 0, H = 0, dpr = 1, FS = 12, CW = 7.2, CH = 13, COLS = 0, ROWS = 0;
+let bMask = new Uint8Array(0), bCol = [], bAlpha = new Float32Array(0), bDirty = [];
+
+function clearBraille() {
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i];
+    bMask[idx] = 0; bCol[idx] = null; bAlpha[idx] = 0;
+  }
+  bDirty.length = 0;
+}
+function setDot(px, py, col, a) {
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px >= W || py < 0 || py >= H || a <= 0.025) return;
+  const sx = Math.floor((px / CW) * 2), sy = Math.floor((py / CH) * 4);
+  const c = sx >> 1, r = sy >> 2;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const idx = r * COLS + c;
+  if (bMask[idx] === 0) bDirty.push(idx);
+  bMask[idx] |= BRAILLE_BIT[sx & 1][sy & 3];
+  if (a >= bAlpha[idx]) { bCol[idx] = col; bAlpha[idx] = a; }
+}
+function lineB(x0, y0, x1, y1, col, a, step = 1.8) {
+  const n = Math.max(2, Math.min(240, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    setDot(lerp(x0, x1, k), lerp(y0, y1, k), col, a);
+  }
+}
+function arcB(cx, cy, r, a0, a1, col, a, segs = 36, aspectY = 1) {
+  for (let i = 0; i <= segs; i++) {
+    const ang = lerp(a0, a1, i / segs);
+    setDot(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r * aspectY, col, a);
+  }
+}
+function circleB(cx, cy, r, col, a, segs = 24) {
+  arcB(cx, cy, r, 0, TAU, col, a, segs, 1);
+}
+function flushBraille() {
+  if (!bDirty.length) return;
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < bDirty.length; i++) {
+    const idx = bDirty[i], m = bMask[idx];
+    if (!m) continue;
+    const c = idx % COLS, r = (idx - c) / COLS;
+    ctx.fillStyle = css(bCol[idx], Math.min(1, bAlpha[idx]));
+    ctx.fillText(String.fromCharCode(0x2800 + m), (c + 0.5) * CW, (r + 0.5) * CH);
+  }
+  clearBraille();
+}
+function drawText(str, px, py, col, a, align = 'center', sz = FS) {
+  if (a <= 0.02 || !Number.isFinite(px) || !Number.isFinite(py)) return;
+  ctx.font = `700 ${sz}px ${FONT_STACK}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = css(col, Math.min(1, a));
+  ctx.fillText(str, px, py);
+}
+
+// ─── Live PipeWire Audio Feed Listener (exact reel_to_reel contract) ─────────
+let liveActive = false;
+let liveLastMsgAt = -1e9;
+let liveLevel = 0;
+let liveLevelL = null, liveLevelR = null;
+let livePeakL = null, livePeakR = null;
+const liveBands = new Float32Array(32);
+
+window.addEventListener('message', (ev) => {
+  const msg = ev && ev.data;
+  if (!msg || msg.type !== 'audio') return;
+  liveLastMsgAt = performance.now();
+  liveActive = !!msg.active;
+  liveLevel = Number.isFinite(msg.level) ? clamp(msg.level, 0, 1.5) : 0;
+  liveLevelL = Number.isFinite(msg.levelL) ? clamp(msg.levelL, 0, 1.5) : null;
+  liveLevelR = Number.isFinite(msg.levelR) ? clamp(msg.levelR, 0, 1.5) : null;
+  livePeakL = Number.isFinite(msg.peakL) ? clamp(msg.peakL, 0, 1.5) : null;
+  livePeakR = Number.isFinite(msg.peakR) ? clamp(msg.peakR, 0, 1.5) : null;
+  if (Array.isArray(msg.bands) && msg.bands.length > 0) {
+    const srcLen = msg.bands.length;
+    for (let i = 0; i < 32; i++) {
+      const pos = (i / 31) * (srcLen - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(srcLen - 1, lo + 1);
+      const a = Number(msg.bands[lo]), b = Number(msg.bands[hi]);
+      liveBands[i] = clamp(lerp(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0, pos - lo), 0, 1.5);
+    }
+  }
+});
+
+// ─── Helicorder Simulation State ─────────────────────────────────────────────
+const TRACE_N = 144;
+const WRAP_ROWS = 4;
+const MAX_CH = 4;
+const BAND_LABELS = ['SUB', 'MID', 'HI', 'RMS'];
+
+let t = 0;
+let drumAng = 0;
+let cur = 0;
+let sampleAcc = 0;
+let magEst = 1.4;
+let liveBlend = 0;
+const latestVal = [0, 0, 0, 0];
+let quake = { state: 'CALM', t: 0, m: 0.75, next: 5.5 };
+let buffers = [];
+
+function initBuffers() {
+  buffers = Array.from({ length: MAX_CH }, (_, c) =>
+    Array.from({ length: WRAP_ROWS }, (_, r) => {
+      const arr = new Float32Array(TRACE_N);
+      for (let i = 0; i < TRACE_N; i++) {
+        arr[i] = 0.08 * Math.sin(i * 0.14 + c * 1.1 + r * 2.0)
+          + (r === 1 && i > 50 && i < 88 ? Math.sin((i - 50) * 1.35) * 0.44 * Math.exp(-Math.abs(i - 68) / 13) : 0);
+      }
+      return arr;
+    })
+  );
+}
+initBuffers();
+
+function paintBackdrop() {
+  if (!W || !H) return;
+  const cx = W * 0.415, cy = H * 0.5;
+  const g = bctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(16, W * 0.65));
+  g.addColorStop(0, css(PAL.bgIn, 1));
+  g.addColorStop(1, css(PAL.bgOut, 1));
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw < 4 || nh < 4) return;
+  W = nw; H = nh;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  FS = clamp(Math.round(Math.min(W, H) / 34), 7, 14);
+  ctx.font = `700 ${FS}px ${FONT_STACK}`;
+  CW = ctx.measureText('M').width || FS * 0.6;
+  CH = FS * 1.1;
+  COLS = Math.max(24, Math.ceil(W / CW));
+  ROWS = Math.max(14, Math.ceil(H / CH));
+
+  backdrop.width = Math.round(W * dpr);
+  backdrop.height = Math.round(H * dpr);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const n = COLS * ROWS;
+  if (bMask.length !== n) {
+    bMask = new Uint8Array(n);
+    bCol = new Array(n).fill(null);
+    bAlpha = new Float32Array(n);
+    bDirty = [];
+  } else {
+    clearBraille();
+  }
+  paintBackdrop();
+}
+window.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(resize).observe(document.body);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { if (W > 0) resize(); });
+}
+
+function update(dt) {
+  const sd = dt * P_SPEED;
+  t += sd;
+  drumAng = (drumAng + 1.25 * sd) % TAU;
+
+  const freshLive = liveActive && (performance.now() - liveLastMsgAt) < 1500;
+  const audioOn = P_AMODE !== 'off';
+  liveBlend = lerp(liveBlend, (freshLive && audioOn) ? 1 : 0, clamp(dt * 4.5, 0, 1));
+
+  let s0 = 0, s1 = 0, s2 = 0;
+  for (let i = 0; i < 5; i++) s0 += liveBands[i];
+  for (let i = 5; i < 15; i++) s1 += liveBands[i];
+  for (let i = 15; i < 28; i++) s2 += liveBands[i];
+  const eSub = (s0 / 5) * P_SENS;
+  const eMid = (s1 / 10) * P_SENS;
+  const eHi  = (s2 / 13) * P_SENS;
+  const eRms = (freshLive ? liveLevel : 0) * P_SENS;
+
+  if (quake.state === 'CALM') {
+    if (P_QUAKE > 0) {
+      quake.next -= sd * P_QUAKE;
+      if (quake.next <= 0) quake = { state: 'P-WAVE', t: 0, m: 0.65 + Math.random() * 0.42, next: 12 };
+    }
+  } else {
+    quake.t += sd;
+    if (quake.t < 2.1) quake.state = 'P-WAVE';
+    else if (quake.t < 3.4) quake.state = 'LAG';
+    else if (quake.t < 6.8) quake.state = 'S-WAVE';
+    else if (quake.t < 15.0) quake.state = 'CODA';
+    else { quake.state = 'CALM'; quake.t = 0; quake.next = 11 + Math.random() * 8; }
+  }
+
+  let peak = 0;
+  sampleAcc += sd * 18;
+  while (sampleAcc >= 1) {
+    sampleAcc -= 1;
+    if (++cur >= TRACE_N) {
+      cur = 0;
+      for (let c = 0; c < MAX_CH; c++) {
+        buffers[c].pop();
+        buffers[c].unshift(new Float32Array(TRACE_N));
+      }
+    }
+    for (let c = 0; c < MAX_CH; c++) {
+      // Microseismic ocean-swell hum + volcanic harmonic tremor
+      let v = 0.07 * Math.sin(t * 2.6 + c * 1.3)
+        + 0.045 * Math.sin(t * 7.2 + c * 2.1)
+        + (0.04 + 0.03 * Math.sin(t * 0.35 + c)) * Math.sin(t * (17.5 + c * 0.8));
+
+      // Tectonic earthquake cycle
+      if (quake.state !== 'CALM') {
+        const qt = quake.t - c * 0.14;
+        if (qt > 0) {
+          if (qt < 2.1) v += 0.32 * quake.m * Math.sin((Math.PI * qt) / 2.1) * Math.sin(qt * 52 + c);
+          else if (qt < 3.4) v += 0.14 * quake.m * Math.sin(qt * 18 + c);
+          else if (qt < 6.8) v += 0.96 * quake.m * Math.sin((Math.PI * (qt - 3.4)) / 3.4) * Math.sin(qt * 28 + c * 1.7);
+          else v += 0.62 * quake.m * Math.exp(-0.29 * (qt - 6.8)) * Math.sin(qt * 15 + c);
+        }
+      }
+
+      // Live PipeWire audio deflection
+      if (audioOn && liveBlend > 0.02) {
+        let av = 0;
+        if (P_AMODE === 'band_split') {
+          if (c === 0) av = eSub * 0.92 * Math.sin(t * 22);
+          else if (c === 1) av = eMid * 0.86 * Math.sin(t * 42 + 0.7);
+          else if (c === 2) av = eHi * 0.80 * (0.72 * Math.sin(t * 76 + 1.3) + 0.28 * Math.sin(t * 113 + c));
+          else av = eRms * 0.84 * Math.sin(t * 16 + 0.4);
+        } else {
+          av = eSub * 0.88 * Math.sin(t * 34 + c * 1.4);
+        }
+        v += av * liveBlend;
+      }
+
+      v = clamp(v, -1.15, 1.15);
+      buffers[c][0][cur] = v;
+      latestVal[c] = v;
+      if (Math.abs(v) > peak) peak = Math.abs(v);
+    }
+  }
+  const targetMag = clamp(1.2 + 5.1 * Math.pow(Math.max(peak, Math.abs(latestVal[0])), 0.72), 1.0, 7.2);
+  magEst = lerp(magEst, targetMag, clamp(dt * 2.5, 0, 1));
+}
+
+function render() {
+  if (!W || !H || !COLS || !ROWS) return;
+  ctx.clearRect(0, 0, W, H);
+  clearBraille();
+
+  const dL = W * 0.11, dR = W * 0.72;
+  const dT = H * 0.18, dB = H * 0.82;
+  const dW = dR - dL, dH = dB - dT;
+  const midY = (dT + dB) * 0.5;
+
+  // Frame corner accents
+  const bx = CW * 1.5, by = CH * 0.9;
+  drawText('┌──', bx, by, PAL.brass, 0.45, 'left');
+  drawText('──┐', W - bx, by, PAL.brass, 0.45, 'right');
+  drawText('└──', bx, H - by, PAL.brass, 0.45, 'left');
+  drawText('──┘', W - bx, H - by, PAL.brass, 0.45, 'right');
+
+  // Cylindrical ASCII paper shading
+  const sc = Math.max(10, Math.floor(dW / CW / 2.5));
+  const sr = Math.max(8, Math.floor(dH / CH / 1.2));
+  const paperFS = Math.max(7, FS - 1);
+  for (let r = 0; r < sr; r++) {
+    const v = (r / Math.max(1, sr - 1)) * 2 - 1;
+    const sh = Math.sqrt(Math.max(0, 1 - v * v * 0.72));
+    const py = dT + ((r + 0.5) / sr) * dH;
+    const ch = sh > 0.88 ? '·' : sh > 0.70 ? ':' : sh > 0.50 ? '░' : '▒';
+    for (let c = 0; c < sc; c++) {
+      if (!((c + r) % 2) || sh < 0.72) {
+        drawText(ch, dL + ((c + 0.5) / sc) * dW, py, PAL.paper, 0.08 + sh * 0.11, 'center', paperFS);
+      }
+    }
+  }
+
+  // Scrolling vertical minute calibration lines
+  const scrollOff = (t * 0.08) % (1 / 6);
+  for (let i = 0; i < 6; i++) {
+    const fx = ((i / 6) - scrollOff + 1) % 1;
+    const lx = dL + fx * dW;
+    if (lx > dL + 4 && lx < dR - 4) {
+      lineB(lx, dT + 3, lx, dB - 3, PAL.paper, 0.16, 5);
+    }
+  }
+
+  // Drum rails & brushed-metal rotating end-caps
+  const capR = Math.max(6, Math.min(18, W * 0.024));
+  lineB(dL, dT, dR, dT, PAL.brass, 0.85, 2);
+  lineB(dL, dB, dR, dB, PAL.brass, 0.85, 2);
+  [dL, dR].forEach((ex) => {
+    const ay = (dH * 0.5) / capR;
+    arcB(ex, midY, capR, -Math.PI * 0.5, Math.PI * 0.5, PAL.brass, 0.72, 26, ay);
+    arcB(ex, midY, capR, Math.PI * 0.5, Math.PI * 1.5, PAL.brass, 0.50, 26, ay);
+    for (let b = 0; b < 6; b++) {
+      const ba = drumAng + (b * TAU) / 6;
+      setDot(ex + Math.cos(ba) * capR * 0.55, midY + Math.sin(ba) * dH * 0.44, PAL.hi, 0.72);
+    }
+  });
+  // Spindle axle
+  lineB(dL - W * 0.045, midY, dL - capR * 0.3, midY, PAL.brass, 0.78, 2);
+  lineB(dR + capR * 0.3, midY, dR + W * 0.02, midY, PAL.brass, 0.72, 2);
+
+  // Right-hand brass actuator stanchion
+  const stanchionX = W * 0.89;
+  const bandH = dH / P_CHANNELS;
+  const amp = bandH * 0.24;
+  const bandSplitActive = P_AMODE === 'band_split' && liveBlend > 0.15;
+  lineB(stanchionX, dT * 0.92, stanchionX, dB * 1.04, PAL.brass, 0.88, 2);
+  // Subtle lower mount rail
+  lineB(dL - W * 0.045, dB * 1.04, stanchionX + W * 0.032, dB * 1.04, PAL.brass, 0.42, 3.2);
+
+  const rowAlphas = [0.96, 0.58, 0.36, 0.20];
+  for (let ch = 0; ch < P_CHANNELS; ch++) {
+    const cT = dT + ch * bandH;
+    // Historical wrap rows (oldest first)
+    for (let r = WRAP_ROWS - 1; r >= 0; r--) {
+      const ry = cT + bandH * (0.24 + r * 0.19);
+      const baseCol = r ? mix(PAL.paper, PAL.ink, 0.45) : PAL.ink;
+      const arr = buffers[ch][r];
+      const limit = r ? TRACE_N - 1 : cur;
+      const stepX = dW / (TRACE_N - 1);
+      if (r === 0) lineB(dL, ry, dR, ry, PAL.paper, 0.14, 6);
+      let x0 = dL, y0 = ry - arr[0] * amp;
+      for (let i = 1; i <= limit; i++) {
+        const x1 = dL + i * stepX;
+        const y1 = ry - arr[i] * amp;
+        const hot = !r && Math.abs(arr[i]) > 0.52;
+        lineB(x0, y0, x1, y1, hot ? PAL.alert : baseCol, hot ? 1.0 : rowAlphas[r], 1.9);
+        x0 = x1; y0 = y1;
+      }
+    }
+
+    // Pivoting brass stylus arm + counterweight + glowing nib
+    const armY = cT + bandH * 0.24;
+    const nibX = dL + (cur / (TRACE_N - 1)) * dW;
+    const nibY = armY - latestVal[ch] * amp;
+    const hotNib = Math.abs(latestVal[ch]) > 0.52;
+    lineB(stanchionX, armY, nibX, nibY, PAL.brass, 0.94, 2);
+    lineB(stanchionX, armY - 3, (stanchionX + nibX) * 0.55, (armY + nibY) * 0.5 - 2, PAL.brass, 0.55, 2.4);
+    lineB(stanchionX, armY, stanchionX + W * 0.032, armY, PAL.brass, 0.85, 2);
+    circleB(stanchionX, armY, 3.5, PAL.hi, 0.90, 10);
+    circleB(nibX, nibY, hotNib ? 3.2 : 2.8, hotNib ? PAL.alert : PAL.hi, 0.98, 10);
+
+    drawText(
+      bandSplitActive ? BAND_LABELS[ch] : `CH${ch + 1}`,
+      dL - W * 0.048,
+      armY,
+      bandSplitActive ? PAL.alert : PAL.brass,
+      0.86,
+      'right',
+      Math.max(8, FS - 2)
+    );
+  }
+
+  flushBraille();
+
+  // Top telemetry strip
+  if (P_TELEM) {
+    const fh = Math.max(9, FS - 1);
+    const freshLive = liveActive && (performance.now() - liveLastMsgAt) < 1500;
+    const isLive = P_AMODE !== 'off' && freshLive;
+    const audioTxt = isLive ? 'LIVE AUDIO' : 'STANDBY';
+    drawText('STN OMC-04', W * 0.06, H * 0.08, PAL.brass, 0.90, 'left', fh);
+    drawText(`M ${magEst.toFixed(1)}`, W * 0.28, H * 0.08, quake.state === 'S-WAVE' ? PAL.alert : PAL.ink, 0.95, 'left', fh);
+    drawText(`${(12 * P_SPEED).toFixed(1)} RPM`, W * 0.50, H * 0.08, PAL.paper, 0.82, 'center', fh);
+    drawText(quake.state, W * 0.72, H * 0.08, quake.state === 'CALM' ? PAL.paper : PAL.alert, 0.95, 'center', fh);
+    drawText(audioTxt, W * 0.94, H * 0.08, isLive ? PAL.alert : PAL.paper, 0.88, 'right', fh);
+  }
+}
+
+let rafId = null, lastNow = 0;
+function loop(now) {
+  const dt = lastNow ? Math.min(0.06, (now - lastNow) / 1000) : 0.016;
+  lastNow = now;
+  update(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function startAnimation() {
+  if (rafId !== null) return;
+  resize();
+  render();
+  backdrop.style.opacity = '1';
+  canvas.style.opacity = '1';
+  lastNow = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+if (START_AT > 0) setTimeout(startAnimation, Math.max(100, START_AT - Date.now()));
+else if (DELAYED_START) setTimeout(startAnimation, 3500);
+else startAnimation();
+</script>
+</body>
+</html>
